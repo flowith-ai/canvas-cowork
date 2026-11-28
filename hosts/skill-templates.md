@@ -18,7 +18,7 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    `get_template { id, given }` with everything the user already said or gave in the gallery, and ask in
    one message only for what `missing.ask` lists (with its limits) and for consent where `missing.confirm`
    names a photo of a real person. Never ask twice.
-3. **One price, one yes.** On a new canvas (`create_canvas`, then `open_canvas`, opened as below),
+3. **One price, one yes.** On a new canvas (`create_canvas`, then `show_user` to open it, as below),
    `quote_plan` with the template's plan. Tell the user its total in one line, every stage in it (the
    ones priced on the canvas too), and ask once; never leave a stage's price for later. On their yes,
    `open_budget` with that total and pass its `budgetId` to every paid call: what fits runs without asking
@@ -36,9 +36,9 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    (the logo as a Flowith file: `import_media` it, then its `url`). It is on their Flowith account: every
    chat, every agent and the cut editor have it after.
 
-**Opening a page** (the gallery, a canvas, a top-up): with a side browser beside you, open its `handoffUrl`
-there (the narrow side-tab layout; it signs that browser in). With none (Claude Code in a terminal), open
-its `url` in the user's own browser; never `handoffUrl` there.
+**Opening a page** (the gallery, a canvas `show_user` finds closed, a top-up): with a side browser beside
+you, open its `handoffUrl` there (the narrow side-tab layout; it signs that browser in). With none (Claude
+Code in a terminal), open its `url` in the user's own browser; never `handoffUrl` there.
 
 **Waiting for the user** (a pick in the gallery, a payment on the top-up page): once the page is open,
 say one line ("pick one and I'll make it", "once it's paid I'll go on"), then

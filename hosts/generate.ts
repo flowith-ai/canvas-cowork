@@ -625,6 +625,8 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 				`The ${prod.displayName} packages (\`${prod.id}\`) are built the same way and turn on when ${prodHost}'s hosted MCP ships.`,
 			];
 
+	// The public README names the internal testing channel only while production isn't live: INSTALL.md, which
+	// agents read, always carries it.
 	const readmePrompts = [
 		"Paste one line into your agent, with your task at the end:",
 		"",
@@ -632,7 +634,7 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 		copyPrompt(m, prod, undefined, "make three poster designs for an autumn latte."),
 		"```",
 		"",
-		...(next.length
+		...(next.length && !prod.live
 			? [
 					`For internal testing of the hosted MCP on ${next.map((c) => new URL(c.site).host).join(", ")}:`,
 					"",
@@ -642,7 +644,7 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 					"",
 				]
 			: []),
-		`Naming the host also works (\`Install ${prod.displayName} in Codex by following …\`). [INSTALL.md](./INSTALL.md) tells the agent how to set itself up; [hosts/install.json](./hosts/install.json) has every prompt, command and link for the website.`,
+		`Naming the host works too (\`Install ${prod.displayName} in Codex by following …\`). The agent reads [INSTALL.md](./INSTALL.md) and sets itself up for the app you're using, then goes on to your task.`,
 	].join("\n");
 
 	const hostTable = (channel: Channel) =>

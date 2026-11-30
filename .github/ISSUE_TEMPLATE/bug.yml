@@ -1,0 +1,36 @@
+name: Something doesn't work
+description: An install, a sign-in, a tool or a CLI command that does the wrong thing.
+labels: [bug]
+body:
+  - type: dropdown
+    id: host
+    attributes:
+      label: Agent
+      options: [Claude Code, Codex, Cursor, Antigravity, WorkBuddy, DeepSeek Harness, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: way
+    attributes:
+      label: How it's installed
+      options: [Hosted MCP plugin, Skill + CLI, Not installed yet]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you asked for, what the agent did, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The agent's or the CLI's output (`--json` helps). Remove sign-in links, codes and tokens first.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The plugin version your host shows, or the commit you run the CLI from.

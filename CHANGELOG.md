@@ -1,0 +1,55 @@
+# Changelog
+
+What changed in each version of the plugins, the skill and the CLI. Versions follow
+[Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
+
+## 2.0.4 — 2026-11-30
+
+**flowith.io is live.** The `flowith` plugins and the docs lead with Flowith's hosted MCP at
+`https://agent.flowith.io/mcp`, and every prompt names https://flowith.io/agent. Copied from there, the install line
+connects your account without a click.
+
+- **Fixed:** on Windows, `login` opened the sign-in link with `cmd /c start`, which cut it at the first `&`. The
+  whole link now reaches the browser, with no shell in between.
+- **Changed:** the CLI is one module per group of commands (`scripts/commands/`), with what they share in
+  `scripts/cli/`. Behaviour is unchanged.
+- **Changed:** what comes over the wire is read as `unknown` and narrowed, instead of `any`.
+- **Added:** `bun run check` (types, lint and format, generated files, tests on Bun and Node); Biome; pinned dev tools
+  and Dependabot. The CLI still has no runtime dependencies.
+- **Docs:** a new README, [docs/cli.md](./docs/cli.md) for people using the CLI, [SECURITY.md](./SECURITY.md) and
+  [CONTRIBUTING.md](./CONTRIBUTING.md).
+
+## 2.0.3 — 2026-11-28
+
+- **Fixed:** Flowith Next's template flow opens the canvas with `show_user`.
+
+## 2.0.2 — 2026-11-28
+
+- **Added:** `sync <dir>` keeps a directory in step with a canvas's shared folder (Flowith Next).
+- **Added:** the recipe-template flow, for Flowith Next only.
+- **Fixed:** the skill waits the way `get_task` now holds, and a step short of credits goes on to the quote.
+- **Fixed:** "tell me when it's ready to use" is not a task.
+
+## 2.0.1 — 2026-11-27
+
+- **Changed:** the Claude Code plugin's MCP server is named `flowith`, so Flowith's tools can be allowed for good.
+  Installed copies sign in once more after updating.
+- **Added:** one approval per host where the host allows it; WorkBuddy and DeepSeek Harness get their own way in.
+- **Fixed:** install steps that survive a summarizing fetch, name the sign-in addresses and wake sooner after
+  `/reload-plugins`.
+
+## 2.0.0 — 2026-11-26
+
+Flowith for every agent host, from one manifest.
+
+- **Added:** plugins for Claude Code, Codex, Cursor and Antigravity, for Flowith's hosted MCP server; INSTALL.md
+  written for agents; `hosts/install.json` with every prompt, command and link.
+- **Changed:** the skill uses the hosted MCP tools when the agent has them, and the CLI otherwise.
+- **Added:** the CLI runs on Node 22.18+ as well as Bun, and from anywhere with `npx github:flowith-ai/canvas-cowork`.
+- **Changed:** `login` hands the sign-in over Flowith's realtime service and opens no local port.
+
+## Before 2.0
+
+- **November 2026:** the skill was rewritten for Flowith 3.0, with new commands, its own sign-in, card placement as Flo
+  does it, and retries that never send twice. See [Upgrading](./docs/cli.md#upgrading).
+- **March to October 2026:** the original canvas-cowork, for Flowith 2.x.

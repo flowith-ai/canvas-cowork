@@ -1,0 +1,66 @@
+# Contributing
+
+Thanks for helping. A few things make this repository different from most:
+
+- **`main` is the release.** The Claude Code and Codex marketplaces, `npx skills add` and `npx github:` all install
+  straight from it, so every merge reaches users at once. Keep `main` shippable: open a pull request, and merge it once
+  `bun run check` passes.
+- **Most files are generated.** The plugins (`plugins/`, `.claude-plugin/`, `.agents/`), `hosts/install.json` and the
+  marked regions of `README.md` and `INSTALL.md` come from [`hosts/manifest.json`](./hosts/manifest.json), `SKILL.md`,
+  `references/` and `hosts/assets/`. Change those, then run `node hosts/generate.ts`. Never edit a generated file:
+  the check fails when one differs from what the manifest generates.
+- **The CLI has no runtime dependencies,** and should stay that way. It runs on Node 22.18+ (type stripping) and Bun.
+
+## Setup
+
+```bash
+bun install            # dev tools only: TypeScript, Biome, Bun's types
+bun run check          # types, lint and format, generated files, tests
+```
+
+| Script | Does |
+|---|---|
+| `bun run check` | Everything below, as CI does |
+| `bun run typecheck` | `tsc` with `strict` and `noUncheckedIndexedAccess` |
+| `bun run lint` / `bun run format` | Biome: check, or fix what it can |
+| `bun run test` | Unit tests, the CLI against a stand-in Flowith, the host packages |
+| `bun run test:node` | The CLI tests with the CLI running on Node |
+| `bun run generate` | Rewrite every generated file from the manifest |
+
+## Code
+
+- TypeScript, formatted by Biome (tabs, 120 columns). Imports use `node:` for Node's modules.
+- Read what comes over the wire as `unknown` and narrow it (`str`, `obj` in `scripts/lib/desk.ts`); `any` is for
+  test fixtures only. With `noUncheckedIndexedAccess`, a `!` says an index you know is there.
+- `scripts/index.ts` is the command table; commands live in `scripts/commands/`, what they share in `scripts/cli/`,
+  and the rest (Flowith's APIs, placement, the realtime relay) in `scripts/lib/`.
+- Comments say why, in full sentences. A comment that only restates the code is better left out.
+- A user-facing change gets a test: `scripts/__tests__/cli.test.ts` runs the real CLI against `fake-flowith.ts`.
+
+## Channels
+
+`flowith` is flowith.io. `flowith-next` is Flowith Next (next-gen.flowith.io), Flowith's internal testing
+environment, with its hosted MCP at `https://flowith-creator-agent-preview.fly.dev/mcp`. Both are generated from the
+manifest; the public README names only `flowith`.
+
+## Pull requests
+
+- One change per pull request, with a title in the [Conventional Commits](https://www.conventionalcommits.org) form
+  (`fix(cli): …`, `feat(hosts): …`, `docs: …`).
+- Say what changes for users and how you checked it.
+- Formatting-only commits go in `.git-blame-ignore-revs`.
+
+## Releases
+
+The version lives in `hosts/manifest.json` and `package.json`, and a test fails if they disagree. To release:
+
+1. Bump both and run `node hosts/generate.ts`.
+2. Add the version's section to [CHANGELOG.md](./CHANGELOG.md).
+3. After the merge, tag it: `git tag -a v2.0.4 -m "canvas-cowork 2.0.4" && git push origin v2.0.4`, then publish the
+   GitHub release with the changelog's section.
+
+Hosts update a plugin when its version changes, so bump it whenever the plugins or the skill change.
+
+## Security
+
+Please report vulnerabilities privately, as [SECURITY.md](./SECURITY.md) describes.

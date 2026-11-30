@@ -18,16 +18,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldLine } from "../commands/sync.ts";
-import {
-	type FolderState,
-	folderAgent,
-	folderHostAllowed,
-	pull,
-	push,
-	readState,
-	STATE_FILE,
-	syncRound,
-} from "../lib/folder.ts";
+import { type FolderState, folderAgent, pull, push, readState, STATE_FILE, syncRound } from "../lib/folder.ts";
 import type { Api } from "../lib/http.ts";
 import { cliCommand, fakeFlowith } from "./fake-flowith.ts";
 
@@ -340,22 +331,9 @@ describe("sync <dir>", () => {
 		expect(existsSync(join(dir, "b.md"))).toBe(false);
 	});
 
-	test("is refused on flowith.io before anything is sent, and a directory of one canvas never takes another's", async () => {
+	test("a directory of one canvas never takes another's", async () => {
 		const f = fake();
-		const session = JSON.parse(readFileSync(join(f.home, "canvas-session.json"), "utf8"));
-		const prod = f.newHome();
-		writeFileSync(
-			join(prod, "canvas-session.json"),
-			JSON.stringify({ ...session, workerURL: "https://edge.flowith.io" }),
-			{ mode: 0o600 },
-		);
 		const dir = directory();
-		const before = f.requests.length;
-		const refused = await f.runFrom(prod, "sync", dir);
-		expect(refused).toMatchObject({ code: 1, json: { error: "NEXT_GEN_ONLY" } });
-		expect(f.requests.slice(before).filter((r) => !r.path.startsWith("/auth/v1/"))).toEqual([]);
-		expect(existsSync(dir)).toBe(false);
-
 		await f.run("sync", dir);
 		const state = readState(dir)!;
 		writeFileSync(
@@ -404,13 +382,9 @@ describe("a round", () => {
 		expect(f.folder.commits.at(-1)).toMatchObject({ base: 1, agent: "codex", changes: [{ path: "brief.md" }] });
 	});
 
-	test("names this computer's agent as the folder records authors, and knows Flowith Next's workers", () => {
+	test("names this computer's agent as the folder records authors", () => {
 		expect(folderAgent("claude-code")).toBe("claude-code");
 		expect(folderAgent("My Agent")).toBe("my-agent");
 		expect(folderAgent("—")).toBe("local");
-		expect(folderHostAllowed("https://dev-edge.flowith.io")).toBe(true);
-		expect(folderHostAllowed("https://feat-x-main-worker.dev-9b6.workers.dev")).toBe(true);
-		expect(folderHostAllowed("https://edge.flowith.io")).toBe(false);
-		expect(folderHostAllowed("https://main-worker.dev-9b6.workers.dev")).toBe(false);
 	});
 });

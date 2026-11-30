@@ -1,6 +1,6 @@
 /**
- * The canvas folder on this computer: a directory kept in step with the shared folder of a canvas (Flowith Next only,
- * creater-agent docs/futuristic-agents.md §2), so an agent here works on the canvas's files directly and what it changes
+ * The canvas folder on this computer: a directory kept in step with the shared folder of a canvas (creater-agent
+ * docs/futuristic-agents.md §2), so an agent here works on the canvas's files directly and what it changes
  * goes back as a version of the folder. Flo, the canvas's Claude Code / Codex cards and other agents read and write the
  * same folder; flo-workers merges edits made at the same time and keeps both copies of a real conflict.
  *
@@ -127,31 +127,6 @@ export interface Round {
 	pulled: Pulled;
 	/** Files held here, waiting to be resolved (this round's clashes and earlier ones). */
 	held: HeldReport[];
-}
-
-/**
- * Whether a worker serves the canvas folder: Flowith Next and test hosts only (flo-workers src/common/next-gen.ts
- * `isNextGenRequest`). flowith.io's worker answers 404 anyway; this says so before anything is sent.
- */
-export function folderHostAllowed(workerURL: string): boolean {
-	let url: URL;
-	try {
-		url = new URL(workerURL);
-	} catch {
-		return false;
-	}
-	const host = url.hostname.toLowerCase();
-	if (host === "dev-edge.flowith.io" || host === "dev-edge.flowith.net" || host === "localhost" || host === "127.0.0.1")
-		return true;
-	return url.protocol === "https:" && host.endsWith(".workers.dev") && host !== "main-worker.dev-9b6.workers.dev";
-}
-
-export function assertFolderHost(workerURL: string) {
-	if (!folderHostAllowed(workerURL))
-		throw new CliError(
-			"The canvas folder is on Flowith Next only for now. Log in there first: `login --site next-gen.flowith.io` (use FLOWITH_HOME to keep that session apart).",
-			"NEXT_GEN_ONLY",
-		);
 }
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");

@@ -3,6 +3,15 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.11 — 2026-11-30
+
+The CLI and both plugins' skill. The canvas folder is open on flowith.io too (creater-agent #346, flo-workers #503), and
+production's worker now holds a live agent's clash instead of keeping a conflicting copy (flo-workers #518).
+
+- **Changed:** `sync` works on flowith.io as on Flowith Next: the `NEXT_GEN_ONLY` refusal and its host check are gone.
+- **Changed:** `references/folder.md`, `references/cli.md`, `references/troubleshooting.md` and the skill no longer say
+  the folder is Flowith Next's only; signing in is the usual `cw login`.
+
 ## 2.0.10 — 2026-11-30
 
 The CLI only (`sync`); the plugins change nothing but their version. Measured on Flowith Next: a change to a card here

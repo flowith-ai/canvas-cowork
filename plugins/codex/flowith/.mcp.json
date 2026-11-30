@@ -5,7 +5,7 @@
       "url": "https://agent.flowith.io/mcp",
       "http_headers": {
         "x-flowith-mcp-client": "codex",
-        "x-flowith-plugin-version": "2.0.10",
+        "x-flowith-plugin-version": "2.0.11",
         "x-flowith-install-source": "codex-plugin"
       }
     }

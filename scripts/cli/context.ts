@@ -42,17 +42,17 @@ export async function canvasOf(
 	ctx: Ctx,
 	a: Args,
 	opts: { create?: string } = {},
-): Promise<{ id: string; title: string | null; created?: boolean; team?: boolean }> {
+): Promise<{ id: string; title: string | null; created?: boolean; team?: boolean; teamId?: string }> {
 	const ref = flag(a, "canvas") ?? process.env.FLOWITH_CANVAS;
 	if (ref) {
 		const found = await resolveCanvas(ctx.api, ctx.userId, ref, ctx.site);
 		const c = found.team_id === undefined ? await getCanvas(ctx.api, found.id) : found;
-		return { id: c.id, title: c.title, team: !!c.team_id };
+		return { id: c.id, title: c.title, team: !!c.team_id, teamId: c.team_id ?? undefined };
 	}
 	if (ctx.session.canvas) {
 		try {
 			const c = await getCanvas(ctx.api, ctx.session.canvas);
-			return { id: c.id, title: c.title, team: !!c.team_id };
+			return { id: c.id, title: c.title, team: !!c.team_id, teamId: c.team_id ?? undefined };
 		} catch (e) {
 			if (!(e instanceof CliError && e.code === "NOT_FOUND")) throw e;
 		}

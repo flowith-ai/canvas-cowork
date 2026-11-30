@@ -3,6 +3,17 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.5 — 2026-11-30
+
+Two fixes by Jay, from #9 and #26, carried onto the CLI's modules.
+
+- **Fixed:** a picture's quote (`--dry-run`, and the `~credits` a run reports) is what the payer pays. It is priced
+  by the size asked for and the reference pictures, as the catalogue publishes them, at the user's member rate on
+  their own canvas or the team's on a team canvas. A Pro member on Nano Banana 2 is quoted their price, and a 4K
+  picture its 4K price. If the rates can't be read, the quote says it may be high.
+- **Fixed:** DeepSeek Harness names itself (`dsh`) when it signs in and on the cards it makes, even when started from
+  a Claude Code terminal.
+
 ## 2.0.4 — 2026-11-30
 
 **flowith.io is live.** The `flowith` plugins and the docs lead with Flowith's hosted MCP at

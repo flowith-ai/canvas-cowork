@@ -4,6 +4,7 @@ import { cardsFrom, findCard, readableError, type FlowNodeRow } from "../lib/des
 import { imageRequest, nameReferences, resultOf, titleFrom, videoRequest, type Ref } from "../lib/generate.ts";
 import { imageSize } from "../lib/media.ts";
 import { klingReferenceName, seedanceReferenceName } from "../lib/reference-names.ts";
+import { openCommand } from "../lib/session.ts";
 import { operationWaitSec, printedIds, tidyScript } from "../lib/live.ts";
 import { expandFrame } from "../lib/tools.ts";
 import { arrangePoints, cardSize, nearestFree } from "../lib/write.ts";
@@ -228,5 +229,14 @@ describe("canvas reads and layouts through layoutCanvas scripts", () => {
 		expect(operationWaitSec("getCanvasLayout") * 1000).toBeGreaterThan(15_000);
 		expect(operationWaitSec("layoutCanvas") * 1000).toBeGreaterThan(8 * 60_000);
 		expect(operationWaitSec("cardTool", 1200)).toBe(1200);
+	});
+});
+
+describe("opening the sign-in page", () => {
+	const url = "https://flowith.io/blank?agent_connect=1&code=ABCD-EFGH&key=k";
+	test("hands the whole address to the system, never to a shell that would cut it at `&`", () => {
+		expect(openCommand(url, "win32")).toEqual(["rundll32", ["url.dll,FileProtocolHandler", url]]);
+		expect(openCommand(url, "darwin")).toEqual(["open", [url]]);
+		expect(openCommand(url, "linux")).toEqual(["xdg-open", [url]]);
 	});
 });

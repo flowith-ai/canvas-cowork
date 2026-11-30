@@ -3,8 +3,8 @@
  * of results and previews, and an image's pixel size read from its header (no dependencies).
  */
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
-import { basename, dirname, extname, join, resolve } from "path";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { type Api, CliError, worker } from "./http.ts";
 
 export type Media = "image" | "video" | "audio" | "file";

@@ -8,9 +8,9 @@
  * in that span. Anything else (none, or several: the user made the same model on the same canvas at that moment) is
  * unknown, never guessed. Text is charged when its answer finishes, so it is never tied here.
  */
-import { createHash } from "crypto";
-import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
-import { join } from "path";
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { type Api, worker } from "./http.ts";
 import { home } from "./session.ts";
 

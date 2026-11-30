@@ -4,8 +4,8 @@
  * break one host.
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "fs";
-import { join } from "path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { ROOT, copyPrompt, cursorInstallLink, drift, generate, loadManifest, mcpInstall, promptGuide } from "../generate.ts";
 
 const m = loadManifest();

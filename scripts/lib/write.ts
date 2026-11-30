@@ -191,7 +191,7 @@ export async function placeCards(api: Api, convId: string, cards: Card[], items:
 		height: item.size.height,
 	});
 
-	if (where.into) return addToGroup(api, convId, cards, where.into, items, ids, base);
+	if (where.into) return addToGroup(api, cards, where.into, items, ids, base);
 
 	if (items.length === 1 && !where.group) {
 		const rect = placeSingle(items[0]!.size, { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, where.anchor) });
@@ -265,7 +265,6 @@ async function settle(api: Api, convId: string, row: FlowNodeRow, rect: CanvasRe
 /** New cards join a group: the group is laid out again with them last and grows (or moves, if it would cover something). */
 async function addToGroup(
 	api: Api,
-	convId: string,
 	cards: Card[],
 	group: Card,
 	items: NewCard[],

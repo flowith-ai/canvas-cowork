@@ -23,7 +23,16 @@
   "scripts": {
     "test": "bun test scripts/__tests__ hosts/__tests__ canary/__tests__",
     "test:node": "CW_TEST_RUNTIME=node bun test scripts/__tests__",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "check": "tsc --noEmit && biome ci . && node hosts/generate.ts --check && bun run test",
     "generate": "node hosts/generate.ts",
     "canary": "node canary/agent-connect.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/bun": "1.4.5",
+    "typescript": "7.0.2"
   }
 }

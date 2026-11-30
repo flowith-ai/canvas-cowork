@@ -3,8 +3,8 @@
  * twice, a lost answer leaves the card alone, charges are tied to their own attempts, and logout ends the sign-in.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { SELECTION_SCRIPT, tidyScript } from "../lib/live.ts";
 import { CONV, approveLogin, cliCommand, fakeFlowith, ids, precharge } from "./fake-flowith.ts";
 
@@ -15,7 +15,9 @@ const fake = (...args: Parameters<typeof fakeFlowith>) => {
 	fakes.push(f);
 	return f;
 };
-afterAll(() => fakes.forEach((f) => f.stop()));
+afterAll(() => {
+	for (const f of fakes) f.stop();
+});
 
 describe("a multi-stage canvas workflow", () => {
 	test("starts on an empty canvas and preserves references through notes, frames, edits and clips", async () => {

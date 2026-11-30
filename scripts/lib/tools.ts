@@ -207,7 +207,7 @@ export async function makeSound(
 	let submitted = false;
 	const deadline = Date.now() + opts.timeoutMs;
 	for (;;) {
-		let task: { status: string; response?: { status: number; body: any } };
+		let task: { status: string; response?: { status: number; body?: { error?: unknown; code?: unknown; result?: { nodes?: Array<{ id: string }> } } } };
 		try {
 			// Asking again with the same id never runs it twice: the server picks up the task it has.
 			task = submitted
@@ -231,7 +231,7 @@ export async function makeSound(
 					body,
 				);
 			}
-			const nodes: Array<{ id: string }> = body.result?.nodes ?? [];
+			const nodes = body.result?.nodes ?? [];
 			if (!nodes.length) throw new CliError("The sound tool finished without a card.", "GENERATION_FAILED", body);
 			return { ids: nodes.map((n) => n.id), taskId: id };
 		}

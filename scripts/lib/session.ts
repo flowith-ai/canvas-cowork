@@ -6,10 +6,10 @@
  * The CLI renews its own session and records the site and worker it was approved on.
  */
 
-import { execFileSync, spawn } from "child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { type Api, CliError } from "./http.ts";
 
 export const DEFAULT_SITE = "https://flowith.io";
@@ -269,18 +269,24 @@ function openBrowser(url: string): boolean {
 					}
 				}
 			}
-			spawn("open", [url], { stdio: "ignore", detached: true }).unref();
-			return true;
 		}
-		if (process.platform === "win32") {
-			spawn("cmd", ["/c", "start", "", url], { stdio: "ignore", detached: true }).unref();
-			return true;
-		}
-		spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+		const [command, args] = openCommand(url);
+		spawn(command, args, { stdio: "ignore", detached: true }).unref();
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * The command that hands a URL to the system's default browser, never through a shell. On Windows, `cmd /c start`
+ * would read the address itself: it cuts it at the first `&` (where the login link's second parameter begins) and
+ * runs what follows as another command.
+ */
+export function openCommand(url: string, platform: NodeJS.Platform = process.platform): [string, string[]] {
+	if (platform === "darwin") return ["open", [url]];
+	if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+	return ["xdg-open", [url]];
 }
 
 export function openUrl(url: string) {

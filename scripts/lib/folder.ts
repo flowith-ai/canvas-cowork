@@ -10,9 +10,9 @@
  * The directory's own record (`.flowith-folder.json`) says which canvas and version it is in step with, and each file's
  * hash as of then.
  */
-import { createHash } from "crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "fs";
-import { dirname, join, relative, sep } from "path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { CliError, type Api, worker, workerResponse } from "./http.ts";
 
 export const STATE_FILE = ".flowith-folder.json";

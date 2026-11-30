@@ -3,8 +3,8 @@
  * model picker shows (and the Creator Agent reads). Limits, defaults and prices all come from here.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CliError } from "./http.ts";
 import { home } from "./session.ts";
 

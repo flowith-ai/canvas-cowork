@@ -4,10 +4,11 @@
  * conflict keeps both copies; a never-synced directory is not merged blind; flowith.io is refused before anything is sent.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "fs";
-import { tmpdir } from "os";
-import { join } from "path";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type FolderState, folderAgent, folderHostAllowed, pull, push, readState, STATE_FILE, syncRound } from "../lib/folder.ts";
+import type { Api } from "../lib/http.ts";
 import { fakeFlowith } from "./fake-flowith.ts";
 
 const fakes: Array<{ stop: () => void }> = [];
@@ -16,7 +17,9 @@ const fake = () => {
 	fakes.push(f);
 	return f;
 };
-afterAll(() => fakes.forEach((f) => f.stop()));
+afterAll(() => {
+	for (const f of fakes) f.stop();
+});
 
 const directory = () => join(mkdtempSync(join(tmpdir(), "cw-folder-")), "canvas");
 const read = (dir: string, path: string) => readFileSync(join(dir, path), "utf8");
@@ -135,7 +138,7 @@ describe("a round", () => {
 	test("a file changed here while the round took the folder's latest goes up next on the version it was changed from", async () => {
 		const f = fake();
 		f.folder.write({ "brief.md": "one\ntwo\n" });
-		const api = { workerURL: f.origin, accessToken: "token" };
+		const api: Api = { supabaseUrl: f.origin, supabaseKey: "key", workerURL: f.origin, accessToken: "token", agent: "codex" };
 		const dir = directory();
 		mkdirSync(dir, { recursive: true });
 		const start: FolderState = { v: 1, workerURL: f.origin, canvasId: "22222222-2222-4222-8222-222222222222", seq: null, files: {}, syncedAt: "" };

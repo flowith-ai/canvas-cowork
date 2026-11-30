@@ -20,7 +20,7 @@ export interface FlowNodeRow {
 	position: { x: number; y: number } | null;
 	width: number | null;
 	height: number | null;
-	data: Record<string, any> | string | null;
+	data: Record<string, unknown> | string | null;
 	created_at: string;
 	prompt?: string | null;
 }
@@ -53,7 +53,7 @@ export interface Card {
 	placedBy: string;
 	error?: string;
 	row: FlowNodeRow;
-	data: Record<string, any>;
+	data: Record<string, unknown>;
 }
 
 export interface CanvasInfo {
@@ -70,7 +70,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (s: string) => UUID.test(s);
 
-const dataOf = (row: FlowNodeRow): Record<string, any> => {
+const dataOf = (row: FlowNodeRow): Record<string, unknown> => {
 	if (!row.data) return {};
 	if (typeof row.data === "string") {
 		try {
@@ -83,11 +83,16 @@ const dataOf = (row: FlowNodeRow): Record<string, any> => {
 	return row.data;
 };
 
+/** Card data is the canvas's own JSON: each field is read as what it has to be, or not at all. */
+export const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+export const obj = (v: unknown): Record<string, unknown> | undefined =>
+	v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
 const httpsUrl = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : undefined);
 const IMAGE_PATH = /\.(png|jpe?g|webp|gif|avif|heic)(\?|$)/i;
 const DEFAULT_SIZE = { width: 320, height: 320 };
 
-function kindOf(type: string, d: Record<string, any>): { kind: CardKind; url?: string } {
+function kindOf(type: string, d: Record<string, unknown>): { kind: CardKind; url?: string } {
 	const valueUrl = httpsUrl(d.value);
 	if (type === "11") return { kind: "group" };
 	if (type === "13") return { kind: "video", url: httpsUrl(d.videoId) ?? valueUrl };
@@ -98,7 +103,7 @@ function kindOf(type: string, d: Record<string, any>): { kind: CardKind; url?: s
 	if (type === "7") return { kind: d.kind === "character" ? "character" : "text" };
 	// The canvas's out-of-credits and upgrade cards stand in for the card that was refused.
 	if (type === "22" || type === "25") {
-		const asked = d.agentRequest?.kind;
+		const asked = obj(d.agentRequest)?.kind;
 		if (asked === "image" || asked === "video" || asked === "text") return { kind: asked };
 		return { kind: d.isImage === true ? "image" : "other" };
 	}
@@ -174,7 +179,7 @@ export function cardsFrom(rows: FlowNodeRow[]): Card[] {
 		const origin = originOf(r.id);
 		const groupId = groupOf(r);
 		const value = textOf(d.value);
-		const title = (r.type === "11" ? [d.name, d.customTitle] : [d.customTitle, d.title, d.name]).find((t) => typeof t === "string" && t.trim() && t.trim() !== "AI")?.trim();
+		const title = (r.type === "11" ? [d.name, d.customTitle] : [d.customTitle, d.title, d.name]).map(str).find((t) => t?.trim() && t.trim() !== "AI")?.trim();
 		const onCanvas = (v: unknown) => (typeof v === "string" && v !== r.id && byId.has(v) ? v : undefined);
 		const follows = r.p_id && r.p_id !== groupId ? onCanvas(r.p_id) : undefined;
 		const madeFrom = [d.baseImageNodeId, d.baseVideoNodeId].map(onCanvas).filter(Boolean) as string[];
@@ -186,7 +191,7 @@ export function cardsFrom(rows: FlowNodeRow[]): Card[] {
 			),
 		] as string[];
 		const prompt = typeof d.prompt === "string" ? d.prompt : typeof r.prompt === "string" ? r.prompt : undefined;
-		const preview = typeof d.mediaPreview?.url === "string" ? d.mediaPreview.url : undefined;
+		const preview = str(obj(d.mediaPreview)?.url);
 		const error = d.status === "failed" || r.type === "22" || r.type === "25" ? readableError(d.error ?? d.errorMessage ?? d.value) : undefined;
 		return {
 			id: r.id,
@@ -330,7 +335,7 @@ export async function markHasCards(api: Api, convId: string) {
 		`conversation?select=metadata&id=eq.${convId}&limit=1`,
 	);
 	const metadata = rows[0]?.metadata;
-	if (!metadata || metadata.flow_node_data !== false) return;
+	if (metadata?.flow_node_data !== false) return;
 	await rest(api, `conversation?id=eq.${convId}`, {
 		method: "PATCH",
 		json: { metadata: { ...metadata, flow_node_data: true } },

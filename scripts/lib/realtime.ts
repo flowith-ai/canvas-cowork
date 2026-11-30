@@ -4,7 +4,11 @@
  * Native WebSocket only.
  */
 
-type Message = { topic: string; event: string; payload: any; ref: string | null };
+type Message = { topic: string; event: string; payload: unknown; ref: string | null };
+
+/** A field of a frame's JSON payload, whatever the frame is. */
+const field = (v: unknown, key: string): unknown =>
+	v && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined;
 
 export class Realtime {
 	private ws!: WebSocket;
@@ -68,7 +72,7 @@ export class Realtime {
 				if (m.ref !== ref || m.event !== "phx_reply") return;
 				clearTimeout(timer);
 				this.listeners.delete(onReply);
-				if (m.payload?.status === "ok") resolve();
+				if (field(m.payload, "status") === "ok") resolve();
 				else reject(new Error(`Joining ${topic} was refused`));
 			};
 			this.listeners.add(onReply);
@@ -88,11 +92,14 @@ export class Realtime {
 		this.push(full, "broadcast", { type: "broadcast", event, payload }, undefined, this.joined.get(full) ?? null);
 	}
 
-	/** Calls back on every broadcast `event` on `topic`; returns an unsubscribe function. */
-	on(topic: string, event: string, cb: (payload: any) => void): () => void {
+	/**
+	 * Calls back on every broadcast `event` on `topic`; returns an unsubscribe function. `T` is what the sender
+	 * broadcasts on that event: the wire doesn't check it, so the callback reads it as untrusted input.
+	 */
+	on<T>(topic: string, event: string, cb: (payload: T) => void): () => void {
 		const full = `realtime:${topic}`;
 		const l = (m: Message) => {
-			if (m.topic === full && m.event === "broadcast" && m.payload?.event === event) cb(m.payload.payload);
+			if (m.topic === full && m.event === "broadcast" && field(m.payload, "event") === event) cb(field(m.payload, "payload") as T);
 		};
 		this.listeners.add(l);
 		return () => this.listeners.delete(l);

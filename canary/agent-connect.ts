@@ -167,7 +167,7 @@ export function buildCard(report: Report, opts: Pick<Options, "site" | "issuer" 
 				`**Site / issuer / MCP:** ${opts.site} · ${opts.issuer} · ${opts.mcp}`,
 				"**Last steps:**",
 				...report.log.slice(-8).map((line) => `- ${line}`),
-				"Rerun: `node canary/agent-connect.ts --target " + report.target + "` in canvas-cowork.",
+				`Rerun: \`node canary/agent-connect.ts --target ${report.target}\` in canvas-cowork.`,
 			]
 		: [`The whole loop passed again at ${report.startedAt} (${Math.round(report.ms / 1000)} s).`];
 	return {
@@ -228,7 +228,7 @@ function loadDotEnv(file: string) {
 	if (!existsSync(file)) return;
 	for (const line of readFileSync(file, "utf8").split("\n")) {
 		const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
-		if (match && match[1] && process.env[match[1]] === undefined) process.env[match[1]] = match[2]?.replace(/^["']|["']$/g, "");
+		if (match?.[1] && process.env[match[1]] === undefined) process.env[match[1]] = match[2]?.replace(/^["']|["']$/g, "");
 	}
 }
 
@@ -259,6 +259,7 @@ async function http(url: string, init: RequestInit & { json?: unknown; form?: Re
 	}
 	const res = await fetch(url, { ...init, headers, body, signal: AbortSignal.timeout(60_000) });
 	const text = await res.text();
+	// biome-ignore lint/suspicious/noExplicitAny: the server's JSON, read field by field by the step that checks it
 	let data: any = null;
 	try {
 		data = text ? JSON.parse(text) : null;
@@ -385,6 +386,7 @@ export async function run(opts: Options, state: State): Promise<Report> {
 		const call = async (name: string, args: Record<string, unknown>) => {
 			const res = await rpc("tools/call", { name, arguments: args });
 			const text = res?.content?.find((c: { type: string }) => c.type === "text")?.text ?? "";
+			// biome-ignore lint/suspicious/noExplicitAny: a tool's JSON result, read field by field by the step that checks it
 			let data: any;
 			try {
 				data = res?.structuredContent ?? JSON.parse(text);

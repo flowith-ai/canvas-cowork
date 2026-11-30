@@ -7,7 +7,7 @@
 
 import { type Catalog, type Model, imageSizing, videoParams } from "./catalog.ts";
 import type { Card } from "./desk.ts";
-import { cardsFrom, fetchRowsById } from "./desk.ts";
+import { cardsFrom, fetchRowsById, str } from "./desk.ts";
 import { type Api, CliError, sleep, worker } from "./http.ts";
 import type { Uploaded } from "./media.ts";
 import {
@@ -272,7 +272,7 @@ export function textRequest(job: TextJob, nodeId: string, convId: string) {
 	const prompt = images ? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), { image: images, video: 0, audio: 0 }) : job.prompt;
 	const blocks = job.refs.map((r) => {
 		const c = r.card;
-		if (c && c.text) return `### ${c.title ?? c.ref}\n${c.text}`;
+		if (c?.text) return `### ${c.title ?? c.ref}\n${c.text}`;
 		if (r.media === "image") return `![${c?.title ?? r.name}](${r.url})`;
 		return `${c?.title ?? r.name}: ${r.url}`;
 	});
@@ -321,11 +321,11 @@ export function resultOf(card: Card): Result {
 	if (card.type === "22") {
 		status = "failed";
 		code = "NO_CREDITS";
-		error = d.errorMessage || d.creditFailureReason || "Not enough credits";
+		error = str(d.errorMessage) || str(d.creditFailureReason) || "Not enough credits";
 	} else if (card.type === "25") {
 		status = "failed";
 		code = "MODEL_LOCKED";
-		error = d.errorMessage || "This model needs a higher plan";
+		error = str(d.errorMessage) || "This model needs a higher plan";
 	} else if (status === "failed") {
 		// The worker's own failure type when it gave one (content_policy, invalid_input, provider_unavailable…).
 		const type = typeof d.error_type === "string" && d.error_type ? d.error_type.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : undefined;

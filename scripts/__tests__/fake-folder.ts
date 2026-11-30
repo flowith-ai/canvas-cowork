@@ -4,7 +4,7 @@
  * Unlike the real one it merges no text: a file both sides changed is a conflict, the head's copy staying at the path
  * and the committer's kept beside it as `<stem> (<Agent>).<ext>`, as flo-workers names it.
  */
-import { createHash } from "crypto";
+import { createHash } from "node:crypto";
 
 type Ref = { hash: string; size: number };
 interface Version {

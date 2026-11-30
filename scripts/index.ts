@@ -10,9 +10,9 @@
  *   bun scripts/index.ts …  ·  npx -y github:flowith-ai/canvas-cowork …
  */
 
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "fs";
-import { tmpdir } from "os";
-import { join, resolve } from "path";
+import { existsSync, mkdirSync, readFileSync, watch, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
 	type Catalog,
 	type Kind,
@@ -34,8 +34,10 @@ import {
 	getCanvas,
 	isUuid,
 	listCanvases,
+	obj,
 	readCanvas,
 	resolveCanvas,
+	str,
 } from "./lib/desk.ts";
 import {
 	type ImageJob,
@@ -393,9 +395,19 @@ async function cmdWhoami(a: Args) {
 	});
 }
 
+/** One grant of credits, as the worker's `/user/credits` lists it. */
+interface CreditGrant {
+	sub_type?: string;
+	remain_quota?: number | string;
+	from_date?: string | null;
+	to_date?: string | null;
+	canceled?: boolean;
+	policy_summary?: unknown;
+}
+
 async function cmdCredits(a: Args) {
 	const ctx = await context(a);
-	const rows = await worker<Array<Record<string, any>>>(ctx.api, "/user/credits");
+	const rows = await worker<CreditGrant[]>(ctx.api, "/user/credits");
 	const now = Date.now();
 	const live = (rows ?? []).filter(
 		(r) => !r.canceled && (!r.from_date || Date.parse(r.from_date) <= now) && (!r.to_date || Date.parse(r.to_date) > now),
@@ -521,11 +533,9 @@ async function cmdLook(a: Args) {
 	}
 	const byId = new Map(all.map((c) => [c.id, c]));
 	const groups = cards.filter((c) => c.kind === "group");
-	const counts = Object.entries(
-		cards.filter((c) => c.kind !== "group").reduce<Record<string, number>>((m, c) => ((m[c.kind] = (m[c.kind] ?? 0) + 1), m), {}),
-	)
-		.map(([k, n]) => `${n} ${k}`)
-		.join(", ");
+	const perKind = new Map<string, number>();
+	for (const c of cards) if (c.kind !== "group") perKind.set(c.kind, (perKind.get(c.kind) ?? 0) + 1);
+	const counts = [...perKind].map(([kind, n]) => `${n} ${kind}`).join(", ");
 	console.log(`Canvas "${canvas.title ?? "(untitled)"}" ${canvas.id}\n${canvasUrl(ctx.site, canvas.id)}\n${counts || "empty"}${groups.length ? `, ${groups.length} group${groups.length > 1 ? "s" : ""}` : ""}  (@x,y = top-left; ← = made from / uses)\n`);
 	// What a tidy-up should fix: top-level boxes that cover each other.
 	const overlaps: string[] = [];
@@ -878,10 +888,11 @@ async function cmdVary(a: Args) {
 	if (!src.prompt || !src.model) throw new CliError(`${src.ref} has no prompt/model to run again.`, "INVALID_PARAM");
 	// Frames are not references: the first / last frame card goes back as a frame.
 	const frames = [src.data.baseImageNodeId, src.data.lastFrameNodeId].filter(Boolean);
-	const refs = (src.data.promptReferenceNodes ?? [])
-		.filter((p: { id: string }) => !frames.includes(p.id))
-		.map((p: { id: string }) => cards.find((c) => c.id === p.id)?.ref)
-		.filter(Boolean) as string[];
+	const refs = (Array.isArray(src.data.promptReferenceNodes) ? src.data.promptReferenceNodes : [])
+		.map((p) => str(obj(p)?.id))
+		.filter((id): id is string => id !== undefined && !frames.includes(id))
+		.map((id) => cards.find((c) => c.id === id)?.ref)
+		.filter((ref): ref is string => ref !== undefined);
 	const next = parseArgs([src.kind, src.prompt, "--model", flag(a, "model") ?? src.model, "--near", src.ref, ...refs.flatMap((r) => ["--ref", r])]);
 	for (const [k, v] of a.flags) if (k !== "model") next.flags.set(k, v);
 	if (src.ratio && !flag(a, "ratio") && src.kind === "image") next.flags.set("ratio", [src.ratio]);
@@ -916,7 +927,7 @@ async function cmdTool(a: Args, tool: "upscale" | "cutout" | "expand") {
 			...(tool === "upscale" ? { to: flag(a, "to") ?? "next size up", quality: flag(a, "quality") ?? "fast" } : {}),
 			note: "Nothing sent. The canvas prices card tools when they run; `spent` shows the charge afterwards.",
 		});
-	let placed;
+	let placed: Awaited<ReturnType<typeof cutout>>;
 	if (tool === "upscale") placed = source.kind === "video" ? await upscaleVideo(ctx.api, canvas.id, cards, source, flag(a, "to"), flag(a, "quality")) : await upscaleImage(ctx.api, canvas.id, cards, source, flag(a, "to"));
 	else if (tool === "cutout") placed = await cutout(ctx.api, canvas.id, cards, source);
 	else {
@@ -1008,7 +1019,11 @@ async function cmdRetry(a: Args) {
 	if (dryRun) return out({ retry: chosen.map((c) => ({ ref: c.ref, kind: requestOf(c)!.kind, model: requestOf(c)!.body!.model })), ...(skipped.length ? { skipped } : {}) });
 	// Two retries of one card on this machine: the second finds it held.
 	const claimed: string[] = [];
-	const busy = chosen.find((c) => (claimRetry(c.id) ? (claimed.push(c.id), false) : true));
+	const busy = chosen.find((c) => {
+		if (!claimRetry(c.id)) return true;
+		claimed.push(c.id);
+		return false;
+	});
 	if (busy) {
 		claimed.forEach(releaseRetry);
 		throw new CliError(`${busy.ref} is being retried by another command: \`wait ${busy.ref}\`.`, "BUSY");
@@ -1057,7 +1072,7 @@ async function cmdRetry(a: Args) {
 				card: card.id, conv: canvas.id, model: String(req.body!.model), kind: req.kind!, from: at, to: at,
 				answer: "claiming", attempt: data.agentAttempt, fingerprint: fingerprint(data), ...(prev ? { prev } : {}),
 			});
-			let outcome;
+			let outcome: Awaited<ReturnType<typeof claim>>;
 			try {
 				outcome = await claim(ctx.api, card, { ...(type !== card.type ? { type } : {}), data });
 			} catch (e) {

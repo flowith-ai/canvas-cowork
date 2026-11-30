@@ -49,7 +49,7 @@ const LATIN_END = String.raw`(?![A-Za-z0-9_]|\.[A-Za-z0-9])`
 /** The spellings that can only mean a sent item; each captures the kind word and the number. */
 const SPELLINGS: readonly RegExp[] = [
   // <Image_1>, <video 2> (BytePlus's templates), <Picture 1> (MiniMax's): the brackets go with it
-  new RegExp(String.raw`<\s?(image|picture|video|audio)[\s_]?(\d{1,2})\s?>`, "giu"),
+  /<\s?(image|picture|video|audio)[\s_]?(\d{1,2})\s?>/giu,
   // @Image1, @image 1, @Image_1, @图片1, @图片 1, @视频1, @音频 1, @图1
   new RegExp(String.raw`@\s?(image|video|audio|图片|图像|图|视频|音频)[\s_]?(\d{1,2})${NOT_A_NAME}`, "giu"),
   // Image1, IMAGE1, image_1

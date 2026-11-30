@@ -2,10 +2,10 @@
  * A stand-in Flowith (Supabase auth + PostgREST + worker) for running the real CLI end to end in tests: it serves a
  * small canvas and catalogue, records every request, and answers generation calls as each test says.
  */
-import { copyFileSync, mkdtempSync, writeFileSync } from "fs";
+import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { tmpdir } from "os";
-import { join } from "path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { b64url, openWith, sealWith } from "../lib/realtime.ts";
 import { fakeFolder } from "./fake-folder.ts";
 
@@ -346,7 +346,10 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		return { json, code };
 	};
 	const writes = () => requests.filter((r) => r.method !== "GET" && !r.path.startsWith("/auth/v1/"));
-	return { origin, home, requests, writes, usage, opts, rows, folder, run, runWith, runFrom, newHome, hold, stop: () => (server.stop(true), hangUp.stop(true)) };
+	return { origin, home, requests, writes, usage, opts, rows, folder, run, runWith, runFrom, newHome, hold, stop: () => {
+		server.stop(true);
+		hangUp.stop(true);
+	} };
 }
 
 /** A token the CLI accepts as unexpired (it only reads the claims). */

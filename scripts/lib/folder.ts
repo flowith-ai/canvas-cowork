@@ -36,6 +36,8 @@ const SKIP_FILES = new Set([".DS_Store", STATE_FILE]);
 export const FILES_MAX = 5_000;
 export const BYTES_MAX = 500_000_000;
 const COMMIT_CHANGES_MAX = 1_000;
+/** Folder requests in flight at once for a round's uploads and downloads (each is about a second on the worker). */
+const FOLDER_REQUESTS_AT_ONCE = 6;
 const PATH_MAX = 1_024;
 
 /** A file as the folder lists it, and as this directory last saw it (its modification time spares re-reading it). */
@@ -355,6 +357,7 @@ export async function pull(
 		if (before) files[path] = before;
 		else delete files[path];
 	};
+	const toWrite: typeof remote = [];
 	for (const file of remote) {
 		files[file.path] = { hash: file.hash, size: file.size };
 		const here = local.get(file.path);
@@ -375,18 +378,25 @@ export async function pull(
 			keep(file.path);
 			continue;
 		}
+		toWrite.push(file);
+	}
+	// Every file to write is downloaded (several at a time) and checked before any is written.
+	const downloaded = await eachAtMost(toWrite, FOLDER_REQUESTS_AT_ONCE, async (file) => {
 		const bytes = await folderFile(api, state.canvasId, seq!, file.path);
 		if (sha256(bytes) !== file.hash)
 			throw new CliError(
 				`${file.path} arrived damaged; nothing was overwritten. Try again.`,
 				"FOLDER_DOWNLOAD_DAMAGED",
 			);
+		return bytes;
+	});
+	toWrite.forEach((file, at) => {
 		const full = join(dir, ...file.path.split("/"));
-		writeWhole(full, bytes);
+		writeWhole(full, downloaded[at]!);
 		files[file.path] = { hash: file.hash, size: file.size, mtimeMs: statSync(full).mtimeMs };
 		delete stale[file.path];
 		pulled.written.push(file.path);
-	}
+	});
 	const inVersion = new Set(remote.map((file) => file.path));
 	for (const path of new Set([...Object.keys(state.files), ...Object.keys(stale)])) {
 		if (inVersion.has(path) || !local.has(path)) continue;
@@ -403,6 +413,21 @@ export async function pull(
 	if (Object.keys(stale).length) next.stale = stale;
 	else delete next.stale;
 	return { state: next, pulled };
+}
+
+/** Runs `work` over `items`, at most `limit` at a time, keeping their order: each folder request takes about a second. */
+async function eachAtMost<T, R>(items: T[], limit: number, work: (item: T) => Promise<R>): Promise<R[]> {
+	const results: R[] = new Array(items.length);
+	let next = 0;
+	await Promise.all(
+		Array.from({ length: Math.min(limit, items.length) }, async () => {
+			while (next < items.length) {
+				const at = next++;
+				results[at] = await work(items[at]!);
+			}
+		}),
+	);
+	return results;
 }
 
 /** The clashes of a commit the folder refused (409 `{ error: "clash", clashes }`), or undefined for any other failure. */
@@ -449,7 +474,7 @@ export async function push(
 	if (!changed.length && !deleted.length) return null;
 	/** Each change as it went up: the file's hash and size, or null for a deletion. */
 	const uploaded: Record<string, Known | null> = {};
-	for (const file of changed) {
+	await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
 		const bytes = readFileSync(fileOf(dir, file.path));
 		// Read again: a file being written now goes up as it is when sent, and is checked again next round.
 		const hash = sha256(bytes);
@@ -461,7 +486,7 @@ export async function push(
 			timeoutMs: 300_000,
 		});
 		uploaded[file.path] = { hash, size: bytes.byteLength };
-	}
+	});
 	for (const path of deleted) uploaded[path] = null;
 	type Change = { path: string; hash: string; size: number } | { path: string; delete: true };
 	// Each change goes up on the version it was made from: the record's, or an older one for a file kept last round.
@@ -586,9 +611,22 @@ export async function syncRound(
 		delete after.held;
 		if (Object.keys(held).length) after.held = held;
 	}
-	const head = await folderHead(api, state.canvasId);
-	const target = head?.seq ?? handed?.pushed.seq ?? null;
-	const pulled = await pull(api, dir, after, target, state);
+	// Handed back as a fast-forward of the version this directory was on, and nothing held or kept: the folder is now
+	// exactly this directory, so the head check and the pull are skipped (someone's change after it comes next round).
+	const fastForward =
+		handed &&
+		handed.pushed.seq !== null &&
+		!handed.pushed.merged &&
+		!handed.pushed.conflicts.length &&
+		!Object.keys(handed.held ?? {}).length &&
+		!state.stale &&
+		Object.keys(handed.sent).length === handed.pushed.changed;
+	const pulled = fastForward
+		? {
+				state: { ...after, seq: handed.pushed.seq, syncedAt: new Date().toISOString() },
+				pulled: { written: [], removed: [], kept: [] },
+			}
+		: await pull(api, dir, after, (await folderHead(api, state.canvasId))?.seq ?? handed?.pushed.seq ?? null, state);
 	const next = pulled.state;
 	// A held file resolved without anything to hand back (its markers removed to the folder's text, or the copy set
 	// aside deleted to keep the folder's) is no longer held.

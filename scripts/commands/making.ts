@@ -16,7 +16,7 @@ import {
 	waitAndReport,
 } from "../cli/context.ts";
 import { log, mode, out } from "../cli/output.ts";
-import { AUDIO_MODELS, estimateCredits, resolveModel } from "../lib/catalog.ts";
+import { AUDIO_MODELS, atRate, estimateCredits, memberRates, resolveModel } from "../lib/catalog.ts";
 import { type Card, cardsFrom, fetchRowsById, findCard, obj, readCanvas, str } from "../lib/desk.ts";
 import {
 	hasHan,
@@ -59,6 +59,8 @@ export async function cmdImage(a: Args, base?: { source: Card }) {
 	const wanted = flags(a, "model");
 	const models = (wanted.length ? wanted : [undefined]).map((w) => resolveModel(catalog, "image", w));
 	const modelId = models.map((m) => m.id).join(", ");
+	// Asked alongside the references: what this canvas's payer pays on each model (their member discounts).
+	const rates = memberRates(ctx.api, canvas.teamId);
 	const extraRefs = await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun);
 	const sourceRef: Ref[] = base
 		? [{ url: base.source.url!, name: base.source.title ?? base.source.ref, media: "image", card: base.source }]
@@ -80,14 +82,21 @@ export async function cmdImage(a: Args, base?: { source: Card }) {
 		),
 	);
 	const built = jobs.map((j) => imageRequest(j, "00000000-0000-0000-0000-000000000000", canvas.id));
+	const rate = await rates;
 	const estimates = jobs.map((j, i) => {
 		const body = built[i]!.body as { quality?: string; aspect_ratio?: string; image_size?: string };
 		const pixels = /^\d+x\d+$/.test(body.aspect_ratio ?? "") ? body.aspect_ratio : undefined;
-		return estimateCredits(j.model, { quality: body.quality, pixels, size: body.image_size, refs: j.refs.length });
+		const list = estimateCredits(j.model, {
+			quality: body.quality,
+			pixels,
+			size: body.image_size,
+			refs: j.refs.length,
+		});
+		return list === undefined ? undefined : atRate(list, rate?.[j.modelId]);
 	});
 	const credits = estimates.some((estimate) => estimate === undefined)
 		? null
-		: Math.round(estimates.reduce<number>((sum, estimate) => sum + (estimate ?? 0), 0));
+		: Math.round(estimates.reduce<number>((sum, estimate) => sum + (estimate ?? 0), 0) * 1000) / 1000;
 	const pricing = {
 		estimatedCredits: credits,
 		...(credits === null
@@ -95,7 +104,9 @@ export async function cmdImage(a: Args, base?: { source: Card }) {
 					estimateNote:
 						"The catalogue has no price for at least one image request. Ask the user before running this batch.",
 				}
-			: {}),
+			: !rate
+				? { estimateNote: "At list price: the user's member discounts couldn't be read, so the charge may be lower." }
+				: {}),
 	};
 	if (has(a, "dry-run"))
 		return out({ model: modelId, jobs: jobs.length, ...pricing, requests: built.map((b) => b.body) });

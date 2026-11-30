@@ -8,6 +8,12 @@
 <h1 align="center">Flowith in your agent</h1>
 
 <p align="center">
+  <a href="https://github.com/flowith-ai/canvas-cowork/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/flowith-ai/canvas-cowork/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/flowith-ai/canvas-cowork/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/flowith-ai/canvas-cowork?label=release&color=111214"></a>
+  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-111214"></a>
+</p>
+
+<p align="center">
   Claude Code, Codex, Cursor and the rest, working on your <a href="https://flowith.io">Flowith</a> canvas.
   <br>
   <a href="#install">Install</a> · <a href="#what-your-agent-can-do">What it can do</a> · <a href="#how-it-works">How it works</a> · <a href="#privacy-and-security">Privacy and security</a> · <a href="./docs/cli.md">CLI</a> · <a href="./CHANGELOG.md">Changelog</a>

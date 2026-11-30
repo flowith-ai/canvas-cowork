@@ -18,7 +18,13 @@ type Change = { path: string; hash: string; size: number } | { path: string; del
 
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
 /** flo-workers paths.ts labelOf: claude-code → Claude Code; a person's own copy → copy. */
-const labelOf = (agent: string | null) => (agent ? agent.split("-").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ") : "copy");
+const labelOf = (agent: string | null) =>
+	agent
+		? agent
+				.split("-")
+				.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+				.join(" ")
+		: "copy";
 
 export function fakeFolder() {
 	const blobs = new Map<string, Uint8Array>();
@@ -57,7 +63,8 @@ export function fakeFolder() {
 				conflicts.push({ path: change.path, keptAs });
 			}
 		}
-		const same = files.size === headFiles.size && [...files].every(([path, ref]) => headFiles.get(path)?.hash === ref.hash);
+		const same =
+			files.size === headFiles.size && [...files].every(([path, ref]) => headFiles.get(path)?.hash === ref.hash);
 		if (same) return { seq: current?.seq ?? null, root: "root", merged: false, conflicts: [], unchanged: true };
 		const merged = current !== undefined && input.base !== current.seq;
 		const seq = (current?.seq ?? 0) + 1;
@@ -96,32 +103,51 @@ export function fakeFolder() {
 		const version = (seq: string | null) => (seq ? at(Number(seq)) : head());
 		if (req.method === "GET" && route === "") {
 			const h = head();
-			return Response.json({ head: h ? { seq: h.seq, parents: h.parents, agent: h.agent, createdAt: h.createdAt, changes: { counts: {} } } : null });
+			return Response.json({
+				head: h
+					? { seq: h.seq, parents: h.parents, agent: h.agent, createdAt: h.createdAt, changes: { counts: {} } }
+					: null,
+			});
 		}
 		if (req.method === "GET" && route === "/files") {
 			const v = version(url.searchParams.get("seq"));
 			if (!v) return Response.json({ error: "not_found" }, { status: 404 });
-			return Response.json({ seq: v.seq, files: [...v.files].map(([path, ref]) => ({ path, ...ref })), truncated: false });
+			return Response.json({
+				seq: v.seq,
+				files: [...v.files].map(([path, ref]) => ({ path, ...ref })),
+				truncated: false,
+			});
 		}
 		if (req.method === "GET" && route === "/file") {
 			const v = version(url.searchParams.get("seq"));
 			const ref = v?.files.get(url.searchParams.get("path") ?? "");
 			if (!v || !ref) return Response.json({ error: "not_found" }, { status: 404 });
-			return new Response(blobs.get(ref.hash), { headers: { "Content-Type": "application/octet-stream", "X-Content-Sha256": ref.hash, "X-Folder-Seq": String(v.seq) } });
+			return new Response(blobs.get(ref.hash), {
+				headers: {
+					"Content-Type": "application/octet-stream",
+					"X-Content-Sha256": ref.hash,
+					"X-Folder-Seq": String(v.seq),
+				},
+			});
 		}
 		const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(route);
 		if (req.method === "PUT" && blob) {
 			const bytes = body as Uint8Array;
-			if (sha256(bytes) !== blob[1]) return Response.json({ error: "The content doesn't match its sha256." }, { status: 400 });
+			if (sha256(bytes) !== blob[1])
+				return Response.json({ error: "The content doesn't match its sha256." }, { status: 400 });
 			blobs.set(blob[1]!, bytes);
 			return Response.json({ hash: blob[1], size: bytes.byteLength });
 		}
 		if (req.method === "POST" && route === "/commit") {
 			const input = body as { base: number | null; agent?: string; message?: string; changes: Change[] };
 			commits.push(structuredClone(input));
-			if (input.agent !== undefined && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.agent)) return Response.json({ error: "bad agent" }, { status: 400 });
-			for (const change of input.changes) if ("hash" in change && !blobs.has(change.hash)) return Response.json({ error: `Upload content ${change.hash} first.`, hash: change.hash }, { status: 400 });
-			if (input.base !== null && !at(input.base)) return Response.json({ error: `Version ${input.base} isn't in this folder.` }, { status: 400 });
+			if (input.agent !== undefined && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(input.agent))
+				return Response.json({ error: "bad agent" }, { status: 400 });
+			for (const change of input.changes)
+				if ("hash" in change && !blobs.has(change.hash))
+					return Response.json({ error: `Upload content ${change.hash} first.`, hash: change.hash }, { status: 400 });
+			if (input.base !== null && !at(input.base))
+				return Response.json({ error: `Version ${input.base} isn't in this folder.` }, { status: 400 });
 			return Response.json(commit(input));
 		}
 		return Response.json({ error: "not_found" }, { status: 404 });

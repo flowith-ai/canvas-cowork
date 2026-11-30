@@ -36,8 +36,19 @@ export interface Sent {
 /** Card data in a form that survives the database (jsonb reorders keys): the same data gives the same string. */
 export function fingerprint(data: unknown): string {
 	const canon = (v: unknown): unknown =>
-		Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon((v as Record<string, unknown>)[k])])) : v;
-	return createHash("sha256").update(JSON.stringify(canon(data))).digest("base64url").slice(0, 22);
+		Array.isArray(v)
+			? v.map(canon)
+			: v && typeof v === "object"
+				? Object.fromEntries(
+						Object.keys(v)
+							.sort()
+							.map((k) => [k, canon((v as Record<string, unknown>)[k])]),
+					)
+				: v;
+	return createHash("sha256")
+		.update(JSON.stringify(canon(data)))
+		.digest("base64url")
+		.slice(0, 22);
 }
 
 export interface UsageRecord {
@@ -159,8 +170,15 @@ export function chargeOf(all: Sent[], records: UsageRecord[], expected: number):
 	// A card only claimed for a retry was never sent from here.
 	const sends = all.filter((s) => s.answer !== "claiming");
 	if (sends.length < expected)
-		return { unknown: "the CLI ties charges only to pictures and clips it sent from this machine (not card tools, or cards made elsewhere); `spent` shows the canvas's charges" };
-	if (sends.some((s) => s.kind === "text")) return { unknown: "text is charged by its tokens when the answer finishes, not tied to a request; `spent` shows the canvas's charges" };
+		return {
+			unknown:
+				"the CLI ties charges only to pictures and clips it sent from this machine (not card tools, or cards made elsewhere); `spent` shows the canvas's charges",
+		};
+	if (sends.some((s) => s.kind === "text"))
+		return {
+			unknown:
+				"text is charged by its tokens when the answer finishes, not tied to a request; `spent` shows the canvas's charges",
+		};
 	// A lost answer's charge may land after the send (a clip is charged once the provider has its job), so another
 	// charge of that model in the window could pass for it.
 	const lost = sends.find((s) => s.answer === "lost");
@@ -174,9 +192,10 @@ export function chargeOf(all: Sent[], records: UsageRecord[], expected: number):
 		const during = attemptsBetween(records, model, from, to);
 		if (during.length !== batch.length) {
 			return {
-				unknown: during.length > batch.length
-					? `${during.length} ${model} charges began on this canvas while ${batch.length} were sent (something else ran it at the same moment)`
-					: `${batch.length - during.length} of the ${model} charges haven't shown up yet`,
+				unknown:
+					during.length > batch.length
+						? `${during.length} ${model} charges began on this canvas while ${batch.length} were sent (something else ran it at the same moment)`
+						: `${batch.length - during.length} of the ${model} charges haven't shown up yet`,
 			};
 		}
 		for (const a of during) claimed.add(a.id);

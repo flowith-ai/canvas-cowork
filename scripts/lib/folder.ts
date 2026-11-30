@@ -11,7 +11,16 @@
  * hash as of then.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	statSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { CliError, type Api, worker, workerResponse } from "./http.ts";
 
@@ -93,7 +102,8 @@ export function folderHostAllowed(workerURL: string): boolean {
 		return false;
 	}
 	const host = url.hostname.toLowerCase();
-	if (host === "dev-edge.flowith.io" || host === "dev-edge.flowith.net" || host === "localhost" || host === "127.0.0.1") return true;
+	if (host === "dev-edge.flowith.io" || host === "dev-edge.flowith.net" || host === "localhost" || host === "127.0.0.1")
+		return true;
 	return url.protocol === "https:" && host.endsWith(".workers.dev") && host !== "main-worker.dev-9b6.workers.dev";
 }
 
@@ -110,7 +120,13 @@ const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 /** A folder path from a path under the directory: `/`-separated, checked as the folder checks it. */
 function folderPath(dir: string, file: string): string | undefined {
 	const path = relative(dir, file).split(sep).join("/");
-	if (!path || path.length > PATH_MAX || path.includes("\u0000") || path.split("/").some((part) => !part || part === "." || part === "..")) return undefined;
+	if (
+		!path ||
+		path.length > PATH_MAX ||
+		path.includes("\u0000") ||
+		path.split("/").some((part) => !part || part === "." || part === "..")
+	)
+		return undefined;
 	return path;
 }
 
@@ -122,7 +138,10 @@ export function readState(dir: string): FolderState | undefined {
 		const state = JSON.parse(readFileSync(file, "utf8")) as FolderState;
 		return state?.v === 1 && typeof state.canvasId === "string" ? state : undefined;
 	} catch {
-		throw new CliError(`${file} isn't a canvas folder record. Move it away to start this directory afresh.`, "FOLDER_STATE_INVALID");
+		throw new CliError(
+			`${file} isn't a canvas folder record. Move it away to start this directory afresh.`,
+			"FOLDER_STATE_INVALID",
+		);
 	}
 }
 
@@ -153,11 +172,17 @@ export function scanDirectory(dir: string, known: Record<string, Known> = {}): M
 			if (!path) continue;
 			const stat = statSync(full);
 			const before = known[path];
-			const hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync(full));
+			const hash =
+				before && before.size === stat.size && before.mtimeMs === stat.mtimeMs
+					? before.hash
+					: sha256(readFileSync(full));
 			found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
 			bytes += stat.size;
 			if (found.size > FILES_MAX || bytes > BYTES_MAX)
-				throw new CliError(`The canvas folder holds at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir} has more.`, "TOO_LARGE");
+				throw new CliError(
+					`The canvas folder holds at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir} has more.`,
+					"TOO_LARGE",
+				);
 		}
 	};
 	walk(dir);
@@ -168,7 +193,8 @@ export function scanDirectory(dir: string, known: Record<string, Known> = {}): M
 export function localChanges(state: FolderState, scanned: Map<string, Known>) {
 	const changed: { path: string; hash: string; size: number }[] = [];
 	const deleted: string[] = [];
-	for (const [path, file] of scanned) if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
+	for (const [path, file] of scanned)
+		if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
 	for (const path of Object.keys(state.files)) if (!scanned.has(path)) deleted.push(path);
 	return { changed, deleted };
 }
@@ -180,13 +206,23 @@ export async function folderHead(api: Api, canvasId: string): Promise<Version | 
 }
 
 async function folderFiles(api: Api, canvasId: string, seq: number) {
-	const listing = await worker<{ seq: number; files: { path: string; size: number; hash: string }[]; truncated: boolean }>(api, `${base(canvasId)}/files?seq=${seq}`);
-	if (listing.truncated) throw new CliError(`Version ${seq} of the canvas folder has more files than this computer can take in one listing.`, "TOO_LARGE");
+	const listing = await worker<{
+		seq: number;
+		files: { path: string; size: number; hash: string }[];
+		truncated: boolean;
+	}>(api, `${base(canvasId)}/files?seq=${seq}`);
+	if (listing.truncated)
+		throw new CliError(
+			`Version ${seq} of the canvas folder has more files than this computer can take in one listing.`,
+			"TOO_LARGE",
+		);
 	return listing.files;
 }
 
 async function folderFile(api: Api, canvasId: string, seq: number, path: string): Promise<Uint8Array> {
-	const resp = await workerResponse(api, `${base(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, { timeoutMs: 300_000 });
+	const resp = await workerResponse(api, `${base(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
+		timeoutMs: 300_000,
+	});
 	return new Uint8Array(await resp.arrayBuffer());
 }
 
@@ -203,7 +239,13 @@ function writeWhole(file: string, bytes: Uint8Array) {
  * version's; one changed here as well is kept as it is here (it goes up next round, merged there); one the version
  * deleted goes unless changed here.
  */
-export async function pull(api: Api, dir: string, state: FolderState, seq: number | null, start: FolderState = state): Promise<{ state: FolderState; pulled: Pulled }> {
+export async function pull(
+	api: Api,
+	dir: string,
+	state: FolderState,
+	seq: number | null,
+	start: FolderState = state,
+): Promise<{ state: FolderState; pulled: Pulled }> {
 	const pulled: Pulled = { written: [], removed: [], kept: [] };
 	const remote = seq === null ? [] : await folderFiles(api, state.canvasId, seq);
 	const local = scanDirectory(dir, state.files);
@@ -231,7 +273,11 @@ export async function pull(api: Api, dir: string, state: FolderState, seq: numbe
 			continue;
 		}
 		const bytes = await folderFile(api, state.canvasId, seq!, file.path);
-		if (sha256(bytes) !== file.hash) throw new CliError(`${file.path} arrived damaged; nothing was overwritten. Try again.`, "FOLDER_DOWNLOAD_DAMAGED");
+		if (sha256(bytes) !== file.hash)
+			throw new CliError(
+				`${file.path} arrived damaged; nothing was overwritten. Try again.`,
+				"FOLDER_DOWNLOAD_DAMAGED",
+			);
 		const full = join(dir, ...file.path.split("/"));
 		writeWhole(full, bytes);
 		files[file.path] = { hash: file.hash, size: file.size, mtimeMs: statSync(full).mtimeMs };
@@ -277,7 +323,11 @@ export async function push(
 		const hash = sha256(bytes);
 		file.hash = hash;
 		file.size = bytes.byteLength;
-		await worker(api, `${base(state.canvasId)}/blobs/${hash}`, { method: "PUT", body: new Uint8Array(bytes), timeoutMs: 300_000 });
+		await worker(api, `${base(state.canvasId)}/blobs/${hash}`, {
+			method: "PUT",
+			body: new Uint8Array(bytes),
+			timeoutMs: 300_000,
+		});
 		sent[file.path] = { hash, size: bytes.byteLength };
 	}
 	for (const path of deleted) sent[path] = null;
@@ -290,16 +340,31 @@ export async function push(
 	};
 	for (const { path, hash, size } of changed) add(path, { path, hash, size });
 	for (const path of deleted) add(path, { path, delete: true });
-	const pushed: Pushed = { seq: state.seq, changed: changed.length + deleted.length, merged: false, conflicts: [], unchanged: true };
+	const pushed: Pushed = {
+		seq: state.seq,
+		changed: changed.length + deleted.length,
+		merged: false,
+		conflicts: [],
+		unchanged: true,
+	};
 	for (const [from, changes] of [...byBase].sort(([a], [b]) => (a ?? 0) - (b ?? 0))) {
 		// A very large change goes as several commits, each made on the version the one before it made.
 		let on = from;
 		for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
-			const answer = await worker<{ seq: number | null; merged: boolean; conflicts: { path: string; keptAs: string }[]; unchanged?: boolean }>(
-				api,
-				`${base(state.canvasId)}/commit`,
-				{ json: { base: on, agent: opts.agent, ...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}), changes: changes.slice(at, at + COMMIT_CHANGES_MAX) }, timeoutMs: 120_000 },
-			);
+			const answer = await worker<{
+				seq: number | null;
+				merged: boolean;
+				conflicts: { path: string; keptAs: string }[];
+				unchanged?: boolean;
+			}>(api, `${base(state.canvasId)}/commit`, {
+				json: {
+					base: on,
+					agent: opts.agent,
+					...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
+					changes: changes.slice(at, at + COMMIT_CHANGES_MAX),
+				},
+				timeoutMs: 120_000,
+			});
 			on = answer.seq ?? on;
 			pushed.seq = answer.seq ?? pushed.seq;
 			pushed.merged ||= answer.merged;
@@ -312,7 +377,11 @@ export async function push(
 
 /** The agent name the folder takes (`^[a-z0-9][a-z0-9-]{0,39}$`): what this computer's agent is called, made to fit. */
 export function folderAgent(name: string): string {
-	const fitted = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+	const fitted = name
+		.toLowerCase()
+		.replace(/[^a-z0-9-]+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 40);
 	return /^[a-z0-9]/.test(fitted) ? fitted : "local";
 }
 
@@ -328,7 +397,12 @@ export function isEmptyDirectory(dir: string): boolean {
 }
 
 /** One round: hand back what changed here, then take the folder's latest. */
-export async function syncRound(api: Api, dir: string, state: FolderState, opts: { agent: string; message?: string }): Promise<{ state: FolderState; round: Round }> {
+export async function syncRound(
+	api: Api,
+	dir: string,
+	state: FolderState,
+	opts: { agent: string; message?: string },
+): Promise<{ state: FolderState; round: Round }> {
 	const handed = await push(api, dir, state, opts);
 	// What went up is what this directory now holds as of the folder: the folder's version of it (merged, or the newest
 	// beside a conflict copy) replaces it below, unless it changes here again meanwhile.
@@ -346,5 +420,8 @@ export async function syncRound(api: Api, dir: string, state: FolderState, opts:
 	const target = head?.seq ?? handed?.pushed.seq ?? null;
 	const next = await pull(api, dir, after, target, state);
 	writeState(dir, next.state);
-	return { state: next.state, round: { base: state.seq, seq: next.state.seq, pushed: handed?.pushed ?? null, pulled: next.pulled } };
+	return {
+		state: next.state,
+		round: { base: state.seq, seq: next.state.seq, pushed: handed?.pushed ?? null, pulled: next.pulled },
+	};
 }

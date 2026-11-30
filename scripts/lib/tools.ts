@@ -19,8 +19,22 @@ const finishedMedia = (card: Card, kind: "image" | "video") => {
 	return card.url;
 };
 
-async function resultCard(api: Api, convId: string, cards: Card[], source: Card, kind: "image" | "video", ratio: string, data: Record<string, unknown>): Promise<Placed> {
-	return placeCards(api, convId, cards, [{ kind, size: cardSize(kind, ratio), data: { value: "", status: "running", ...data } }], { anchor: source });
+async function resultCard(
+	api: Api,
+	convId: string,
+	cards: Card[],
+	source: Card,
+	kind: "image" | "video",
+	ratio: string,
+	data: Record<string, unknown>,
+): Promise<Placed> {
+	return placeCards(
+		api,
+		convId,
+		cards,
+		[{ kind, size: cardSize(kind, ratio), data: { value: "", status: "running", ...data } }],
+		{ anchor: source },
+	);
 }
 
 /** Sends a tool's request for its placed card; a refusal marks the card failed instead of leaving it spinning. */
@@ -29,7 +43,13 @@ async function submit(api: Api, placed: Placed, path: string, json: Record<strin
 		await worker(api, path, { json, timeoutMs: 120_000 });
 	} catch (e) {
 		const row = placed.rows.find((r) => r.id === placed.ids[0]);
-		if (row) await failCard(api, { id: row.id, createdAt: row.created_at, type: row.type }, (row.data as Record<string, unknown>) ?? {}, e);
+		if (row)
+			await failCard(
+				api,
+				{ id: row.id, createdAt: row.created_at, type: row.type },
+				(row.data as Record<string, unknown>) ?? {},
+				e,
+			);
 		throw e;
 	}
 }
@@ -43,9 +63,11 @@ export async function upscaleImage(api: Api, convId: string, cards: Card[], sour
 	const size = await remoteImageSize(url);
 	if (!size) throw new CliError("Couldn't read the picture's size.", "SERVER_ERROR");
 	const long = Math.max(size.width, size.height);
-	const tier = (to?.toLowerCase() ?? (long < 2048 ? "2k" : long < 4096 ? "4k" : "8k")) as keyof typeof UPSCALE_LONG_EDGE;
+	const tier = (to?.toLowerCase() ??
+		(long < 2048 ? "2k" : long < 4096 ? "4k" : "8k")) as keyof typeof UPSCALE_LONG_EDGE;
 	if (!(tier in UPSCALE_LONG_EDGE)) throw new CliError("--to takes 2k, 4k or 8k for pictures.", "INVALID_PARAM");
-	if (UPSCALE_LONG_EDGE[tier] <= long) throw new CliError(`The picture is already ${size.width}×${size.height}; choose a larger --to.`, "INVALID_PARAM");
+	if (UPSCALE_LONG_EDGE[tier] <= long)
+		throw new CliError(`The picture is already ${size.width}×${size.height}; choose a larger --to.`, "INVALID_PARAM");
 	const ratio = `${size.width}:${size.height}`;
 	const placed = await resultCard(api, convId, cards, source, "image", ratio, {
 		title: `${source.title ?? "Picture"} · ${tier.toUpperCase()}`,
@@ -57,7 +79,15 @@ export async function upscaleImage(api: Api, convId: string, cards: Card[], sour
 		baseImageUrl: url,
 		targetFeature: "image_upscale",
 	});
-	await submit(api, placed, "/image_edit/submit", { operation: "upscale", convId, nodeId: placed.ids[0], imageUrl: url, source_width: size.width, source_height: size.height, upscale_tier: tier });
+	await submit(api, placed, "/image_edit/submit", {
+		operation: "upscale",
+		convId,
+		nodeId: placed.ids[0],
+		imageUrl: url,
+		source_width: size.width,
+		source_height: size.height,
+		upscale_tier: tier,
+	});
 	return placed;
 }
 
@@ -73,7 +103,12 @@ export async function cutout(api: Api, convId: string, cards: Card[], source: Ca
 			model: "video-background-removal",
 			baseVideoNodeId: source.id,
 		});
-		await submit(api, placed, "/video_edit/remove-background/submit", { convId, nodeId: placed.ids[0], sourceNodeId: source.id, video_url: url });
+		await submit(api, placed, "/video_edit/remove-background/submit", {
+			convId,
+			nodeId: placed.ids[0],
+			sourceNodeId: source.id,
+			video_url: url,
+		});
 		return placed;
 	}
 	const url = finishedMedia(source, "image");
@@ -87,7 +122,14 @@ export async function cutout(api: Api, convId: string, cards: Card[], source: Ca
 		baseImageUrl: url,
 		targetFeature: "image_background_removal",
 	});
-	await submit(api, placed, "/image_edit/submit", { operation: "edit", convId, nodeId: placed.ids[0], imageUrl: url, prompt: CUTOUT_PROMPT, target_feature: "image_background_removal" });
+	await submit(api, placed, "/image_edit/submit", {
+		operation: "edit",
+		convId,
+		nodeId: placed.ids[0],
+		imageUrl: url,
+		prompt: CUTOUT_PROMPT,
+		target_feature: "image_background_removal",
+	});
 	return placed;
 }
 
@@ -103,7 +145,14 @@ export function expandFrame(ratio: { width: number; height: number }, w: number,
 	const sourceHeight = Math.max(1, Math.floor(h * scale));
 	const outputWidth = Math.max(64, sourceWidth, Math.floor(boxW * scale));
 	const outputHeight = Math.max(64, sourceHeight, Math.floor(boxH * scale));
-	return { outputWidth, outputHeight, sourceWidth, sourceHeight, offsetX: Math.floor((outputWidth - sourceWidth) / 2), offsetY: Math.floor((outputHeight - sourceHeight) / 2) };
+	return {
+		outputWidth,
+		outputHeight,
+		sourceWidth,
+		sourceHeight,
+		offsetX: Math.floor((outputWidth - sourceWidth) / 2),
+		offsetY: Math.floor((outputHeight - sourceHeight) / 2),
+	};
 }
 
 export async function expand(api: Api, convId: string, cards: Card[], source: Card, ratioText: string) {
@@ -144,27 +193,38 @@ export async function expand(api: Api, convId: string, cards: Card[], source: Ca
 		targetFeature: "image_expand",
 	});
 	await submit(api, placed, "/image_edit/submit", {
-			operation: "outpaint",
-			convId,
-			nodeId: placed.ids[0],
-			imageUrl: url,
-			prompt,
-			width: f.outputWidth,
-			height: f.outputHeight,
-			reference_width: f.sourceWidth,
-			reference_height: f.sourceHeight,
-			reference_offset_x: f.offsetX,
-			reference_offset_y: f.offsetY,
-			target_feature: "image_expand",
-		});
+		operation: "outpaint",
+		convId,
+		nodeId: placed.ids[0],
+		imageUrl: url,
+		prompt,
+		width: f.outputWidth,
+		height: f.outputHeight,
+		reference_width: f.sourceWidth,
+		reference_height: f.sourceHeight,
+		reference_offset_x: f.offsetX,
+		reference_offset_y: f.offsetY,
+		target_feature: "image_expand",
+	});
 	return placed;
 }
 
 // ---------- clips ----------
 
-export const VIDEO_UPSCALERS = { fast: "bytedance-video-upscale", best: "topaz-starlight-video-upscale", seedvr2: "seedvr2-video-upscale" } as const;
+export const VIDEO_UPSCALERS = {
+	fast: "bytedance-video-upscale",
+	best: "topaz-starlight-video-upscale",
+	seedvr2: "seedvr2-video-upscale",
+} as const;
 
-export async function upscaleVideo(api: Api, convId: string, cards: Card[], source: Card, to?: string, quality?: string) {
+export async function upscaleVideo(
+	api: Api,
+	convId: string,
+	cards: Card[],
+	source: Card,
+	to?: string,
+	quality?: string,
+) {
 	const url = finishedMedia(source, "video");
 	const target = !to || /^(2k|1440p?)$/i.test(to) ? "1440p" : /^(4k|2160p?)$/i.test(to) ? "2160p" : undefined;
 	if (!target) throw new CliError("--to takes 2k (1440p) or 4k (2160p) for clips.", "INVALID_PARAM");
@@ -177,7 +237,14 @@ export async function upscaleVideo(api: Api, convId: string, cards: Card[], sour
 		model,
 		baseVideoNodeId: source.id,
 	});
-	await submit(api, placed, "/video_edit/submit", { convId, nodeId: placed.ids[0], sourceNodeId: source.id, target_resolution: target, video_url: url, model });
+	await submit(api, placed, "/video_edit/submit", {
+		convId,
+		nodeId: placed.ids[0],
+		sourceNodeId: source.id,
+		target_resolution: target,
+		video_url: url,
+		model,
+	});
 	return placed;
 }
 
@@ -201,20 +268,32 @@ export async function makeSound(
 	opts: { timeoutMs: number; onTick?: (status: string) => void },
 ): Promise<{ ids: string[]; taskId: string }> {
 	const size = cardSize("audio");
-	const rect = placeSingle({ width: 320, height: 104 }, { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, source) });
+	const rect = placeSingle(
+		{ width: 320, height: 104 },
+		{ obstacles: obstaclesOf(cards), anchor: anchorRect(cards, source) },
+	);
 	const position = { x: Math.round(rect.x + size.width / 2), y: Math.round(rect.y) };
 	const id = crypto.randomUUID();
 	let submitted = false;
 	const deadline = Date.now() + opts.timeoutMs;
 	for (;;) {
-		let task: { status: string; response?: { status: number; body?: { error?: unknown; code?: unknown; result?: { nodes?: Array<{ id: string }> } } } };
+		let task: {
+			status: string;
+			response?: {
+				status: number;
+				body?: { error?: unknown; code?: unknown; result?: { nodes?: Array<{ id: string }> } };
+			};
+		};
 		try {
 			// Asking again with the same id never runs it twice: the server picks up the task it has.
 			task = submitted
 				? await worker(api, `/canvas-agent/tasks/${id}`)
-				: await worker(api, "/canvas-agent/tasks", { json: { id, kind: "tool", input: { convId, sourceId: source.id, action, position } } });
+				: await worker(api, "/canvas-agent/tasks", {
+						json: { id, kind: "tool", input: { convId, sourceId: source.id, action, position } },
+					});
 		} catch (e) {
-			if (e instanceof CliError && ["NOT_LOGGED_IN", "NO_CREDITS", "FORBIDDEN", "BAD_REQUEST"].includes(e.code)) throw e;
+			if (e instanceof CliError && ["NOT_LOGGED_IN", "NO_CREDITS", "FORBIDDEN", "BAD_REQUEST"].includes(e.code))
+				throw e;
 			if (Date.now() > deadline) throw e;
 			await sleep(3000);
 			continue;
@@ -224,9 +303,12 @@ export async function makeSound(
 		if (task.response) {
 			const body = task.response.body ?? {};
 			if (task.response.status >= 400 || body.error) {
-				const code = typeof body.error === "string" ? body.error : typeof body.code === "string" ? body.code : "canvasToolFailed";
+				const code =
+					typeof body.error === "string" ? body.error : typeof body.code === "string" ? body.code : "canvasToolFailed";
 				throw new CliError(
-					code === "insufficientCredits" ? "Not enough credits for this sound." : `The ${action.name === "gen_music" ? "music" : "speech"} tool failed: ${code}`,
+					code === "insufficientCredits"
+						? "Not enough credits for this sound."
+						: `The ${action.name === "gen_music" ? "music" : "speech"} tool failed: ${code}`,
 					code === "insufficientCredits" ? "NO_CREDITS" : "GENERATION_FAILED",
 					body,
 				);
@@ -235,8 +317,14 @@ export async function makeSound(
 			if (!nodes.length) throw new CliError("The sound tool finished without a card.", "GENERATION_FAILED", body);
 			return { ids: nodes.map((n) => n.id), taskId: id };
 		}
-		if (task.status === "failed" || task.status === "cancelled") throw new CliError(`The sound task ${task.status}.`, "GENERATION_FAILED");
-		if (Date.now() > deadline) throw new CliError(`Still making the sound after ${Math.round(opts.timeoutMs / 1000)} s; it lands on the canvas when done.`, "TIMEOUT", { taskId: id });
+		if (task.status === "failed" || task.status === "cancelled")
+			throw new CliError(`The sound task ${task.status}.`, "GENERATION_FAILED");
+		if (Date.now() > deadline)
+			throw new CliError(
+				`Still making the sound after ${Math.round(opts.timeoutMs / 1000)} s; it lands on the canvas when done.`,
+				"TIMEOUT",
+				{ taskId: id },
+			);
 		await sleep(3000);
 	}
 }

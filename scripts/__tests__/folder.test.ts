@@ -7,7 +7,16 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type FolderState, folderAgent, folderHostAllowed, pull, push, readState, STATE_FILE, syncRound } from "../lib/folder.ts";
+import {
+	type FolderState,
+	folderAgent,
+	folderHostAllowed,
+	pull,
+	push,
+	readState,
+	STATE_FILE,
+	syncRound,
+} from "../lib/folder.ts";
 import type { Api } from "../lib/http.ts";
 import { fakeFlowith } from "./fake-flowith.ts";
 
@@ -75,7 +84,13 @@ describe("sync <dir>", () => {
 		write(dir, "brief.md", "Lemon soda, by me\n");
 
 		const round = await f.run("sync", dir);
-		expect(round.json).toMatchObject({ from: 1, seq: 3, handedBack: 1, merged: true, conflicts: [{ path: "brief.md", keptAs: "brief (Claude Code).md" }] });
+		expect(round.json).toMatchObject({
+			from: 1,
+			seq: 3,
+			handedBack: 1,
+			merged: true,
+			conflicts: [{ path: "brief.md", keptAs: "brief (Claude Code).md" }],
+		});
 		expect(round.json.next).toContain("Compare them, keep one");
 		expect(read(dir, "brief.md")).toBe("Lemon soda, by Flo\n");
 		expect(read(dir, "brief (Claude Code).md")).toBe("Lemon soda, by me\n");
@@ -108,7 +123,14 @@ describe("sync <dir>", () => {
 		write(dir, "a.md", "changed\n");
 		const writes = f.writes().length;
 		const dry = await f.run("sync", dir, "--dry-run");
-		expect(dry.json).toMatchObject({ seq: 1, head: 2, toHandBack: { changed: ["a.md"], deleted: [] }, toTake: true, agent: "claude-code", dryRun: true });
+		expect(dry.json).toMatchObject({
+			seq: 1,
+			head: 2,
+			toHandBack: { changed: ["a.md"], deleted: [] },
+			toTake: true,
+			agent: "claude-code",
+			dryRun: true,
+		});
 		expect(f.writes().length).toBe(writes);
 		expect(read(dir, "a.md")).toBe("changed\n");
 		expect(existsSync(join(dir, "b.md"))).toBe(false);
@@ -118,7 +140,11 @@ describe("sync <dir>", () => {
 		const f = fake();
 		const session = JSON.parse(readFileSync(join(f.home, "canvas-session.json"), "utf8"));
 		const prod = f.newHome();
-		writeFileSync(join(prod, "canvas-session.json"), JSON.stringify({ ...session, workerURL: "https://edge.flowith.io" }), { mode: 0o600 });
+		writeFileSync(
+			join(prod, "canvas-session.json"),
+			JSON.stringify({ ...session, workerURL: "https://edge.flowith.io" }),
+			{ mode: 0o600 },
+		);
 		const dir = directory();
 		const before = f.requests.length;
 		const refused = await f.runFrom(prod, "sync", dir);
@@ -128,7 +154,10 @@ describe("sync <dir>", () => {
 
 		await f.run("sync", dir);
 		const state = readState(dir)!;
-		writeFileSync(join(dir, STATE_FILE), JSON.stringify({ ...state, canvasId: "99999999-9999-4999-8999-999999999999" }));
+		writeFileSync(
+			join(dir, STATE_FILE),
+			JSON.stringify({ ...state, canvasId: "99999999-9999-4999-8999-999999999999" }),
+		);
 		expect(await f.run("sync", dir)).toMatchObject({ code: 1, json: { error: "FOLDER_CANVAS_MISMATCH" } });
 		rmSync(dir, { recursive: true });
 	});
@@ -138,10 +167,23 @@ describe("a round", () => {
 	test("a file changed here while the round took the folder's latest goes up next on the version it was changed from", async () => {
 		const f = fake();
 		f.folder.write({ "brief.md": "one\ntwo\n" });
-		const api: Api = { supabaseUrl: f.origin, supabaseKey: "key", workerURL: f.origin, accessToken: "token", agent: "codex" };
+		const api: Api = {
+			supabaseUrl: f.origin,
+			supabaseKey: "key",
+			workerURL: f.origin,
+			accessToken: "token",
+			agent: "codex",
+		};
 		const dir = directory();
 		mkdirSync(dir, { recursive: true });
-		const start: FolderState = { v: 1, workerURL: f.origin, canvasId: "22222222-2222-4222-8222-222222222222", seq: null, files: {}, syncedAt: "" };
+		const start: FolderState = {
+			v: 1,
+			workerURL: f.origin,
+			canvasId: "22222222-2222-4222-8222-222222222222",
+			seq: null,
+			files: {},
+			syncedAt: "",
+		};
 		const { state: inStep } = await syncRound(api, dir, start, { agent: "codex" });
 		expect(inStep.seq).toBe(1);
 

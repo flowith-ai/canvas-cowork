@@ -8,7 +8,19 @@ import type { Model } from "./catalog.ts";
 import { type Api, worker } from "./http.ts";
 
 /** What /video/price reads of a /video/async body. */
-const PRICED = ["prompt", "imageURL", "keyFrames", "image_urls", "video_urls", "audio_urls", "aspect_ratio", "duration", "audio", "resolution", "draft"];
+const PRICED = [
+	"prompt",
+	"imageURL",
+	"keyFrames",
+	"image_urls",
+	"video_urls",
+	"audio_urls",
+	"aspect_ratio",
+	"duration",
+	"audio",
+	"resolution",
+	"draft",
+];
 
 export interface ClipSources {
 	count: number;
@@ -16,12 +28,24 @@ export interface ClipSources {
 	seconds?: number;
 }
 
-export async function videoPrice(api: Api, convId: string | undefined, body: Record<string, unknown>, sources?: ClipSources): Promise<number | undefined> {
-	const input = Object.fromEntries(PRICED.filter((k) => body[k] !== undefined).map((k) => [k, k === "duration" ? Number(body[k]) : body[k]]));
+export async function videoPrice(
+	api: Api,
+	convId: string | undefined,
+	body: Record<string, unknown>,
+	sources?: ClipSources,
+): Promise<number | undefined> {
+	const input = Object.fromEntries(
+		PRICED.filter((k) => body[k] !== undefined).map((k) => [k, k === "duration" ? Number(body[k]) : body[k]]),
+	);
 	let credits: number;
 	try {
 		const answer = await worker<{ credits?: number }>(api, "/video/price", {
-			json: { kind: "video", model: body.model, input, ...(convId && /^[0-9a-f-]{36}$/i.test(convId) ? { conversationId: convId } : {}) },
+			json: {
+				kind: "video",
+				model: body.model,
+				input,
+				...(convId && /^[0-9a-f-]{36}$/i.test(convId) ? { conversationId: convId } : {}),
+			},
 			read: true,
 			timeoutMs: 20_000,
 		});
@@ -45,5 +69,7 @@ export function listPrice(m: Model): { credits: number; at?: string } | undefine
 	const res = m.supportedResolutions?.includes("720p") ? "720p" : m.supportedResolutions?.[0];
 	const rate = (res && m.pricePerSecondByResolution?.[res]) || m.pricePerSecond;
 	const perSecond = rate?.audioOn ?? rate?.audioOff;
-	return perSecond ? { credits: Math.ceil((perSecond * 5) / 1000), at: res && m.pricePerSecondByResolution?.[res] ? res : undefined } : undefined;
+	return perSecond
+		? { credits: Math.ceil((perSecond * 5) / 1000), at: res && m.pricePerSecondByResolution?.[res] ? res : undefined }
+		: undefined;
 }

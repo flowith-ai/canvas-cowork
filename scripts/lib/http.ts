@@ -61,7 +61,8 @@ export async function httpFailure(resp: Response, what: string): Promise<CliErro
 	const body = await parseBody(resp);
 	const detail = describe(body);
 	const st = resp.status;
-	if (st === 401) return new CliError(`${what}: not logged in or session expired — run \`login\`.`, "NOT_LOGGED_IN", body, st);
+	if (st === 401)
+		return new CliError(`${what}: not logged in or session expired — run \`login\`.`, "NOT_LOGGED_IN", body, st);
 	if (st === 402)
 		return new CliError(
 			`${what}: not enough credits or the plan doesn't include this model (${detail || "payment required"}). Top up: https://flowith.io/pricing`,
@@ -94,7 +95,8 @@ export function forbidWrites() {
 
 /** Every write passes here first (requests, and canvas operations sent to the open canvas): in a dry run it never leaves the machine. */
 export function guardWrite(method: string, what: string) {
-	if (dryRun && method !== "GET") throw new CliError(`Dry run: ${method} ${what} would change the canvas and was not sent.`, "DRY_RUN");
+	if (dryRun && method !== "GET")
+		throw new CliError(`Dry run: ${method} ${what} would change the canvas and was not sent.`, "DRY_RUN");
 }
 
 /** Server time minus this machine's, from the last answer's Date header (usage records carry server time). */

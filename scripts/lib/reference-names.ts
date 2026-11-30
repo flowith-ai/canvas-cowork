@@ -20,47 +20,56 @@
  * "image 16:9") are left as written: they may be amounts, ratios or ordinary words, and models read them either way.
  */
 
-export type MediaKind = "image" | "video" | "audio"
-export type MediaNamer = (kind: MediaKind, index: number) => string
+export type MediaKind = "image" | "video" | "audio";
+export type MediaNamer = (kind: MediaKind, index: number) => string;
 
-const SEEDANCE_KIND_WORDS: Record<MediaKind, string> = { image: "图片", video: "视频", audio: "音频" }
-export const seedanceReferenceName: MediaNamer = (kind, index) => `${SEEDANCE_KIND_WORDS[kind]}${index}`
-const H3_KIND_WORDS: Record<MediaKind, string> = { image: "Picture", video: "Video", audio: "Audio" }
-export const minimaxH3ReferenceName: MediaNamer = (kind, index) => `<${H3_KIND_WORDS[kind]} ${index}>`
-export const geminiOmniReferenceName: MediaNamer = (kind, index) => `<${kind.toUpperCase()}_REF_${index - 1}>`
+const SEEDANCE_KIND_WORDS: Record<MediaKind, string> = { image: "图片", video: "视频", audio: "音频" };
+export const seedanceReferenceName: MediaNamer = (kind, index) => `${SEEDANCE_KIND_WORDS[kind]}${index}`;
+const H3_KIND_WORDS: Record<MediaKind, string> = { image: "Picture", video: "Video", audio: "Audio" };
+export const minimaxH3ReferenceName: MediaNamer = (kind, index) => `<${H3_KIND_WORDS[kind]} ${index}>`;
+export const geminiOmniReferenceName: MediaNamer = (kind, index) => `<${kind.toUpperCase()}_REF_${index - 1}>`;
 /** Kling numbers keyframes first, then references of the same kind. Elements/voices have their own explicit slots. */
-export const klingReferenceName: MediaNamer = (kind, index) => `@${kind}_${index}`
+export const klingReferenceName: MediaNamer = (kind, index) => `@${kind}_${index}`;
 /** An image model's pictures, by place in the request's language. */
-export const imageReferenceNameFor = (language: "zh" | "en"): MediaNamer => (_kind, index) =>
-  language === "zh" ? `图${index}` : `image ${index}`
+export const imageReferenceNameFor =
+	(language: "zh" | "en"): MediaNamer =>
+	(_kind, index) =>
+		language === "zh" ? `图${index}` : `image ${index}`;
 
 const KIND_OF: Record<string, MediaKind> = {
-  image: "image", picture: "image", video: "video", audio: "audio",
-  图片: "image", 图像: "image", 图: "image", 视频: "video", 音频: "audio",
-}
-const kindOf = (word: string) => KIND_OF[word.toLowerCase()]!
+	image: "image",
+	picture: "image",
+	video: "video",
+	audio: "audio",
+	图片: "image",
+	图像: "image",
+	图: "image",
+	视频: "video",
+	音频: "audio",
+};
+const kindOf = (word: string) => KIND_OF[word.toLowerCase()]!;
 
 // A number glued to one of these is an amount or a ratio, not a name ("@视频5秒", "video9:16", "image4k").
-const NOT_A_NAME = String.raw`(?!\d|\.\d|\s*[:：/×*]\s*\d|[秒张个帧%]|(?:s|k|p|fps)(?![A-Za-z]))`
-const LATIN_EDGE = "(?<![A-Za-z0-9_])"
+const NOT_A_NAME = String.raw`(?!\d|\.\d|\s*[:：/×*]\s*\d|[秒张个帧%]|(?:s|k|p|fps)(?![A-Za-z]))`;
+const LATIN_EDGE = "(?<![A-Za-z0-9_])";
 // Nor is a file name ("image1.png").
-const LATIN_END = String.raw`(?![A-Za-z0-9_]|\.[A-Za-z0-9])`
+const LATIN_END = String.raw`(?![A-Za-z0-9_]|\.[A-Za-z0-9])`;
 
 /** The spellings that can only mean a sent item; each captures the kind word and the number. */
 const SPELLINGS: readonly RegExp[] = [
-  // <Image_1>, <video 2> (BytePlus's templates), <Picture 1> (MiniMax's): the brackets go with it
-  /<\s?(image|picture|video|audio)[\s_]?(\d{1,2})\s?>/giu,
-  // @Image1, @image 1, @Image_1, @图片1, @图片 1, @视频1, @音频 1, @图1
-  new RegExp(String.raw`@\s?(image|video|audio|图片|图像|图|视频|音频)[\s_]?(\d{1,2})${NOT_A_NAME}`, "giu"),
-  // Image1, IMAGE1, image_1
-  new RegExp(String.raw`${LATIN_EDGE}(image|video|audio)_?(\d{1,2})${NOT_A_NAME}${LATIN_END}`, "giu"),
-]
+	// <Image_1>, <video 2> (BytePlus's templates), <Picture 1> (MiniMax's): the brackets go with it
+	/<\s?(image|picture|video|audio)[\s_]?(\d{1,2})\s?>/giu,
+	// @Image1, @image 1, @Image_1, @图片1, @图片 1, @视频1, @音频 1, @图1
+	new RegExp(String.raw`@\s?(image|video|audio|图片|图像|图|视频|音频)[\s_]?(\d{1,2})${NOT_A_NAME}`, "giu"),
+	// Image1, IMAGE1, image_1
+	new RegExp(String.raw`${LATIN_EDGE}(image|video|audio)_?(\d{1,2})${NOT_A_NAME}${LATIN_END}`, "giu"),
+];
 
-const HAN_OR_WORD = /[\p{Script=Han}A-Za-z0-9]/u
+const HAN_OR_WORD = /[\p{Script=Han}A-Za-z0-9]/u;
 // Links and paths are left as written ("https://…/image1.png", "./refs/video1.mp4"); a file name is left by LATIN_END.
-const LINK = /\b(?:https?|data|blob):[!-~]+|(?<=^|[\s("'])\.{0,2}\/[\w.-]+(?:\/[\w.-]+)*/giu
+const LINK = /\b(?:https?|data|blob):[!-~]+|(?<=^|[\s("'])\.{0,2}\/[\w.-]+(?:\/[\w.-]+)*/giu;
 
-export type NamedReference = { kind: MediaKind; index: number; name: string }
+export type NamedReference = { kind: MediaKind; index: number; name: string };
 
 /**
  * The words with every spelling of a sent item rewritten to the model's name, and the items they name in order. A
@@ -68,37 +77,40 @@ export type NamedReference = { kind: MediaKind; index: number; name: string }
  * touched (an image model's "video 1" stays as written).
  */
 export const nameMediaReferences = (
-  text: string,
-  nameOf: MediaNamer,
-  kinds: readonly MediaKind[] = ["image", "video", "audio"],
+	text: string,
+	nameOf: MediaNamer,
+	kinds: readonly MediaKind[] = ["image", "video", "audio"],
 ): { text: string; references: NamedReference[] } => {
-  type Hit = { start: number; end: number; kind: MediaKind; index: number }
-  const links = Array.from(text.matchAll(LINK), match => ({ start: match.index!, end: match.index! + match[0].length }))
-  const hits: Hit[] = []
-  for (const pattern of SPELLINGS) {
-    for (const match of text.matchAll(pattern)) {
-      const kind = kindOf(match[1]!)
-      if (!kinds.includes(kind)) continue
-      const start = match.index!
-      const end = start + match[0].length
-      if ([...hits, ...links].some(span => start < span.end && end > span.start)) continue
-      hits.push({ start, end, kind, index: Number(match[2]) })
-    }
-  }
-  hits.sort((a, b) => a.start - b.start)
-  let out = ""
-  let at = 0
-  const references: NamedReference[] = []
-  for (const hit of hits) {
-    const name = nameOf(hit.kind, hit.index)
-    const before = text.slice(at, hit.start)
-    const latin = /^[A-Za-z<]/.test(name)
-    const padBefore = latin && HAN_OR_WORD.test(before.slice(-1) || out.slice(-1)) && !/\s$/.test(before) ? " " : ""
-    const next = text.charAt(hit.end)
-    const padAfter = latin && next && HAN_OR_WORD.test(next) ? " " : ""
-    out += `${before}${padBefore}${name}${padAfter}`
-    at = hit.end
-    references.push({ kind: hit.kind, index: hit.index, name })
-  }
-  return { text: out + text.slice(at), references }
-}
+	type Hit = { start: number; end: number; kind: MediaKind; index: number };
+	const links = Array.from(text.matchAll(LINK), (match) => ({
+		start: match.index!,
+		end: match.index! + match[0].length,
+	}));
+	const hits: Hit[] = [];
+	for (const pattern of SPELLINGS) {
+		for (const match of text.matchAll(pattern)) {
+			const kind = kindOf(match[1]!);
+			if (!kinds.includes(kind)) continue;
+			const start = match.index!;
+			const end = start + match[0].length;
+			if ([...hits, ...links].some((span) => start < span.end && end > span.start)) continue;
+			hits.push({ start, end, kind, index: Number(match[2]) });
+		}
+	}
+	hits.sort((a, b) => a.start - b.start);
+	let out = "";
+	let at = 0;
+	const references: NamedReference[] = [];
+	for (const hit of hits) {
+		const name = nameOf(hit.kind, hit.index);
+		const before = text.slice(at, hit.start);
+		const latin = /^[A-Za-z<]/.test(name);
+		const padBefore = latin && HAN_OR_WORD.test(before.slice(-1) || out.slice(-1)) && !/\s$/.test(before) ? " " : "";
+		const next = text.charAt(hit.end);
+		const padAfter = latin && next && HAN_OR_WORD.test(next) ? " " : "";
+		out += `${before}${padBefore}${name}${padAfter}`;
+		at = hit.end;
+		references.push({ kind: hit.kind, index: hit.index, name });
+	}
+	return { text: out + text.slice(at), references };
+};

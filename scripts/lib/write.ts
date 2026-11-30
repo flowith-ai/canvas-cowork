@@ -37,14 +37,19 @@ const centreTop = (r: CanvasRect) => ({ x: Math.round(r.x + r.width / 2), y: Mat
 
 /** Where to sit beside a card: its group's frame when it is in one (inside the frame there is no room to sit). */
 export const anchorRect = (cards: Card[], card: Card | undefined) =>
-	card ? (card.groupId ? cards.find((c) => c.id === card.groupId)?.rect : undefined) ?? card.rect : undefined;
+	card ? ((card.groupId ? cards.find((c) => c.id === card.groupId)?.rect : undefined) ?? card.rect) : undefined;
 
 /** Top-level boxes: ungrouped cards and whole groups (members sit inside their group). */
 export const obstaclesOf = (cards: Card[], except: string[] = []) =>
 	cards.filter((c) => !c.groupId && !except.includes(c.id)).map((c) => c.rect);
 
 /** The free top-left nearest to `at` for a box of `size` (rings outward, nearest first). */
-export function nearestFree(size: CanvasSize, at: { x: number; y: number }, obstacles: CanvasRect[], step = 48): { x: number; y: number } {
+export function nearestFree(
+	size: CanvasSize,
+	at: { x: number; y: number },
+	obstacles: CanvasRect[],
+	step = 48,
+): { x: number; y: number } {
 	const candidates: Array<{ x: number; y: number; d: number }> = [];
 	for (let i = -40; i <= 40; i++)
 		for (let j = -40; j <= 40; j++) candidates.push({ x: at.x + i * step, y: at.y + j * step, d: Math.hypot(i, j) });
@@ -101,7 +106,15 @@ function wholeData(raw: unknown): string | undefined {
 
 /** Data with object keys in order, to compare what jsonb holds. */
 const sorted = (v: unknown): unknown =>
-	Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+	Array.isArray(v)
+		? v.map(sorted)
+		: v && typeof v === "object"
+			? Object.fromEntries(
+					Object.keys(v)
+						.sort()
+						.map((k) => [k, sorted((v as Record<string, unknown>)[k])]),
+				)
+			: v;
 
 export type PatchOutcome = "done" | "changed" | "gone" | "forbidden" | "unchecked";
 
@@ -113,11 +126,20 @@ export type PatchOutcome = "done" | "changed" | "gone" | "forbidden" | "unchecke
  */
 export async function tryPatch(
 	api: Api,
-	card: Pick<Card, "id" | "createdAt"> & { type?: string; data?: Record<string, unknown>; row?: { data?: unknown; conv_id?: string } },
+	card: Pick<Card, "id" | "createdAt"> & {
+		type?: string;
+		data?: Record<string, unknown>;
+		row?: { data?: unknown; conv_id?: string };
+	},
 	fields: Record<string, unknown>,
 	opts: { asRead?: Record<string, unknown>; type?: boolean; whole?: boolean } = {},
 ): Promise<PatchOutcome> {
-	const q = new URLSearchParams({ id: `eq.${card.id}`, created_at: `eq.${card.createdAt}`, is_delete: "not.is.true", select: "id" });
+	const q = new URLSearchParams({
+		id: `eq.${card.id}`,
+		created_at: `eq.${card.createdAt}`,
+		is_delete: "not.is.true",
+		select: "id",
+	});
 	const read = opts.asRead ?? ("data" in fields ? card.data : undefined);
 	// Data stored as a JSON string (old rows) has no keys in SQL (->> reads null): it must still be that string, so a
 	// write that turned it into an object (another claim) is seen.
@@ -133,7 +155,11 @@ export async function tryPatch(
 	const whole = opts.whole && card.row ? wholeData(card.row.data) : undefined;
 	if (whole) q.set("data", whole);
 	if (opts.whole && card.row?.conv_id) q.set("conv_id", `eq.${card.row.conv_id}`);
-	const rows = await rest<Array<{ id: string }>>(api, `flow_node?${q}`, { method: "PATCH", json: fields, prefer: "return=representation" });
+	const rows = await rest<Array<{ id: string }>>(api, `flow_node?${q}`, {
+		method: "PATCH",
+		json: fields,
+		prefer: "return=representation",
+	});
 	if (rows?.length) return "done";
 	// Nothing was changed: why, from the card as it is now.
 	let now: Card | undefined;
@@ -145,7 +171,12 @@ export async function tryPatch(
 	if (!now) return "gone";
 	if (whole && JSON.stringify(sorted(now.row.data)) !== JSON.stringify(sorted(card.row!.data))) return "changed";
 	if (read && stringRow && typeof now.row.data !== "string") return "changed";
-	if (read && (markOf(now.data, "status") !== markOf(read, "status") || markOf(now.data, "agentAttempt") !== markOf(read, "agentAttempt"))) return "changed";
+	if (
+		read &&
+		(markOf(now.data, "status") !== markOf(read, "status") ||
+			markOf(now.data, "agentAttempt") !== markOf(read, "agentAttempt"))
+	)
+		return "changed";
 	if (opts.type && card.type && now.type !== card.type) return "changed";
 	return "forbidden";
 }
@@ -159,9 +190,17 @@ export async function patch(
 	const outcome = await tryPatch(api, card, fields, opts);
 	const ref = card.id.slice(0, 8);
 	if (outcome === "gone") throw new CliError(`Card ${ref} is no longer on the canvas.`, "NOT_FOUND");
-	if (outcome === "changed") throw new CliError(`Card ${ref} changed while this ran (its result came in, or another command changed it): \`look\` and try again.`, "BUSY");
+	if (outcome === "changed")
+		throw new CliError(
+			`Card ${ref} changed while this ran (its result came in, or another command changed it): \`look\` and try again.`,
+			"BUSY",
+		);
 	if (outcome === "forbidden") throw new CliError(`Card ${ref} couldn't be changed (not yours to edit).`, "FORBIDDEN");
-	if (outcome === "unchecked") throw new CliError(`Card ${ref} wasn't changed, and reading it back to tell why failed: try again.`, "SERVER_ERROR");
+	if (outcome === "unchecked")
+		throw new CliError(
+			`Card ${ref} wasn't changed, and reading it back to tell why failed: try again.`,
+			"SERVER_ERROR",
+		);
 }
 
 /**
@@ -169,7 +208,8 @@ export async function patch(
  * retry mark). When two clients (other machines) claim the same card at once, the database lets only one change it,
  * and an edit made meanwhile (in the page, say) is never written over.
  */
-export const claim = (api: Api, card: Card, fields: Record<string, unknown>) => tryPatch(api, card, fields, { type: true, whole: true });
+export const claim = (api: Api, card: Card, fields: Record<string, unknown>) =>
+	tryPatch(api, card, fields, { type: true, whole: true });
 
 /** A card still generating gets its result written by the worker; changing its data now could undo that. */
 export function settled(card: Card, what: string) {
@@ -178,7 +218,13 @@ export function settled(card: Card, what: string) {
 }
 
 /** Places new cards on the canvas, as generating placeholders unless their data says otherwise. */
-export async function placeCards(api: Api, convId: string, cards: Card[], items: NewCard[], where: Placement = {}): Promise<Placed> {
+export async function placeCards(
+	api: Api,
+	convId: string,
+	cards: Card[],
+	items: NewCard[],
+	where: Placement = {},
+): Promise<Placed> {
 	if (!items.length) throw new CliError("Nothing to place.", "INVALID_PARAM");
 	const ids = items.map(() => crypto.randomUUID());
 	for (const item of items) item.data = { madeBy: api.agent, ...item.data };
@@ -191,18 +237,26 @@ export async function placeCards(api: Api, convId: string, cards: Card[], items:
 		height: item.size.height,
 	});
 
-	if (where.into) return addToGroup(api, convId, cards, where.into, items, ids, base);
+	if (where.into) return addToGroup(api, cards, where.into, items, ids, base);
 
 	if (items.length === 1 && !where.group) {
-		const rect = placeSingle(items[0]!.size, { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, where.anchor) });
-		const rows = await insert(api, [{ ...base(items[0]!, 0), p_id: convId, position: centreTop(rect), data: { ...stamps(), ...items[0]!.data } }]);
+		const rect = placeSingle(items[0]!.size, {
+			obstacles: obstaclesOf(cards),
+			anchor: anchorRect(cards, where.anchor),
+		});
+		const rows = await insert(api, [
+			{ ...base(items[0]!, 0), p_id: convId, position: centreTop(rect), data: { ...stamps(), ...items[0]!.data } },
+		]);
 		await markHasCards(api, convId).catch(() => {});
 		await settle(api, convId, rows[0]!, rect);
 		return { ids, rows };
 	}
 
 	const layout = groupLayout(items.map((i) => i.size));
-	const frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, where.anchor) });
+	const frame = placeSingle(
+		{ width: layout.width, height: layout.height },
+		{ obstacles: obstaclesOf(cards), anchor: anchorRect(cards, where.anchor) },
+	);
 	const groupId = crypto.randomUUID();
 	const group = {
 		id: groupId,
@@ -265,7 +319,6 @@ async function settle(api: Api, convId: string, row: FlowNodeRow, rect: CanvasRe
 /** New cards join a group: the group is laid out again with them last and grows (or moves, if it would cover something). */
 async function addToGroup(
 	api: Api,
-	convId: string,
 	cards: Card[],
 	group: Card,
 	items: NewCard[],
@@ -281,7 +334,8 @@ async function addToGroup(
 	let frame: CanvasRect = { x: group.rect.x, y: group.rect.y, width: layout.width, height: layout.height };
 	const keep = [group.id, ...members.map((m) => m.id)];
 	const others = obstaclesOf(cards, keep);
-	if (!isClear(frame, others)) frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: others, anchor: group.rect });
+	if (!isClear(frame, others))
+		frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: others, anchor: group.rect });
 	const memberIds = [...members.map((m) => m.id), ...ids];
 	const at = (i: number) => {
 		const m = layout.members[i]!;
@@ -289,13 +343,24 @@ async function addToGroup(
 	};
 	const rows = await insert(
 		api,
-		items.map((item, i) => ({ ...base(item, i), p_id: group.id, position: at(members.length + i), data: { ...stamps(), ...item.data, group_id: group.id } })),
+		items.map((item, i) => ({
+			...base(item, i),
+			p_id: group.id,
+			position: at(members.length + i),
+			data: { ...stamps(), ...item.data, group_id: group.id },
+		})),
 	);
 	await patch(api, group, {
 		position: centreTop(frame),
 		width: layout.width,
 		height: layout.height,
-		data: { ...group.data, width: layout.width, height: layout.height, channelGroupInnerNodes: memberIds, title: `分组 (${memberIds.length} 个节点)` },
+		data: {
+			...group.data,
+			width: layout.width,
+			height: layout.height,
+			channelGroupInnerNodes: memberIds,
+			title: `分组 (${memberIds.length} 个节点)`,
+		},
 	});
 	await Promise.all(members.map((m, i) => patch(api, m, { position: at(i) })));
 	return { ids, groupId: group.id, rows };
@@ -305,14 +370,25 @@ async function addToGroup(
 
 /** Moves top-level cards (or whole groups) so their top-left lands on the given points. */
 export async function moveTo(api: Api, moves: Array<{ card: Card; x: number; y: number }>) {
-	for (const { card } of moves) if (card.groupId) throw new CliError(`${card.ref} is inside a group; move the group or ungroup it first.`, "INVALID_PARAM");
-	await Promise.all(moves.map(({ card, x, y }) => patch(api, card, { position: centreTop({ x, y, width: card.rect.width, height: card.rect.height }) })));
+	for (const { card } of moves)
+		if (card.groupId)
+			throw new CliError(`${card.ref} is inside a group; move the group or ungroup it first.`, "INVALID_PARAM");
+	await Promise.all(
+		moves.map(({ card, x, y }) =>
+			patch(api, card, { position: centreTop({ x, y, width: card.rect.width, height: card.rect.height }) }),
+		),
+	);
 }
 
 export type Layout = "row" | "column" | "grid";
 
 /** Top-left points for cards lined up from the first card's corner. */
-export function arrangePoints(cards: Card[], layout: Layout, gap = 32, columns?: number): Array<{ x: number; y: number }> {
+export function arrangePoints(
+	cards: Card[],
+	layout: Layout,
+	gap = 32,
+	columns?: number,
+): Array<{ x: number; y: number }> {
 	const start = { x: cards[0]!.rect.x, y: cards[0]!.rect.y };
 	if (layout === "row") {
 		let x = start.x;
@@ -331,26 +407,49 @@ export function arrangePoints(cards: Card[], layout: Layout, gap = 32, columns?:
 		});
 	}
 	const cols = columns ?? Math.ceil(Math.sqrt(cards.length));
-	const colWidth = Array.from({ length: cols }, (_, k) => Math.max(...cards.filter((_, i) => i % cols === k).map((c) => c.rect.width), 0));
+	const colWidth = Array.from({ length: cols }, (_, k) =>
+		Math.max(...cards.filter((_, i) => i % cols === k).map((c) => c.rect.width), 0),
+	);
 	const rows = Math.ceil(cards.length / cols);
-	const rowHeight = Array.from({ length: rows }, (_, r) => Math.max(...cards.slice(r * cols, r * cols + cols).map((c) => c.rect.height)));
+	const rowHeight = Array.from({ length: rows }, (_, r) =>
+		Math.max(...cards.slice(r * cols, r * cols + cols).map((c) => c.rect.height)),
+	);
 	const offset = (lengths: number[], i: number) => lengths.slice(0, i).reduce((s, l) => s + l + gap, 0);
-	return cards.map((_, i) => ({ x: start.x + offset(colWidth, i % cols), y: start.y + offset(rowHeight, Math.floor(i / cols)) }));
+	return cards.map((_, i) => ({
+		x: start.x + offset(colWidth, i % cols),
+		y: start.y + offset(rowHeight, Math.floor(i / cols)),
+	}));
 }
 
 /** Groups loose cards into a new group frame laid out around the first of them. */
-export async function groupCards(api: Api, convId: string, all: Card[], members: Card[], name: string): Promise<string> {
+export async function groupCards(
+	api: Api,
+	convId: string,
+	all: Card[],
+	members: Card[],
+	name: string,
+): Promise<string> {
 	for (const c of members) {
 		settled(c, "group");
 		if (c.kind === "group") throw new CliError(`${c.ref} is a group; groups can't be nested.`, "INVALID_PARAM");
-		if (c.groupId) throw new CliError(`${c.ref} is already in group ${c.groupId.slice(0, 8)}; ungroup it first.`, "INVALID_PARAM");
+		if (c.groupId)
+			throw new CliError(`${c.ref} is already in group ${c.groupId.slice(0, 8)}; ungroup it first.`, "INVALID_PARAM");
 	}
 	const ordered = [...members].sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
 	const layout = groupLayout(ordered.map((c) => ({ width: c.rect.width, height: c.rect.height })));
 	const first = ordered[0]!;
-	let frame: CanvasRect = { x: first.rect.x - layout.members[0]!.x, y: first.rect.y - layout.members[0]!.y, width: layout.width, height: layout.height };
-	const others = obstaclesOf(all, ordered.map((c) => c.id));
-	if (!isClear(frame, others)) frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: others, anchor: first.rect });
+	let frame: CanvasRect = {
+		x: first.rect.x - layout.members[0]!.x,
+		y: first.rect.y - layout.members[0]!.y,
+		width: layout.width,
+		height: layout.height,
+	};
+	const others = obstaclesOf(
+		all,
+		ordered.map((c) => c.id),
+	);
+	if (!isClear(frame, others))
+		frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: others, anchor: first.rect });
 	const groupId = crypto.randomUUID();
 	await insert(api, [
 		{
@@ -379,7 +478,10 @@ export async function groupCards(api: Api, convId: string, all: Card[], members:
 	await Promise.all(
 		ordered.map((c, i) => {
 			const m = layout.members[i]!;
-			return patch(api, c, { position: { x: Math.round(m.x + m.width / 2), y: Math.round(m.y) }, data: { ...c.data, group_id: groupId } });
+			return patch(api, c, {
+				position: { x: Math.round(m.x + m.width / 2), y: Math.round(m.y) },
+				data: { ...c.data, group_id: groupId },
+			});
 		}),
 	);
 	return groupId;
@@ -413,8 +515,14 @@ export async function deleteCards(api: Api, convId: string, ids: string[]) {
 /** Draws the line from `from` into `to` (a reference the receiving card uses), or removes it. */
 export async function link(api: Api, to: Card, from: Card, remove = false) {
 	settled(to, "link");
-	const list: Array<{ id: string; value?: string }> = Array.isArray(to.data.promptReferenceNodes) ? to.data.promptReferenceNodes : [];
-	const next = remove ? list.filter((p) => p.id !== from.id) : list.some((p) => p.id === from.id) ? list : [...list, { id: from.id, value: "" }];
+	const list: Array<{ id: string; value?: string }> = Array.isArray(to.data.promptReferenceNodes)
+		? to.data.promptReferenceNodes
+		: [];
+	const next = remove
+		? list.filter((p) => p.id !== from.id)
+		: list.some((p) => p.id === from.id)
+			? list
+			: [...list, { id: from.id, value: "" }];
 	await patch(api, to, { data: { ...to.data, promptReferenceNodes: next } });
 }
 

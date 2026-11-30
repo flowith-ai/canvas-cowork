@@ -14,7 +14,12 @@ const entry = new URL("../scripts/index.ts", import.meta.url);
 
 if (!process.versions.bun) {
 	const [major, minor] = process.versions.node.split(".").map(Number);
-	if (major < 22 || (major === 22 && minor < 18) || typeof module.registerHooks !== "function" || typeof module.stripTypeScriptTypes !== "function") {
+	if (
+		major < 22 ||
+		(major === 22 && minor < 18) ||
+		typeof module.registerHooks !== "function" ||
+		typeof module.stripTypeScriptTypes !== "function"
+	) {
 		process.stderr.write(`canvas-cowork needs Node 22.18 or later (this is ${process.version}), or Bun 1.1+.\n`);
 		process.exit(1);
 	}

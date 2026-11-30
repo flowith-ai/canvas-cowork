@@ -1,0 +1,2 @@
+# Formatting-only commits, skipped by `git blame` (git config blame.ignoreRevsFile .git-blame-ignore-revs; GitHub does it by itself).
+7b94e8bfbd08f0eb9098210f1aed15a6da0cba03 # style: format the TypeScript with Biome

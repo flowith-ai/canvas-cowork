@@ -3,8 +3,8 @@
  * of results and previews, and an image's pixel size read from its header (no dependencies).
  */
 
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "fs";
-import { basename, dirname, extname, join, resolve } from "path";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { type Api, CliError, worker } from "./http.ts";
 
 export type Media = "image" | "video" | "audio" | "file";
@@ -32,7 +32,10 @@ const EXT: Record<string, { mime: string; media: Media }> = {
 };
 
 export const isUrl = (s: string) => /^https?:\/\//i.test(s);
-const extOf = (s: string) => extname((isUrl(s) ? s.split(/[?#]/)[0] : s) ?? "").slice(1).toLowerCase();
+const extOf = (s: string) =>
+	extname((isUrl(s) ? s.split(/[?#]/)[0] : s) ?? "")
+		.slice(1)
+		.toLowerCase();
 export const mediaOf = (s: string): Media => EXT[extOf(s)]?.media ?? "file";
 
 export interface Uploaded {
@@ -53,7 +56,10 @@ export async function upload(api: Api, path: string, convId?: string): Promise<U
 	const name = basename(path);
 	const info = EXT[extOf(name)] ?? { mime: "application/octet-stream", media: "file" as Media };
 	if (size > MAX_BYTES[info.media])
-		throw new CliError(`${name} is ${(size / 2 ** 20).toFixed(1)} MB; the limit for ${info.media} is ${MAX_BYTES[info.media] / 2 ** 20} MB.`, "INVALID_PARAM");
+		throw new CliError(
+			`${name} is ${(size / 2 ** 20).toFixed(1)} MB; the limit for ${info.media} is ${MAX_BYTES[info.media] / 2 ** 20} MB.`,
+			"INVALID_PARAM",
+		);
 	const form = new FormData();
 	form.append("file", new Blob([readFileSync(path)], { type: info.mime }), name);
 	form.append("type", info.media === "image" ? "image" : extOf(name) || "file");
@@ -96,8 +102,10 @@ export function fileFor(dir: string, ref: string, title: string | undefined, url
 /** Width × height from the first bytes of a PNG, JPEG, GIF or WebP. */
 export function imageSize(buf: Uint8Array): { width: number; height: number } | undefined {
 	const b = Buffer.from(buf);
-	if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-	if (b.length > 10 && b.toString("ascii", 0, 3) === "GIF") return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
+	if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47)
+		return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
+	if (b.length > 10 && b.toString("ascii", 0, 3) === "GIF")
+		return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
 	if (b.length > 30 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
 		const chunk = b.toString("ascii", 12, 16);
 		if (chunk === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };

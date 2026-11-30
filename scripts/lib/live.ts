@@ -26,12 +26,14 @@ export interface CanvasResult {
  * another canvas operation is answered "busy … not run" within 15 s, anything else (layoutCanvas included) within
  * 8 minutes.
  */
-export const usesLiveViewport = (operation: string) => operation === "focusCanvasNodes" || operation === "getCanvasLayout";
+export const usesLiveViewport = (operation: string) =>
+	operation === "focusCanvasNodes" || operation === "getCanvasLayout";
 /**
  * Seconds to wait for an operation's answer once the canvas took it on (unacknowledged, it fails at 20 s): past the
  * page's "busy" answer, 20 s for a viewport operation and at least ten minutes for anything else.
  */
-export const operationWaitSec = (operation: string, atLeastSec = 0) => (usesLiveViewport(operation) ? 20 : Math.max(600, atLeastSec));
+export const operationWaitSec = (operation: string, atLeastSec = 0) =>
+	usesLiveViewport(operation) ? 20 : Math.max(600, atLeastSec);
 
 export async function runOnCanvas(
 	api: Api,
@@ -44,7 +46,10 @@ export async function runOnCanvas(
 ): Promise<CanvasResult> {
 	guardWrite("SEND", `canvas operation ${operation}`);
 	if (!agent.sessionId || !agent.key)
-		throw new CliError("This login predates canvas operations. Run `login` again (once) to let the open canvas take them.", "NOT_LOGGED_IN");
+		throw new CliError(
+			"This login predates canvas operations. Run `login` again (once) to let the open canvas take them.",
+			"NOT_LOGGED_IN",
+		);
 	const rt = new Realtime(api.supabaseUrl, api.supabaseKey, api.accessToken);
 	const topic = `bot_ctrl:${userId}`;
 	try {
@@ -52,7 +57,10 @@ export async function runOnCanvas(
 			await rt.connect();
 			await rt.join(topic);
 		} catch (error) {
-			throw new CliError(`Couldn't connect to Flowith Realtime: ${(error as Error).message}`, "REALTIME_UNAVAILABLE", { operation, canvasUrl: opts.canvasUrl });
+			throw new CliError(`Couldn't connect to Flowith Realtime: ${(error as Error).message}`, "REALTIME_UNAVAILABLE", {
+				operation,
+				canvasUrl: opts.canvasUrl,
+			});
 		}
 		const actionId = crypto.randomUUID();
 		const operationId = crypto.randomUUID();
@@ -75,39 +83,57 @@ export async function runOnCanvas(
 				finish();
 				reject(new CliError(message, code, details()));
 			};
-			let timer = setTimeout(() => fail(
-				viewport
-					? `No browser acknowledged the operation. ${showCanvas}`
-					: `No browser acknowledged the operation. Open ${opts.canvasUrl} in the browser that approved the CLI. Check the canvas before resending an operation that can create cards or use credits.`,
-				"CANVAS_NOT_OPEN",
-			), Math.min(opts.timeoutMs, 20_000));
-			const off = rt.on(topic, "bot_response", async (r: { type: string; actionId: string; code?: string; sealed?: { iv: string; ct: string } }) => {
-				if (r?.actionId !== actionId) return;
-				// The page's rate limit answers in the clear (it can't know the key yet).
-				if (r.type === "error" && r.code === "LOCKED" && !acknowledged) {
-					fail("The canvas is busy (too many requests).", "RATE_LIMITED");
-					return;
-				}
-				if (r.type === "ack" && !acknowledged) {
-					acknowledged = true;
-					clearTimeout(timer);
-					timer = setTimeout(() => fail(
+			let timer = setTimeout(
+				() =>
+					fail(
 						viewport
-							? `The browser acknowledged "${operation}" but no result arrived. ${showCanvas} Check the visible selection before trying again.`
-							: `The browser acknowledged "${operation}" but no result arrived. It may still be running. Inspect the canvas before retrying.`,
-						"TIMEOUT",
-					), Math.max(0, until - Date.now()));
-					opts.onAccepted?.();
-					return;
-				}
-				if (r.type !== "result") return;
-				// Only a result sealed with our key counts: the topic is public.
-				const data = await openWith<CanvasResult>(agent.key!, `${context}:result`, r.sealed);
-				if (!data || data.operationId !== operationId || typeof data.ok !== "boolean") return;
-				finish();
-				resolve(data);
+							? `No browser acknowledged the operation. ${showCanvas}`
+							: `No browser acknowledged the operation. Open ${opts.canvasUrl} in the browser that approved the CLI. Check the canvas before resending an operation that can create cards or use credits.`,
+						"CANVAS_NOT_OPEN",
+					),
+				Math.min(opts.timeoutMs, 20_000),
+			);
+			const off = rt.on(
+				topic,
+				"bot_response",
+				async (r: { type: string; actionId: string; code?: string; sealed?: { iv: string; ct: string } }) => {
+					if (r?.actionId !== actionId) return;
+					// The page's rate limit answers in the clear (it can't know the key yet).
+					if (r.type === "error" && r.code === "LOCKED" && !acknowledged) {
+						fail("The canvas is busy (too many requests).", "RATE_LIMITED");
+						return;
+					}
+					if (r.type === "ack" && !acknowledged) {
+						acknowledged = true;
+						clearTimeout(timer);
+						timer = setTimeout(
+							() =>
+								fail(
+									viewport
+										? `The browser acknowledged "${operation}" but no result arrived. ${showCanvas} Check the visible selection before trying again.`
+										: `The browser acknowledged "${operation}" but no result arrived. It may still be running. Inspect the canvas before retrying.`,
+									"TIMEOUT",
+								),
+							Math.max(0, until - Date.now()),
+						);
+						opts.onAccepted?.();
+						return;
+					}
+					if (r.type !== "result") return;
+					// Only a result sealed with our key counts: the topic is public.
+					const data = await openWith<CanvasResult>(agent.key!, `${context}:result`, r.sealed);
+					if (!data || data.operationId !== operationId || typeof data.ok !== "boolean") return;
+					finish();
+					resolve(data);
+				},
+			);
+			rt.broadcast(topic, "bot_action", {
+				actionId,
+				sessionId: agent.sessionId,
+				timestamp: new Date().toISOString(),
+				type: "canvas_command",
+				sealed,
 			});
-			rt.broadcast(topic, "bot_action", { actionId, sessionId: agent.sessionId, timestamp: new Date().toISOString(), type: "canvas_command", sealed });
 		});
 	} finally {
 		rt.close();
@@ -139,7 +165,8 @@ export const TIDY_LAYOUTS: Record<string, string> = {
 	vdistribute: 'distribute(cards, "v")',
 };
 export const tidyScript = (nodeIds: string[], layout?: string) => {
-	if (layout && !TIDY_LAYOUTS[layout]) throw new CliError(`--as takes ${Object.keys(TIDY_LAYOUTS).join(", ")}.`, "INVALID_PARAM");
+	if (layout && !TIDY_LAYOUTS[layout])
+		throw new CliError(`--as takes ${Object.keys(TIDY_LAYOUTS).join(", ")}.`, "INVALID_PARAM");
 	if (layout && !nodeIds.length) throw new CliError("Name the cards to lay out with --as.", "INVALID_PARAM");
 	if (!nodeIds.length) return "tidy()";
 	return `const cards = ${JSON.stringify(nodeIds)}.map((id) => node({ ids: id }))\n${layout ? TIDY_LAYOUTS[layout] : "tidy(cards)"}`;

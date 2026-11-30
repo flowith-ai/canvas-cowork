@@ -4,9 +4,18 @@
  * break one host.
  */
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "fs";
-import { join } from "path";
-import { ROOT, copyPrompt, cursorInstallLink, drift, generate, loadManifest, mcpInstall, promptGuide } from "../generate.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import {
+	ROOT,
+	copyPrompt,
+	cursorInstallLink,
+	drift,
+	generate,
+	loadManifest,
+	mcpInstall,
+	promptGuide,
+} from "../generate.ts";
 
 const m = loadManifest();
 const files = generate(m);
@@ -33,12 +42,18 @@ describe("host packages", () => {
 			expect(parse(`${dir}/.claude-plugin/plugin.json`)).toMatchObject({ name: channel.id, version: m.version });
 			const servers = parse(`${dir}/.mcp.json`).mcpServers;
 			expect(Object.keys(servers)).toEqual(["flowith"]);
-			expect(servers.flowith).toEqual({ type: "http", url: channel.mcpUrl, headers: headers("claude-code", "claude-code-plugin") });
+			expect(servers.flowith).toEqual({
+				type: "http",
+				url: channel.mcpUrl,
+				headers: headers("claude-code", "claude-code-plugin"),
+			});
 			// Claude Code offers "Yes, and don't ask again" only while "plugin:<plugin>:<server> — <title>" is under 48
 			// columns: a tool title of 17 characters must still fit (creater-agent keeps its titles within that).
 			expect(`plugin:${channel.id}:flowith — ${"x".repeat(17)}`.length).toBeLessThan(48);
 			expect(files.get(`${dir}/skills/flowith/SKILL.md`)).toStartWith("---\nname: flowith\n");
-			const entry = parse(".claude-plugin/marketplace.json").plugins.find((p: { name: string }) => p.name === channel.id);
+			const entry = parse(".claude-plugin/marketplace.json").plugins.find(
+				(p: { name: string }) => p.name === channel.id,
+			);
 			expect(entry.source).toBe(`./${dir}`);
 		});
 
@@ -51,26 +66,51 @@ describe("host packages", () => {
 			// Codex keeps at most 3 default prompts of at most 512 characters.
 			expect(plugin.interface.defaultPrompt.length).toBeLessThanOrEqual(3);
 			for (const prompt of plugin.interface.defaultPrompt) expect(prompt.length).toBeLessThanOrEqual(512);
-			for (const asset of [plugin.interface.logo, plugin.interface.logoDark, plugin.interface.composerIcon]) expect(files.has(`${dir}/${asset.slice(2)}`)).toBe(true);
+			for (const asset of [plugin.interface.logo, plugin.interface.logoDark, plugin.interface.composerIcon])
+				expect(files.has(`${dir}/${asset.slice(2)}`)).toBe(true);
 			// Codex's plugin MCP config names headers `http_headers`.
-			expect(parse(`${dir}/.mcp.json`).mcpServers[channel.id]).toEqual({ type: "http", url: channel.mcpUrl, http_headers: headers("codex", "codex-plugin") });
-			const entry = parse(".agents/plugins/marketplace.json").plugins.find((p: { name: string }) => p.name === channel.id);
-			expect(entry).toMatchObject({ source: { source: "local", path: `./${dir}` }, policy: { installation: "AVAILABLE" } });
+			expect(parse(`${dir}/.mcp.json`).mcpServers[channel.id]).toEqual({
+				type: "http",
+				url: channel.mcpUrl,
+				http_headers: headers("codex", "codex-plugin"),
+			});
+			const entry = parse(".agents/plugins/marketplace.json").plugins.find(
+				(p: { name: string }) => p.name === channel.id,
+			);
+			expect(entry).toMatchObject({
+				source: { source: "local", path: `./${dir}` },
+				policy: { installation: "AVAILABLE" },
+			});
 		});
 
 		test(`${channel.id}: Antigravity plugin`, () => {
 			const dir = `plugins/antigravity/${channel.id}`;
-			expect(parse(`${dir}/plugin.json`)).toMatchObject({ name: channel.id, version: m.version, logo: "assets/logo.svg" });
-			expect(parse(`${dir}/mcp_config.json`).mcpServers[channel.id]).toEqual({ serverUrl: channel.mcpUrl, headers: headers("antigravity", "antigravity-plugin") });
-			expect(mcpInstall(m, "antigravity", channel).commands).toEqual([`agy plugin install https://github.com/${m.repository.github}/tree/${m.repository.branch}/${dir}`]);
+			expect(parse(`${dir}/plugin.json`)).toMatchObject({
+				name: channel.id,
+				version: m.version,
+				logo: "assets/logo.svg",
+			});
+			expect(parse(`${dir}/mcp_config.json`).mcpServers[channel.id]).toEqual({
+				serverUrl: channel.mcpUrl,
+				headers: headers("antigravity", "antigravity-plugin"),
+			});
+			expect(mcpInstall(m, "antigravity", channel).commands).toEqual([
+				`agy plugin install https://github.com/${m.repository.github}/tree/${m.repository.branch}/${dir}`,
+			]);
 		});
 
 		test(`${channel.id}: Cursor mcp.json and install link`, () => {
-			expect(parse(`plugins/cursor/${channel.id}/mcp.json`).mcpServers[channel.id]).toEqual({ url: channel.mcpUrl, headers: headers("cursor", "cursor-mcp-json") });
+			expect(parse(`plugins/cursor/${channel.id}/mcp.json`).mcpServers[channel.id]).toEqual({
+				url: channel.mcpUrl,
+				headers: headers("cursor", "cursor-mcp-json"),
+			});
 			const link = new URL(cursorInstallLink(m, channel));
 			expect(`${link.protocol}//${link.host}${link.pathname}`).toBe("cursor://anysphere.cursor-deeplink/mcp/install");
 			expect(link.searchParams.get("name")).toBe(channel.id);
-			expect(JSON.parse(Buffer.from(link.searchParams.get("config")!, "base64").toString())).toEqual({ url: channel.mcpUrl, headers: headers("cursor", "cursor-deeplink") });
+			expect(JSON.parse(Buffer.from(link.searchParams.get("config")!, "base64").toString())).toEqual({
+				url: channel.mcpUrl,
+				headers: headers("cursor", "cursor-deeplink"),
+			});
 		});
 	}
 
@@ -83,7 +123,8 @@ describe("host packages", () => {
 				const onboarding = files.get(`plugins/${host}/${channel.id}/skills/get-started/SKILL.md`)!;
 				expect(skill.includes("## Templates:"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
 				expect(onboarding.includes("get_template"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
-				if (channel.templates) expect(skill.indexOf("## Templates:")).toBeLessThan(skill.indexOf("## Steps that need the canvas open"));
+				if (channel.templates)
+					expect(skill.indexOf("## Templates:")).toBeLessThan(skill.indexOf("## Steps that need the canvas open"));
 			}
 		}
 		// The repo's own SKILL.md (the skills CLI installs it as is) stays flowith.io's.
@@ -92,8 +133,13 @@ describe("host packages", () => {
 
 	test("every package of one host is the same apart from its channel", () => {
 		const [a, b] = m.channels;
-		const strip = (dir: string) => [...files].filter(([p]) => p.startsWith(dir)).map(([p]) => p.slice(dir.length)).sort();
-		for (const host of m.hosts) expect(strip(`plugins/${host.id}/${a!.id}/`)).toEqual(strip(`plugins/${host.id}/${b!.id}/`));
+		const strip = (dir: string) =>
+			[...files]
+				.filter(([p]) => p.startsWith(dir))
+				.map(([p]) => p.slice(dir.length))
+				.sort();
+		for (const host of m.hosts)
+			expect(strip(`plugins/${host.id}/${a!.id}/`)).toEqual(strip(`plugins/${host.id}/${b!.id}/`));
 	});
 
 	test("install.json has a copy prompt per channel and host, naming the channel's /agent address", () => {
@@ -104,16 +150,20 @@ describe("host packages", () => {
 			// The /agent address once it serves the guide; until then (flowith.io before its release) INSTALL.md itself.
 			expect(channel.copyPrompt).toContain(channel.installUrlLive ? channel.installUrl : m.installGuide);
 			expect(channel.copyPromptTemplate).toEndWith("{task}");
-			for (const host of m.hosts) expect(channel.hosts[host.id].copyPrompt).toContain(`in ${host.displayName} by following`);
+			for (const host of m.hosts)
+				expect(channel.hosts[host.id].copyPrompt).toContain(`in ${host.displayName} by following`);
 		}
-		expect(copyPrompt(m, m.channels[0]!)).toBe(`Install Flowith in this agent by following ${promptGuide(m, m.channels[0]!)}, then ${m.copyPrompt.defaultTask}`);
+		expect(copyPrompt(m, m.channels[0]!)).toBe(
+			`Install Flowith in this agent by following ${promptGuide(m, m.channels[0]!)}, then ${m.copyPrompt.defaultTask}`,
+		);
 		expect(promptGuide(m, { ...m.channels[0]!, installUrlLive: true })).toBe("https://flowith.io/agent");
 		expect(promptGuide(m, m.channels.find((c) => c.internal)!)).toBe("https://next-gen.flowith.io/agent");
 	});
 
 	test("the channel is picked by its name alone: a Flowith Next prompt carries no server URL", () => {
 		const next = m.channels.find((c) => c.internal)!;
-		const prompt = parse("hosts/install.json").channels.find((c: { id: string }) => c.id === next.id).copyPrompt as string;
+		const prompt = parse("hosts/install.json").channels.find((c: { id: string }) => c.id === next.id)
+			.copyPrompt as string;
 		expect(prompt).toStartWith(`Install ${next.displayName} in this agent by following ${next.installUrl}, then `);
 		expect(prompt.match(/https?:\/\/\S+/g)).toEqual([`${next.installUrl},`]);
 		const install = files.get("INSTALL.md")!;
@@ -146,7 +196,9 @@ describe("host packages", () => {
 			const codex = mcpInstall(m, "codex", channel);
 			expect(codex.oneCall).toBe(codex.commands.join("; "));
 			expect(codex.oneCall!.endsWith(`codex mcp login ${channel.id}`)).toBe(true);
-			expect(mcpInstall(m, "claude-code", channel).oneCall).toBe(`claude plugin marketplace add ${m.repository.github}; claude plugin install ${channel.id}@${m.marketplace.name}`);
+			expect(mcpInstall(m, "claude-code", channel).oneCall).toBe(
+				`claude plugin marketplace add ${m.repository.github}; claude plugin install ${channel.id}@${m.marketplace.name}`,
+			);
 		}
 		const install = files.get("INSTALL.md")!;
 		expect(install).toContain("Run this as **one** shell call, so the user approves once");
@@ -157,17 +209,39 @@ describe("host packages", () => {
 	});
 
 	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill + CLI", () => {
-		expect(m.hosts.map((host) => host.id)).toEqual(["claude-code", "codex", "cursor", "antigravity", "workbuddy", "deepseek-harness"]);
+		expect(m.hosts.map((host) => host.id)).toEqual([
+			"claude-code",
+			"codex",
+			"cursor",
+			"antigravity",
+			"workbuddy",
+			"deepseek-harness",
+		]);
 		const install = files.get("INSTALL.md")!;
 		const json = parse("hosts/install.json");
 		for (const channel of m.channels) {
 			const workbuddy = mcpInstall(m, "workbuddy", channel);
-			expect(workbuddy.config).toEqual({ path: "~/.workbuddy/mcp.json", entry: { type: "http", url: channel.mcpUrl, headers: { "x-flowith-mcp-client": "workbuddy", "x-flowith-plugin-version": m.version, "x-flowith-install-source": "workbuddy-mcp-json" } } });
+			expect(workbuddy.config).toEqual({
+				path: "~/.workbuddy/mcp.json",
+				entry: {
+					type: "http",
+					url: channel.mcpUrl,
+					headers: {
+						"x-flowith-mcp-client": "workbuddy",
+						"x-flowith-plugin-version": m.version,
+						"x-flowith-install-source": "workbuddy-mcp-json",
+					},
+				},
+			});
 			expect(mcpInstall(m, "deepseek-harness", channel).cliOnly).toBe(true);
-			expect(Object.keys(json.channels.find((c: { id: string }) => c.id === channel.id).hosts)).toEqual(m.hosts.map((host) => host.id));
+			expect(Object.keys(json.channels.find((c: { id: string }) => c.id === channel.id).hosts)).toEqual(
+				m.hosts.map((host) => host.id),
+			);
 		}
 		expect(install).toContain("### WorkBuddy");
 		expect(install).toContain("### DeepSeek Harness");
-		expect(install).toContain("`npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skills CLI has no DeepSeek Harness id");
+		expect(install).toContain(
+			"`npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skills CLI has no DeepSeek Harness id",
+		);
 	});
 });

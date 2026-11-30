@@ -3,8 +3,8 @@
  * twice, a lost answer leaves the card alone, charges are tied to their own attempts, and logout ends the sign-in.
  */
 import { afterAll, describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, readdirSync, writeFileSync } from "fs";
-import { join } from "path";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { SELECTION_SCRIPT, tidyScript } from "../lib/live.ts";
 import { CONV, approveLogin, cliCommand, fakeFlowith, ids, precharge } from "./fake-flowith.ts";
 
@@ -15,7 +15,9 @@ const fake = (...args: Parameters<typeof fakeFlowith>) => {
 	fakes.push(f);
 	return f;
 };
-afterAll(() => fakes.forEach((f) => f.stop()));
+afterAll(() => {
+	for (const f of fakes) f.stop();
+});
 
 describe("a multi-stage canvas workflow", () => {
 	test("starts on an empty canvas and preserves references through notes, frames, edits and clips", async () => {
@@ -26,25 +28,53 @@ describe("a multi-stage canvas workflow", () => {
 		expect(created.json.title).toBe("Rainy Café");
 		expect(created.json.browserHandoff).toEqual({ url, preferredMode: "codex-internal-browser" });
 		expect((await f.run("look", "--canvas", url)).json.cards).toEqual([]);
-		const note = (await f.run("note", "A yellow cup. Blue-hour rain. Three shots.", "--title", "Creative brief", "--canvas", url)).json.cards[0];
-		const plan = (await f.run("text", "Write a shot list", "--ref", note.ref, "--title", "Shot list", "--timeout", "1")).json.cards[0];
+		const note = (
+			await f.run("note", "A yellow cup. Blue-hour rain. Three shots.", "--title", "Creative brief", "--canvas", url)
+		).json.cards[0];
+		const plan = (await f.run("text", "Write a shot list", "--ref", note.ref, "--title", "Shot list", "--timeout", "1"))
+			.json.cards[0];
 		expect(plan.text).toBe("an answer");
-		const hero = (await f.run("image", "Yellow cup on a rainy window ledge", "--title", "Hero", "--timeout", "1")).json.cards[0];
-		const frames = (await f.run("image", "Wide shot of @image1", "Close-up of @image1", "--ref", hero.ref, "--group", "Storyboard", "--timeout", "1")).json;
+		const hero = (await f.run("image", "Yellow cup on a rainy window ledge", "--title", "Hero", "--timeout", "1")).json
+			.cards[0];
+		const frames = (
+			await f.run(
+				"image",
+				"Wide shot of @image1",
+				"Close-up of @image1",
+				"--ref",
+				hero.ref,
+				"--group",
+				"Storyboard",
+				"--timeout",
+				"1",
+			)
+		).json;
 		expect(frames.cards.map((card: { status: string }) => card.status)).toEqual(["finished", "finished"]);
-		const edit = (await f.run("edit", frames.cards[1].ref, "Keep the cup; soften the reflections", "--timeout", "1")).json.cards[0];
+		const edit = (await f.run("edit", frames.cards[1].ref, "Keep the cup; soften the reflections", "--timeout", "1"))
+			.json.cards[0];
 		const video = (await f.run("video", "Slow push-in", "--first", edit.ref, "--timeout", "1")).json.cards[0];
 		expect(video.status).toBe("finished");
 		const all = (await f.run("look")).json.cards;
-		const byId = new Map<string, { references?: string[]; madeFrom?: string[]; title?: string }>(all.map((card: { id: string }) => [card.id, card]));
+		const byId = new Map<string, { references?: string[]; madeFrom?: string[]; title?: string }>(
+			all.map((card: { id: string }) => [card.id, card]),
+		);
 		expect(byId.get(plan.id)?.references).toEqual([note.id]);
 		expect(byId.get(frames.cards[0].id)?.references).toEqual([hero.id]);
 		expect(byId.get(edit.id)?.madeFrom).toEqual([frames.cards[1].id]);
 		expect(byId.get(video.id)?.madeFrom).toEqual([edit.id]);
 		f.rows.reverse();
-		expect((await f.run("look", "Storyboard")).json.cards.map((card: { ref: string }) => card.ref)).toEqual([frames.group, ...frames.cards.map((card: { ref: string }) => card.ref)]);
-		expect((await f.run("look", "--kind", "group")).json.cards.map((card: { ref: string }) => card.ref)).toEqual([frames.group]);
-		expect((await f.run("look", "--kind", "group", "--by", "claude-code")).json.cards.map((card: { ref: string }) => card.ref)).toEqual([frames.group]);
+		expect((await f.run("look", "Storyboard")).json.cards.map((card: { ref: string }) => card.ref)).toEqual([
+			frames.group,
+			...frames.cards.map((card: { ref: string }) => card.ref),
+		]);
+		expect((await f.run("look", "--kind", "group")).json.cards.map((card: { ref: string }) => card.ref)).toEqual([
+			frames.group,
+		]);
+		expect(
+			(await f.run("look", "--kind", "group", "--by", "claude-code")).json.cards.map(
+				(card: { ref: string }) => card.ref,
+			),
+		).toEqual([frames.group]);
 	}, 10_000);
 
 	test("finds cards beyond the first page", async () => {
@@ -65,7 +95,11 @@ describe("a multi-stage canvas workflow", () => {
 	});
 
 	test("reports a deleted card while waiting, including when no cards remain", async () => {
-		const f = fake({ afterNodeRead: async () => { Object.assign(f.rows.find((row) => row.id === ids.running)!, { is_delete: true }); } });
+		const f = fake({
+			afterNodeRead: async () => {
+				Object.assign(f.rows.find((row) => row.id === ids.running)!, { is_delete: true });
+			},
+		});
 		const result = await f.run("wait", ref(ids.running), "--timeout", "1");
 		expect(result.code).toBe(1);
 		expect(result.json.cards[0]).toMatchObject({ id: ids.running, status: "removed" });
@@ -82,9 +116,15 @@ describe("working with the open canvas", () => {
 		const url = `${f.origin}/conv/${CONV}`;
 		const result = await f.run("open", "--handoff", "--canvas", `${url}?panel=chat#frame`);
 		expect(result.code).toBe(0);
-		expect(result.json).toMatchObject({ canvas: CONV, url, browserHandoff: { url, preferredMode: "codex-internal-browser" } });
+		expect(result.json).toMatchObject({
+			canvas: CONV,
+			url,
+			browserHandoff: { url, preferredMode: "codex-internal-browser" },
+		});
 		expect((await f.run("whoami")).json.canvas).toBeNull();
-		expect((await f.run("open", "--handoff", "--canvas", `https://beta.flowith.io/conv/${CONV}`)).json.error).toBe("CANVAS_SITE_MISMATCH");
+		expect((await f.run("open", "--handoff", "--canvas", `https://beta.flowith.io/conv/${CONV}`)).json.error).toBe(
+			"CANVAS_SITE_MISMATCH",
+		);
 		expect(f.writes()).toEqual([]);
 	});
 
@@ -92,7 +132,8 @@ describe("working with the open canvas", () => {
 		const f = fake();
 		const proc = Bun.spawn(cliCommand("login", "--site", f.origin, "--no-open", "--json", "--quiet"), {
 			env: { ...process.env, FLOWITH_HOME: f.home, FLOWITH_SUPABASE_URL: f.origin, FLOWITH_SUPABASE_KEY: "k" },
-			stdout: "pipe", stderr: "pipe",
+			stdout: "pipe",
+			stderr: "pipe",
 		});
 		try {
 			const reader = proc.stderr.pipeThrough(new TextDecoderStream()).getReader();
@@ -102,7 +143,10 @@ describe("working with the open canvas", () => {
 				const next = await reader.read();
 				if (next.done) throw new Error("Login exited before showing consent instructions.");
 				instructions += next.value;
-				link = instructions.split("\n").slice(0, -1).find((line) => line.startsWith(`${f.origin}/`));
+				link = instructions
+					.split("\n")
+					.slice(0, -1)
+					.find((line) => line.startsWith(`${f.origin}/`));
 			}
 			const url = new URL(link);
 			expect(url.pathname).toBe("/blank");
@@ -122,12 +166,18 @@ describe("working with the open canvas", () => {
 
 	test("reads the user's selection and focuses the same cards by ref", async () => {
 		const received: Record<string, unknown>[] = [];
-		const f = fake({ browser: (command) => {
-			received.push(command);
-			return { ack: true, result: command.operation === "layoutCanvas"
-				? { ok: true, changedNodeIds: [], data: { moved: 0, printed: [ids.image] } }
-				: { ok: true, nodeIds: command.nodeIds } };
-		} });
+		const f = fake({
+			browser: (command) => {
+				received.push(command);
+				return {
+					ack: true,
+					result:
+						command.operation === "layoutCanvas"
+							? { ok: true, changedNodeIds: [], data: { moved: 0, printed: [ids.image] } }
+							: { ok: true, nodeIds: command.nodeIds },
+				};
+			},
+		});
 		const selected = (await f.run("selection")).json.cards;
 		expect(selected).toEqual([{ id: ids.image, ref: ref(ids.image), title: "Cat", kind: "image", status: "finished" }]);
 		const focused = (await f.run("focus", selected[0].ref)).json;
@@ -141,11 +191,15 @@ describe("working with the open canvas", () => {
 	test("reads the selection with a layout script that only prints it, in the order printed", async () => {
 		const unsaved = crypto.randomUUID();
 		const sent: Record<string, unknown>[] = [];
-		const f = fake({ browser: (command) => {
-			sent.push(command);
-			// print() packs one id per line into strings of up to 500 characters.
-			return { result: { ok: true, changedNodeIds: [], data: { moved: 0, printed: [`${ids.text}\n${ids.image}`, unsaved] } } };
-		} });
+		const f = fake({
+			browser: (command) => {
+				sent.push(command);
+				// print() packs one id per line into strings of up to 500 characters.
+				return {
+					result: { ok: true, changedNodeIds: [], data: { moved: 0, printed: [`${ids.text}\n${ids.image}`, unsaved] } },
+				};
+			},
+		});
 		const result = await f.run("selection");
 		expect(sent).toHaveLength(1);
 		expect(sent[0]).toMatchObject({ operation: "layoutCanvas", script: SELECTION_SCRIPT });
@@ -157,12 +211,14 @@ describe("working with the open canvas", () => {
 
 	test("reads the selection the old way from a canvas that predates layoutCanvas", async () => {
 		const sent: string[] = [];
-		const f = fake({ browser: (command) => {
-			sent.push(String(command.operation));
-			return command.operation === "layoutCanvas"
-				? { ack: true, result: { ok: false, error: "Invalid input" } }
-				: { ack: true, result: { ok: true, nodeIds: [ids.image] } };
-		} });
+		const f = fake({
+			browser: (command) => {
+				sent.push(String(command.operation));
+				return command.operation === "layoutCanvas"
+					? { ack: true, result: { ok: false, error: "Invalid input" } }
+					: { ack: true, result: { ok: true, nodeIds: [ids.image] } };
+			},
+		});
 		const result = await f.run("selection");
 		expect(sent).toEqual(["layoutCanvas", "getCanvasLayout"]);
 		expect(result.json.cards.map((card: { id: string }) => card.id)).toEqual([ids.image]);
@@ -170,11 +226,14 @@ describe("working with the open canvas", () => {
 
 	test("a busy canvas's answer to the selection read is reported, not asked again the old way", async () => {
 		const sent: string[] = [];
-		const busy = "The canvas is busy with breakdownVideo (for codex) since 2026-11-24T10:00:00.000Z; this command waited 480 s and was not run. Try it again once that operation has finished.";
-		const f = fake({ browser: (command) => {
-			sent.push(String(command.operation));
-			return { ack: true, result: { ok: false, error: busy } };
-		} });
+		const busy =
+			"The canvas is busy with breakdownVideo (for codex) since 2026-11-24T10:00:00.000Z; this command waited 480 s and was not run. Try it again once that operation has finished.";
+		const f = fake({
+			browser: (command) => {
+				sent.push(String(command.operation));
+				return { ack: true, result: { ok: false, error: busy } };
+			},
+		});
 		const result = await f.run("selection");
 		expect(sent).toEqual(["layoutCanvas"]);
 		expect(result.json).toMatchObject({ error: "CANVAS_ERROR", message: busy });
@@ -182,10 +241,12 @@ describe("working with the open canvas", () => {
 
 	test("tidy runs the canvas's Organize, or lays out the named cards, as layout scripts", async () => {
 		const sent: Record<string, unknown>[] = [];
-		const f = fake({ browser: (command) => {
-			sent.push(command);
-			return { ack: true, result: { ok: true, changedNodeIds: [ids.image], data: { moved: 1, printed: [] } } };
-		} });
+		const f = fake({
+			browser: (command) => {
+				sent.push(command);
+				return { ack: true, result: { ok: true, changedNodeIds: [ids.image], data: { moved: 1, printed: [] } } };
+			},
+		});
 		const organized = await f.run("tidy");
 		expect(sent[0]).toMatchObject({ operation: "layoutCanvas", script: "tidy()" });
 		expect(organized.json.cards.map((card: { id: string }) => card.id)).toEqual([ids.image]);
@@ -200,12 +261,14 @@ describe("working with the open canvas", () => {
 
 	test("tidy on a canvas that predates layoutCanvas asks it with the old arrange, Organize or the named cards", async () => {
 		const sent: Record<string, unknown>[] = [];
-		const f = fake({ browser: (command) => {
-			sent.push(command);
-			return command.operation === "layoutCanvas"
-				? { ack: true, result: { ok: false, error: "Invalid input" } }
-				: { ack: true, result: { ok: true, changedNodeIds: [ids.image] } };
-		} });
+		const f = fake({
+			browser: (command) => {
+				sent.push(command);
+				return command.operation === "layoutCanvas"
+					? { ack: true, result: { ok: false, error: "Invalid input" } }
+					: { ack: true, result: { ok: true, changedNodeIds: [ids.image] } };
+			},
+		});
 		const organized = await f.run("tidy");
 		expect(sent.map((command) => command.operation)).toEqual(["layoutCanvas", "arrangeCanvasNodes"]);
 		expect(sent[1]).not.toHaveProperty("nodeIds");
@@ -217,11 +280,14 @@ describe("working with the open canvas", () => {
 
 	test("tidy on a busy canvas reports the busy answer and asks nothing else", async () => {
 		const sent: string[] = [];
-		const busy = "The canvas is busy with breakdownVideo (for codex) since 2026-11-24T10:00:00.000Z; this command waited 480 s and was not run. Try it again once that operation has finished.";
-		const f = fake({ browser: (command) => {
-			sent.push(String(command.operation));
-			return { ack: true, result: { ok: false, error: busy } };
-		} });
+		const busy =
+			"The canvas is busy with breakdownVideo (for codex) since 2026-11-24T10:00:00.000Z; this command waited 480 s and was not run. Try it again once that operation has finished.";
+		const f = fake({
+			browser: (command) => {
+				sent.push(String(command.operation));
+				return { ack: true, result: { ok: false, error: busy } };
+			},
+		});
 		const result = await f.run("tidy");
 		expect(sent).toEqual(["layoutCanvas"]);
 		expect(result.json).toMatchObject({ error: "CANVAS_ERROR", message: busy });
@@ -237,7 +303,12 @@ describe("working with the open canvas", () => {
 
 	test("preserves the command scope when passing a raw operation payload", async () => {
 		const f = fake({ browser: (command) => ({ result: { ok: true, observed: command.conversationId } }) });
-		const result = await f.run("do", "layoutCanvas", "--input", '{"conversationId":"another-canvas","operationId":"another-operation"}');
+		const result = await f.run(
+			"do",
+			"layoutCanvas",
+			"--input",
+			'{"conversationId":"another-canvas","operationId":"another-operation"}',
+		);
 		expect(result.json.observed).toBe(CONV);
 		expect(result.json.operationId).not.toBe("another-operation");
 	});
@@ -248,23 +319,62 @@ describe("--dry-run sends nothing that changes the canvas", () => {
 	const file = join(f.home, "pic.png");
 	writeFileSync(file, Buffer.from("89504e470d0a1a0a", "hex"));
 	const preview: string[][] = [
-		["image", "a cat"], ["edit", ref(ids.image), "red hat"], ["vary", ref(ids.finishedAgent)], ["retry", ref(ids.failed)],
-		["video", "a cat walks"], ["text", "hello", "--ref", ref(ids.text)], ["speech", "hello"], ["music", "calm"],
-		["upscale", ref(ids.image)], ["cutout", ref(ids.image)], ["expand", ref(ids.image), "--ratio", "16:9"],
-		["add", file], ["note", "a plan"], ["delete", ref(ids.image)],
+		["image", "a cat"],
+		["edit", ref(ids.image), "red hat"],
+		["vary", ref(ids.finishedAgent)],
+		["retry", ref(ids.failed)],
+		["video", "a cat walks"],
+		["text", "hello", "--ref", ref(ids.text)],
+		["speech", "hello"],
+		["music", "calm"],
+		["upscale", ref(ids.image)],
+		["cutout", ref(ids.image)],
+		["expand", ref(ids.image), "--ratio", "16:9"],
+		["add", file],
+		["note", "a plan"],
+		["delete", ref(ids.image)],
 	];
-	const reads: string[][] = [["whoami"], ["credits"], ["canvases"], ["look"], ["read", ref(ids.image)], ["models", "video"], ["spent"], ["wait", ref(ids.image)]];
+	const reads: string[][] = [
+		["whoami"],
+		["credits"],
+		["canvases"],
+		["look"],
+		["read", ref(ids.image)],
+		["models", "video"],
+		["spent"],
+		["wait", ref(ids.image)],
+	];
 	const refused: string[][] = [
-		["login"], ["logout"], ["new", "X"], ["use", CONV], ["open"], ["shots", ref(ids.image)], ["save", ref(ids.image)],
-		["write", ref(ids.text), "new words"], ["move", ref(ids.image), "--to", "10,10"], ["arrange", ref(ids.image), ref(ids.video), "--as", "row"],
-		["group", ref(ids.image), ref(ids.video)], ["ungroup", ref(ids.group)], ["rename", ref(ids.image), "New"], ["link", ref(ids.image), ref(ids.video)],
-		["unlink", ref(ids.image), ref(ids.video)], ["copy", ref(ids.image)], ["focus", ref(ids.image)], ["tidy"], ["do", "focusCanvasNodes", "--input", "{}"],
+		["login"],
+		["logout"],
+		["new", "X"],
+		["use", CONV],
+		["open"],
+		["shots", ref(ids.image)],
+		["save", ref(ids.image)],
+		["write", ref(ids.text), "new words"],
+		["move", ref(ids.image), "--to", "10,10"],
+		["arrange", ref(ids.image), ref(ids.video), "--as", "row"],
+		["group", ref(ids.image), ref(ids.video)],
+		["ungroup", ref(ids.group)],
+		["rename", ref(ids.image), "New"],
+		["link", ref(ids.image), ref(ids.video)],
+		["unlink", ref(ids.image), ref(ids.video)],
+		["copy", ref(ids.image)],
+		["focus", ref(ids.image)],
+		["tidy"],
+		["do", "focusCanvasNodes", "--input", "{}"],
 	];
 	test.each([...preview, ...reads])("%s previews or reads, and writes nothing", async (...args) => {
 		const before = f.writes().length;
 		const r = await f.run(...args, "--dry-run");
 		expect(r.json.error).toBeUndefined();
-		expect(f.writes().slice(before).filter((w) => w.path !== "/video/price")).toEqual([]);
+		expect(
+			f
+				.writes()
+				.slice(before)
+				.filter((w) => w.path !== "/video/price"),
+		).toEqual([]);
 	});
 	test.each(refused)("%s has no dry run: refused before anything is sent", async (...args) => {
 		const before = f.writes().length;
@@ -278,12 +388,32 @@ describe("--dry-run sends nothing that changes the canvas", () => {
 		["seedance-2.5", "1080p", "5", 3440.151],
 		["seedance-2.5-flash", "720p", "4", 733.32],
 	])("%s %s %s s is priced by the worker, never under its hold", async (model, res, seconds, hold) => {
-		const r = await f.run("video", "a cat walks", "--model", model, "--resolution", res, "--ratio", "16:9", "--duration", seconds, "--dry-run");
+		const r = await f.run(
+			"video",
+			"a cat walks",
+			"--model",
+			model,
+			"--resolution",
+			res,
+			"--ratio",
+			"16:9",
+			"--duration",
+			seconds,
+			"--dry-run",
+		);
 		expect(r.json.estimatedCredits).toBeGreaterThanOrEqual(hold);
 		expect(r.json.estimatedCredits).toBeLessThan(hold + 0.01);
 	});
 	test("a price only making it can tell is unknown, with a reason to ask", async () => {
-		const r = await f.run("video", "same shot, rainy", "--model", "kling-video/v4", "--ref", ref(ids.video), "--dry-run");
+		const r = await f.run(
+			"video",
+			"same shot, rainy",
+			"--model",
+			"kling-video/v4",
+			"--ref",
+			ref(ids.video),
+			"--dry-run",
+		);
 		expect(r.json.estimatedCredits).toBeNull();
 		expect(r.json.estimateNote).toContain("Ask the user");
 	});
@@ -302,20 +432,33 @@ describe("--dry-run sends nothing that changes the canvas", () => {
 describe("retry never sends a card twice", () => {
 	const latch = () => {
 		let release!: () => void;
-		const promise = new Promise<void>((resolve) => { release = resolve; });
+		const promise = new Promise<void>((resolve) => {
+			release = resolve;
+		});
 		return { promise, release };
 	};
 
 	test("a delayed failed-card response cannot resubmit after another process releases its lock", async () => {
-		const captured = latch(), resume = latch();
+		const captured = latch(),
+			resume = latch();
 		let first = true;
-		const f = fake({ precharge: precharge(5), afterNodeRead: async () => {
-			if (first) { first = false; captured.release(); await resume.promise; }
-		} });
+		const f = fake({
+			precharge: precharge(5),
+			afterNodeRead: async () => {
+				if (first) {
+					first = false;
+					captured.release();
+					await resume.promise;
+				}
+			},
+		});
 		const slow = f.run("retry", ref(ids.failed), "--no-wait");
 		await captured.promise;
-		try { expect((await f.run("retry", ref(ids.failed), "--no-wait")).code).toBe(0); }
-		finally { resume.release(); }
+		try {
+			expect((await f.run("retry", ref(ids.failed), "--no-wait")).code).toBe(0);
+		} finally {
+			resume.release();
+		}
 		expect((await slow).code).toBe(1);
 		expect(f.writes().filter((w) => w.path.startsWith("/image_gen/async"))).toHaveLength(1);
 		expect(f.usage).toHaveLength(1);
@@ -324,10 +467,13 @@ describe("retry never sends a card twice", () => {
 	test("two machines that both read failed compete for one database claim", async () => {
 		const both = latch();
 		let pending = 0;
-		const f = fake({ precharge: precharge(5), beforeNodePatch: async () => {
-			if (++pending === 2) both.release();
-			await both.promise;
-		} });
+		const f = fake({
+			precharge: precharge(5),
+			beforeNodePatch: async () => {
+				if (++pending === 2) both.release();
+				await both.promise;
+			},
+		});
 		const outcomes = await Promise.all([
 			f.run("retry", ref(ids.failed), "--no-wait"),
 			f.runFrom(f.newHome(), "retry", ref(ids.failed), "--no-wait"),
@@ -351,7 +497,9 @@ describe("retry never sends a card twice", () => {
 
 	test("a card deleted after validation cannot be claimed", async () => {
 		const f = fake();
-		f.opts.beforeNodePatch = async () => { Object.assign(f.rows.find((r) => r.id === ids.failed)!, { is_delete: true }); };
+		f.opts.beforeNodePatch = async () => {
+			Object.assign(f.rows.find((r) => r.id === ids.failed)!, { is_delete: true });
+		};
 		expect((await f.run("retry", ref(ids.failed), "--no-wait")).json.error).toBe("NOT_FOUND");
 		expect(f.writes().filter((w) => w.path.startsWith("/image_gen/async"))).toHaveLength(0);
 	});
@@ -365,7 +513,9 @@ describe("retry never sends a card twice", () => {
 
 	test("an unreadable lost claim sends nothing and leaves a recovery record", async () => {
 		const f = fake({ dropPatchReply: true });
-		f.opts.beforeNodePatch = async () => { f.opts.nodeReadStatus = 503; };
+		f.opts.beforeNodePatch = async () => {
+			f.opts.nodeReadStatus = 503;
+		};
 		expect((await f.run("retry", ref(ids.failed), "--no-wait")).json.error).toBe("SERVER_ERROR");
 		expect(f.writes().filter((w) => w.path.startsWith("/image_gen/async"))).toHaveLength(0);
 		const file = join(f.home, "sent", `${ids.failed}.json`);
@@ -386,11 +536,19 @@ describe("retry never sends a card twice", () => {
 		f.rows.push(second);
 		let first = true;
 		f.opts.afterNodeRead = async () => {
-			if (first) { first = false; second.data.status = "running"; }
+			if (first) {
+				first = false;
+				second.data.status = "running";
+			}
 		};
 		const r = await f.run("retry", ref(ids.failed), ref(second.id), "--no-wait");
 		expect(r.code).toBe(0);
-		expect(f.writes().filter((w) => w.path.startsWith("/image_gen/async")).map((w) => (w.body as any).nodeId)).toEqual([ids.failed]);
+		expect(
+			f
+				.writes()
+				.filter((w) => w.path.startsWith("/image_gen/async"))
+				.map((w) => (w.body as any).nodeId),
+		).toEqual([ids.failed]);
 		expect(JSON.stringify(r.json.notRetried)).toContain(ref(second.id));
 		expect(readdirSync(join(f.home, "sent")).filter((name) => name.endsWith(".retry"))).toEqual([]);
 	});
@@ -420,7 +578,11 @@ describe("retry never sends a card twice", () => {
 	test("a credits card the page just claimed (running, its type not back yet) isn't taken for a failed card", async () => {
 		const f = fake({ finish: false });
 		Object.assign(f.rows.find((r) => r.id === ids.failed)!, { type: "22" });
-		Object.assign(f.rows.find((r) => r.id === ids.failed)!.data, { status: "running", agentAttempt: "page-claim", agentAttemptAt: new Date().toISOString() });
+		Object.assign(f.rows.find((r) => r.id === ids.failed)!.data, {
+			status: "running",
+			agentAttempt: "page-claim",
+			agentAttemptAt: new Date().toISOString(),
+		});
 		const r = await f.run("retry", ref(ids.failed), "--no-wait");
 		expect(r.json.error).toBe("BUSY");
 		expect(f.writes().filter((w) => w.path.startsWith("/image_gen"))).toHaveLength(0);
@@ -434,14 +596,19 @@ describe("retry never sends a card twice", () => {
 	test("a failed card runs again", async () => {
 		const f = fake();
 		await f.run("retry", ref(ids.failed), "--no-wait");
-		expect(f.writes().map((w) => `${w.method} ${w.path.split("?")[0]}`)).toEqual(["PATCH /rest/v1/flow_node", "POST /image_gen/async"]);
+		expect(f.writes().map((w) => `${w.method} ${w.path.split("?")[0]}`)).toEqual([
+			"PATCH /rest/v1/flow_node",
+			"POST /image_gen/async",
+		]);
 	});
 });
 
 describe("retry decides on the card as it is once it holds the card (Codex's slow-read case)", () => {
 	const submits = (f: ReturnType<typeof fake>) => f.writes().filter((w) => w.path.startsWith("/image_gen"));
-	const canvasRead = (method: string, url: URL) => method === "GET" && url.pathname === "/rest/v1/flow_node" && url.searchParams.has("conv_id");
-	const cardRead = (method: string, url: URL) => method === "GET" && url.pathname === "/rest/v1/flow_node" && !!url.searchParams.get("id")?.startsWith("in.(");
+	const canvasRead = (method: string, url: URL) =>
+		method === "GET" && url.pathname === "/rest/v1/flow_node" && url.searchParams.has("conv_id");
+	const cardRead = (method: string, url: URL) =>
+		method === "GET" && url.pathname === "/rest/v1/flow_node" && !!url.searchParams.get("id")?.startsWith("in.(");
 
 	test("a retry whose read was slow finds the card already retried and sends nothing", async () => {
 		const f = fake({ precharge: precharge(5), finish: false });
@@ -574,7 +741,12 @@ describe("retry's claim, when it can't be made", () => {
 		await f.run("retry", ref(ids.failed), "--no-wait");
 		restore(f);
 		// The page's retry merges into the card's data (the mark stays) and is charged.
-		Object.assign(f.rows.find((x) => x.id === ids.failed)!.data, { expired: false, error: null, refund_amount: null, value: "" });
+		Object.assign(f.rows.find((x) => x.id === ids.failed)!.data, {
+			expired: false,
+			error: null,
+			refund_amount: null,
+			value: "",
+		});
 		f.usage.unshift(precharge(5)("z-image-turbo"));
 		const r = await f.run("retry", ref(ids.failed), "--no-wait");
 		expect(r.json.error).toBe("BUSY");
@@ -647,7 +819,9 @@ describe("retry's claim, when it can't be made", () => {
 		expect(submits(f)).toHaveLength(0);
 	});
 	test("a refused send marks its card only while it is still its own: another machine's claim is never undone", async () => {
-		const f = fake({ submit: { status: 402, body: { error: "insufficient credits", reason: "insufficient_effective_balance" } } });
+		const f = fake({
+			submit: { status: 402, body: { error: "insufficient credits", reason: "insufficient_effective_balance" } },
+		});
 		const submit = f.hold((m, u) => m === "POST" && u.pathname === "/image_gen/async");
 		const run = f.run("retry", ref(ids.failed), "--no-wait");
 		await submit.arrived;
@@ -660,14 +834,21 @@ describe("retry's claim, when it can't be made", () => {
 		expect(card.type).toBe("2");
 	});
 	test("a refused retry still turns its card into the canvas's credits card", async () => {
-		const f = fake({ submit: { status: 402, body: { error: "insufficient credits", reason: "insufficient_effective_balance" } } });
+		const f = fake({
+			submit: { status: 402, body: { error: "insufficient credits", reason: "insufficient_effective_balance" } },
+		});
 		await f.run("retry", ref(ids.failed), "--no-wait");
 		expect(f.rows.find((x) => x.id === ids.failed)!.type).toBe("22");
 	});
 	const twoFailed = (f: ReturnType<typeof fake>) => {
 		const second = "a7000000-0000-4000-8000-000000000008";
 		const failedRow = f.rows.find((x) => x.id === ids.failed)!;
-		f.rows.push({ ...structuredClone(failedRow), id: second, position: { x: 3000, y: 0 }, data: { ...structuredClone(failedRow.data), title: "Failed 2" } });
+		f.rows.push({
+			...structuredClone(failedRow),
+			id: second,
+			position: { x: 3000, y: 0 },
+			data: { ...structuredClone(failedRow.data), title: "Failed 2" },
+		});
 		return second;
 	};
 	test("in a batch, a card claimed elsewhere between the fresh read and the claim is left out; the others go", async () => {
@@ -698,7 +879,12 @@ describe("retry's claim, when it can't be made", () => {
 		const f = fake({ finish: false });
 		const second = "a7000000-0000-4000-8000-000000000008";
 		const failedRow = f.rows.find((x) => x.id === ids.failed)!;
-		f.rows.push({ ...structuredClone(failedRow), id: second, position: { x: 3000, y: 0 }, data: { ...structuredClone(failedRow.data), title: "Failed 2" } });
+		f.rows.push({
+			...structuredClone(failedRow),
+			id: second,
+			position: { x: 3000, y: 0 },
+			data: { ...structuredClone(failedRow.data), title: "Failed 2" },
+		});
 		const read = f.hold((m, u) => m === "GET" && u.searchParams.has("conv_id"));
 		const run = f.run("retry", "--no-wait");
 		await read.arrived;
@@ -732,7 +918,10 @@ describe("data writes never undo a newer state", () => {
 		const read = f.hold((m, u) => m === "GET" && u.searchParams.has("conv_id"));
 		const run = f.run("rename", ref(ids.failed), "New name");
 		await read.arrived;
-		Object.assign(f.rows.find((x) => x.id === ids.failed)!.data, { status: "finished", value: "https://cdn.test/late.png" });
+		Object.assign(f.rows.find((x) => x.id === ids.failed)!.data, {
+			status: "finished",
+			value: "https://cdn.test/late.png",
+		});
 		read.release();
 		const r = await run;
 		expect(r.json.error).toBe("BUSY");
@@ -758,7 +947,10 @@ describe("a long command keeps checking the sign-in", () => {
 		const file = join(f.home, "canvas-session.json");
 		const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
 		const other = `${b64({ alg: "HS256" })}.${b64({ sub: "99999999-9999-4999-8999-999999999999", exp: Math.floor(Date.now() / 1000) + 3600, session_id: "s-2" })}.sig`;
-		writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), accessToken: other, refreshToken: "r9" }));
+		writeFileSync(
+			file,
+			JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), accessToken: other, refreshToken: "r9" }),
+		);
 		const r = await waiting;
 		expect(r.json.error).toBe("NOT_LOGGED_IN");
 		expect(r.json.message).toContain("changed while this command ran");
@@ -766,14 +958,17 @@ describe("a long command keeps checking the sign-in", () => {
 });
 
 describe("a send whose answer is lost", () => {
-	test.each(["drop", "reset"] as const)("(%s) leaves the card generating (never marked failed) and says so", async (submit) => {
-		const f = fake({ submit, precharge: precharge(5) });
-		const r = await f.run("image", "a cat", "--model", "z-image-turbo");
-		expect(r.code).toBe(1);
-		expect(f.writes().filter((w) => w.method === "PATCH")).toEqual([]);
-		expect(r.json.cards[0].code).toBe("SENT_UNKNOWN");
-		expect(r.json.next).toContain("may have taken it");
-	});
+	test.each(["drop", "reset"] as const)(
+		"(%s) leaves the card generating (never marked failed) and says so",
+		async (submit) => {
+			const f = fake({ submit, precharge: precharge(5) });
+			const r = await f.run("image", "a cat", "--model", "z-image-turbo");
+			expect(r.code).toBe(1);
+			expect(f.writes().filter((w) => w.method === "PATCH")).toEqual([]);
+			expect(r.json.cards[0].code).toBe("SENT_UNKNOWN");
+			expect(r.json.next).toContain("may have taken it");
+		},
+	);
 	test("retry won't send it again: a charge shows it arrived", async () => {
 		const f = fake({ submit: "drop", precharge: precharge(5) });
 		const card = (await f.run("image", "a cat", "--model", "z-image-turbo")).json.cards[0].ref as string;
@@ -838,7 +1033,14 @@ describe("a send whose answer is lost", () => {
 describe("chargedCredits is this run's own charge, or unknown", () => {
 	test("another model charged on the canvas meanwhile isn't counted", async () => {
 		const f = fake({ precharge: precharge(5) });
-		f.usage.push({ model: "muse-video", req_id: crypto.randomUUID(), tokens_used: 100_000, billing_unit_price: null, created_at: new Date().toISOString(), conv_id: CONV });
+		f.usage.push({
+			model: "muse-video",
+			req_id: crypto.randomUUID(),
+			tokens_used: 100_000,
+			billing_unit_price: null,
+			created_at: new Date().toISOString(),
+			conv_id: CONV,
+		});
 		const r = await f.run("image", "a cat", "--model", "z-image-turbo");
 		expect(r.json.chargedCredits).toBe(5);
 	});

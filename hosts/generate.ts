@@ -110,7 +110,8 @@ export function cursorInstallLink(m: Manifest, channel: Channel, web = false): s
 	return web ? `https://cursor.com/install-mcp?${query}` : `cursor://anysphere.cursor-deeplink/mcp/install?${query}`;
 }
 
-export const codexInstallLink = (m: Manifest, channel: Channel) => `codex://plugins/install/${channel.id}?marketplace=${m.marketplace.name}`;
+export const codexInstallLink = (m: Manifest, channel: Channel) =>
+	`codex://plugins/install/${channel.id}?marketplace=${m.marketplace.name}`;
 
 /** Each channel's plugin is named after it, and so is its MCP server: `flowith`, `flowith-next`. */
 const channelDescription = (m: Manifest, channel: Channel) =>
@@ -130,14 +131,26 @@ const TEMPLATES_BEFORE = "## Steps that need the canvas open\n";
 function skillFiles(m: Manifest, root: string, channel: Channel): Record<string, string> {
 	const files: Record<string, string> = {};
 	let source = readFileSync(join(root, m.skill.source), "utf8");
-	if (!/^---\nname: [^\n]+\n/.test(source)) throw new Error(`${m.skill.source} must start with front matter whose first line is \`name:\`.`);
+	if (!/^---\nname: [^\n]+\n/.test(source))
+		throw new Error(`${m.skill.source} must start with front matter whose first line is \`name:\`.`);
 	if (channel.templates) {
-		if (source.split(TEMPLATES_BEFORE).length !== 2) throw new Error(`${m.skill.source} must have one "${TEMPLATES_BEFORE.trim()}" heading: ${TEMPLATES_FRAGMENT} goes before it.`);
-		source = source.replace(TEMPLATES_BEFORE, `${readFileSync(join(root, TEMPLATES_FRAGMENT), "utf8")}${TEMPLATES_BEFORE}`);
+		if (source.split(TEMPLATES_BEFORE).length !== 2)
+			throw new Error(
+				`${m.skill.source} must have one "${TEMPLATES_BEFORE.trim()}" heading: ${TEMPLATES_FRAGMENT} goes before it.`,
+			);
+		source = source.replace(
+			TEMPLATES_BEFORE,
+			`${readFileSync(join(root, TEMPLATES_FRAGMENT), "utf8")}${TEMPLATES_BEFORE}`,
+		);
 	}
 	files[`skills/${m.skill.name}/SKILL.md`] = source.replace(/^---\nname: [^\n]+\n/, `---\nname: ${m.skill.name}\n`);
-	for (const name of readdirSync(join(root, m.skill.references)).filter((f) => f.endsWith(".md")).sort())
-		files[`skills/${m.skill.name}/${m.skill.references}/${name}`] = readFileSync(join(root, m.skill.references, name), "utf8");
+	for (const name of readdirSync(join(root, m.skill.references))
+		.filter((f) => f.endsWith(".md"))
+		.sort())
+		files[`skills/${m.skill.name}/${m.skill.references}/${name}`] = readFileSync(
+			join(root, m.skill.references, name),
+			"utf8",
+		);
 	files["skills/get-started/SKILL.md"] = getStartedSkill(m, channel);
 	checkLinks(files);
 	return files;
@@ -149,7 +162,10 @@ function checkLinks(files: Record<string, string>) {
 		for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
 			if (/^[a-z][a-z0-9+.-]*:/i.test(target!) || target!.startsWith("#")) continue;
 			const resolved = posix.normalize(posix.join(posix.dirname(path), target!.split("#")[0]!));
-			if (!(resolved in files)) throw new Error(`${path} links to ${target}, which a plugin's copy of the skill doesn't have. Link it as a full URL.`);
+			if (!(resolved in files))
+				throw new Error(
+					`${path} links to ${target}, which a plugin's copy of the skill doesn't have. Link it as a full URL.`,
+				);
 		}
 	}
 }
@@ -218,13 +234,24 @@ function claudeCodePackage(m: Manifest, channel: Channel, skills: Record<string,
 			keywords: m.keywords,
 		}),
 		".mcp.json": json({
-			mcpServers: { [CLAUDE_CODE_SERVER]: { type: "http", url: channel.mcpUrl, headers: headersFor(m, "claude-code", "claude-code-plugin") } },
+			mcpServers: {
+				[CLAUDE_CODE_SERVER]: {
+					type: "http",
+					url: channel.mcpUrl,
+					headers: headersFor(m, "claude-code", "claude-code-plugin"),
+				},
+			},
 		}),
 		...skills,
 	};
 }
 
-function codexPackage(m: Manifest, channel: Channel, skills: Record<string, string>, root: string): Record<string, string> {
+function codexPackage(
+	m: Manifest,
+	channel: Channel,
+	skills: Record<string, string>,
+	root: string,
+): Record<string, string> {
 	return {
 		".codex-plugin/plugin.json": json({
 			name: channel.id,
@@ -257,14 +284,21 @@ function codexPackage(m: Manifest, channel: Channel, skills: Record<string, stri
 		}),
 		// Codex's plugin MCP config takes `http_headers` (its config.toml name), not `headers`.
 		".mcp.json": json({
-			mcpServers: { [channel.id]: { type: "http", url: channel.mcpUrl, http_headers: headersFor(m, "codex", "codex-plugin") } },
+			mcpServers: {
+				[channel.id]: { type: "http", url: channel.mcpUrl, http_headers: headersFor(m, "codex", "codex-plugin") },
+			},
 		}),
 		...assets(root),
 		...skills,
 	};
 }
 
-function antigravityPackage(m: Manifest, channel: Channel, skills: Record<string, string>, root: string): Record<string, string> {
+function antigravityPackage(
+	m: Manifest,
+	channel: Channel,
+	skills: Record<string, string>,
+	root: string,
+): Record<string, string> {
 	return {
 		"plugin.json": json({
 			$schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
@@ -282,7 +316,9 @@ function antigravityPackage(m: Manifest, channel: Channel, skills: Record<string
 		}),
 		// Antigravity takes remote servers as `serverUrl` (Streamable HTTP), not `url`.
 		"mcp_config.json": json({
-			mcpServers: { [channel.id]: { serverUrl: channel.mcpUrl, headers: headersFor(m, "antigravity", "antigravity-plugin") } },
+			mcpServers: {
+				[channel.id]: { serverUrl: channel.mcpUrl, headers: headersFor(m, "antigravity", "antigravity-plugin") },
+			},
 		}),
 		...assets(root),
 		...skills,
@@ -291,7 +327,9 @@ function antigravityPackage(m: Manifest, channel: Channel, skills: Record<string
 
 function cursorPackage(m: Manifest, channel: Channel): Record<string, string> {
 	return {
-		"mcp.json": json({ mcpServers: { [channel.id]: { url: channel.mcpUrl, headers: headersFor(m, "cursor", "cursor-mcp-json") } } }),
+		"mcp.json": json({
+			mcpServers: { [channel.id]: { url: channel.mcpUrl, headers: headersFor(m, "cursor", "cursor-mcp-json") } },
+		}),
 	};
 }
 
@@ -338,8 +376,16 @@ export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): Hos
 			};
 		case "codex":
 			return {
-				commands: [`codex plugin marketplace add ${repo}`, `codex plugin add ${plugin}`, `codex mcp login ${channel.id}`],
-				oneCall: oneCall([`codex plugin marketplace add ${repo}`, `codex plugin add ${plugin}`, `codex mcp login ${channel.id}`]),
+				commands: [
+					`codex plugin marketplace add ${repo}`,
+					`codex plugin add ${plugin}`,
+					`codex mcp login ${channel.id}`,
+				],
+				oneCall: oneCall([
+					`codex plugin marketplace add ${repo}`,
+					`codex plugin add ${plugin}`,
+					`codex mcp login ${channel.id}`,
+				]),
 				oneClick: codexInstallLink(m, channel),
 				thenNew: "a new thread",
 			};
@@ -351,13 +397,19 @@ export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): Hos
 				thenNew: "a new chat once the server shows as connected",
 			};
 		case "antigravity":
-			return { commands: [`agy plugin install ${treeUrl(m, packageDir("antigravity", channel))}`], thenNew: "a new conversation" };
+			return {
+				commands: [`agy plugin install ${treeUrl(m, packageDir("antigravity", channel))}`],
+				thenNew: "a new conversation",
+			};
 		case "workbuddy":
 			// WorkBuddy (Tencent) has no install command or link: its MCP servers live in ~/.workbuddy/mcp.json (插件 → MCP 服务器 →
 			// 配置 MCP edits the same file). The entry is the CodeBuddy family's remote shape; not yet run on a real WorkBuddy.
 			return {
 				commands: [],
-				config: { path: "~/.workbuddy/mcp.json", entry: { type: "http", url: channel.mcpUrl, headers: headersFor(m, "workbuddy", "workbuddy-mcp-json") } },
+				config: {
+					path: "~/.workbuddy/mcp.json",
+					entry: { type: "http", url: channel.mcpUrl, headers: headersFor(m, "workbuddy", "workbuddy-mcp-json") },
+				},
 				thenNew: "a new conversation once WorkBuddy shows the server connected",
 			};
 		case "deepseek-harness":
@@ -368,10 +420,12 @@ export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): Hos
 }
 
 /** The skills CLI's install for this host, or null when the CLI doesn't know it (the CLI then runs with no install). */
-export const cliInstall = (m: Manifest, host: Host) => (host.skillsAgent ? `npx -y skills add ${m.repository.github} -g -a ${host.skillsAgent} -y` : null);
+export const cliInstall = (m: Manifest, host: Host) =>
+	host.skillsAgent ? `npx -y skills add ${m.repository.github} -g -a ${host.skillsAgent} -y` : null;
 
 /** The address a channel's copy prompts name: its /agent address once that serves the guide, else INSTALL.md itself. */
-export const promptGuide = (m: Manifest, channel: Channel) => (channel.installUrlLive === false ? m.installGuide : channel.installUrl);
+export const promptGuide = (m: Manifest, channel: Channel) =>
+	channel.installUrlLive === false ? m.installGuide : channel.installUrl;
 
 export function copyPrompt(m: Manifest, channel: Channel, host?: Host, task = m.copyPrompt.defaultTask) {
 	return m.copyPrompt.template
@@ -383,7 +437,8 @@ export function copyPrompt(m: Manifest, channel: Channel, host?: Host, task = m.
 
 function installJson(m: Manifest): string {
 	return json({
-		$comment: "Generated from hosts/manifest.json by hosts/generate.ts; don't edit by hand. What the website's Connect an agent dialog shows.",
+		$comment:
+			"Generated from hosts/manifest.json by hosts/generate.ts; don't edit by hand. What the website's Connect an agent dialog shows.",
 		version: m.version,
 		installGuide: m.installGuide,
 		headers: m.headers,
@@ -431,7 +486,7 @@ function claudeCodeSteps(channel: Channel): string[] {
 		`3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:${channel.id}:${CLAUDE_CODE_SERVER}.*Connected"; do sleep 5; done`,
 		"4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).",
 		"5. A task: call list_canvases, then do it right here (no new session is needed). No task (\"tell me when it's ready to use\" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.",
-		"Between these steps write nothing to the user: no \"waiting\" lines when a wait ends. They see the two lines above, then their result.",
+		'Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.',
 		`Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to ${tool("complete_authentication")}. Don't tell them about this beforehand.`,
 		"```",
 	];
@@ -476,7 +531,11 @@ function mcpSection(m: Manifest, channel: Channel): string {
 				`Where links can't open, add only this entry under \`mcpServers\` in \`~/.cursor/mcp.json\` and keep every other server as it is ([the file](${blobUrl(m, `${packageDir("cursor", channel)}/mcp.json`)})); the user signs in from Cursor's MCP settings:`,
 				"",
 				"```json",
-				JSON.stringify({ [channel.id]: { url: channel.mcpUrl, headers: headersFor(m, "cursor", "cursor-mcp-json") } }, null, 2),
+				JSON.stringify(
+					{ [channel.id]: { url: channel.mcpUrl, headers: headersFor(m, "cursor", "cursor-mcp-json") } },
+					null,
+					2,
+				),
 				"```",
 			);
 		else if (host.id === "antigravity")
@@ -557,7 +616,12 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 				"",
 				cliSection(m),
 				"",
-				...next.flatMap((channel) => [`## Hosted MCP (${channel.displayName}, testing only)`, "", mcpSection(m, channel), ""]),
+				...next.flatMap((channel) => [
+					`## Hosted MCP (${channel.displayName}, testing only)`,
+					"",
+					mcpSection(m, channel),
+					"",
+				]),
 				`The ${prod.displayName} packages (\`${prod.id}\`) are built the same way and turn on when ${prodHost}'s hosted MCP ships.`,
 			];
 
@@ -607,11 +671,15 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 					"Sign-in happens on first use: the host opens flowith.io, which connects at once if you copied the line there; otherwise you click **Allow** once.",
 					"",
 					"### Skill + CLI (hosts that can't add a remote MCP server)\n",
-					m.hosts.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : [])).join("\n"),
+					m.hosts
+						.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : []))
+						.join("\n"),
 				]
 			: [
 					`### Skill + CLI (${prodHost} today)\n`,
-					m.hosts.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : [])).join("\n"),
+					m.hosts
+						.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : []))
+						.join("\n"),
 					"",
 					"Then `node scripts/index.ts login` from the skill's folder (your agent does this for you): type the code it prints on the Flowith page and click **Allow**, once.",
 					"",
@@ -633,7 +701,8 @@ export function fillRegions(text: string, regions: Record<string, string>, path:
 	let out = text;
 	for (const [name, body] of Object.entries(regions)) {
 		const pattern = new RegExp(`(<!-- generated:${name} -->\\n)[\\s\\S]*?(<!-- /generated:${name} -->)`);
-		if (!pattern.test(out)) throw new Error(`${path} has no <!-- generated:${name} --> … <!-- /generated:${name} --> region.`);
+		if (!pattern.test(out))
+			throw new Error(`${path} has no <!-- generated:${name} --> … <!-- /generated:${name} --> region.`);
 		out = out.replace(pattern, (_, open: string, close: string) => `${open}${body}\n${close}`);
 	}
 	return out;
@@ -727,7 +796,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	if (process.argv.includes("--check")) {
 		const problems = drift();
 		if (problems.length) {
-			process.stderr.write(`Host packages differ from hosts/manifest.json (run \`node hosts/generate.ts\`):\n${problems.map((p) => `  ${p}`).join("\n")}\n`);
+			process.stderr.write(
+				`Host packages differ from hosts/manifest.json (run \`node hosts/generate.ts\`):\n${problems.map((p) => `  ${p}`).join("\n")}\n`,
+			);
 			process.exit(1);
 		}
 		process.stdout.write("Host packages match hosts/manifest.json.\n");

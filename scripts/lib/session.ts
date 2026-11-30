@@ -6,10 +6,10 @@
  * The CLI renews its own session and records the site and worker it was approved on.
  */
 
-import { execFileSync, spawn } from "child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "fs";
-import { homedir } from "os";
-import { join } from "path";
+import { execFileSync, spawn } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { type Api, CliError } from "./http.ts";
 
 export const DEFAULT_SITE = "https://flowith.io";
@@ -35,7 +35,10 @@ export const home = () => process.env.FLOWITH_HOME || join(homedir(), ".flowith"
 const sessionFile = () => join(home(), "canvas-session.json");
 
 export function siteUrl(site?: string): string {
-	const url = (site || process.env.FLOWITH_URL || DEFAULT_SITE).trim().replace(/\/+$/, "").replace(/\/blank$/, "");
+	const url = (site || process.env.FLOWITH_URL || DEFAULT_SITE)
+		.trim()
+		.replace(/\/+$/, "")
+		.replace(/\/blank$/, "");
 	return /^https?:\/\//.test(url) ? url : `https://${url}`;
 }
 
@@ -98,7 +101,10 @@ export async function logout(): Promise<{ ended: boolean; note?: string }> {
 			forgetSession();
 			return { ended: true };
 		}
-		return { ended: false, note: "Couldn't reach Flowith to end this sign-in; nothing was forgotten. Run `logout` again, or Disconnect the agent in Flowith." };
+		return {
+			ended: false,
+			note: "Couldn't reach Flowith to end this sign-in; nothing was forgotten. Run `logout` again, or Disconnect the agent in Flowith.",
+		};
 	}
 	const sessionId = jwtClaims(s.accessToken).session_id;
 	const resp = await fetch(`${s.workerURL}/user/agent-session/end`, {
@@ -108,16 +114,25 @@ export async function logout(): Promise<{ ended: boolean; note?: string }> {
 		signal: AbortSignal.timeout(15_000),
 	}).catch(() => null);
 	const body = resp?.ok ? ((await resp.json().catch(() => ({}))) as { ended?: string[] }) : undefined;
-	if (!body) return { ended: false, note: "Couldn't reach Flowith to end this sign-in; nothing was forgotten. Run `logout` again, or Disconnect the agent in Flowith." };
+	if (!body)
+		return {
+			ended: false,
+			note: "Couldn't reach Flowith to end this sign-in; nothing was forgotten. Run `logout` again, or Disconnect the agent in Flowith.",
+		};
 	forgetSession();
 	return body.ended?.includes(String(sessionId))
 		? { ended: true }
-		: { ended: false, note: "Flowith doesn't know this login as an agent sign-in (an older page gave the browser's own); it was only forgotten here. Signing out of Flowith in that browser ends it." };
+		: {
+				ended: false,
+				note: "Flowith doesn't know this login as an agent sign-in (an older page gave the browser's own); it was only forgotten here. Signing out of Flowith in that browser ends it.",
+			};
 }
 
 /** The worker a site's pages use: production talks to edge, the beta and previews to the dev worker. */
 export function workerFor(site: string): string {
-	return /^https:\/\/(www\.)?flowith\.io$/.test(siteUrl(site)) ? "https://edge.flowith.io" : "https://dev-edge.flowith.io";
+	return /^https:\/\/(www\.)?flowith\.io$/.test(siteUrl(site))
+		? "https://edge.flowith.io"
+		: "https://dev-edge.flowith.io";
 }
 
 export function jwtClaims(jwt: string): { sub?: string; exp?: number; email?: string; session_id?: string } {
@@ -137,7 +152,10 @@ export async function activeSession(opts: { force?: boolean; confirm?: boolean }
 	if (!s) throw new CliError("Not logged in. Run `login` once (opens Flowith in your browser).", "NOT_LOGGED_IN");
 	// The session belongs to the site it was allowed on; only an explicit FLOWITH_URL elsewhere asks for a new login.
 	if (process.env.FLOWITH_URL && s.site !== siteUrl())
-		throw new CliError(`Logged in to ${s.site}, but FLOWITH_URL is ${siteUrl()}. Run \`login\` again.`, "NOT_LOGGED_IN");
+		throw new CliError(
+			`Logged in to ${s.site}, but FLOWITH_URL is ${siteUrl()}. Run \`login\` again.`,
+			"NOT_LOGGED_IN",
+		);
 	const exp = (jwtClaims(s.accessToken).exp ?? 0) * 1000;
 	if (!opts.force && exp - Date.now() > REFRESH_AHEAD_MS) return confirmed(s, opts.confirm);
 	if (!s.refreshToken) {
@@ -151,25 +169,46 @@ export async function activeSession(opts: { force?: boolean; confirm?: boolean }
 		signal: AbortSignal.timeout(20_000),
 	}).catch(() => null);
 	const body = resp
-		? ((await resp.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error_description?: string; error?: string; error_code?: string; msg?: string })
+		? ((await resp.json().catch(() => ({}))) as {
+				access_token?: string;
+				refresh_token?: string;
+				error_description?: string;
+				error?: string;
+				error_code?: string;
+				msg?: string;
+			})
 		: {};
 	// Supabase Auth answers {error, error_description} or, newer, {code, error_code, msg}.
 	const why = [body.error_code, body.msg, body.error, body.error_description].filter(Boolean).join(": ");
 	if (!resp?.ok || !body.access_token) {
 		// Another command may have renewed it a moment ago: use what it saved.
 		const latest = loadSession();
-		if (latest && latest.accessToken !== s.accessToken && (jwtClaims(latest.accessToken).exp ?? 0) * 1000 > Date.now()) return latest;
+		if (latest && latest.accessToken !== s.accessToken && (jwtClaims(latest.accessToken).exp ?? 0) * 1000 > Date.now())
+			return latest;
 		// Only a refused refresh token is dropped; a network or server error leaves it for the next try.
-		if (resp && (resp.status === 400 || resp.status === 401) && /invalid|not valid|revoked|not.found|already.used|expired/i.test(why)) {
+		if (
+			resp &&
+			(resp.status === 400 || resp.status === 401) &&
+			/invalid|not valid|revoked|not.found|already.used|expired/i.test(why)
+		) {
 			delete s.refreshToken;
 			saveSession(s);
 			throw new CliError(`The login was ended (${why}). Run \`login\` again.`, "NOT_LOGGED_IN", { ended: true });
 		}
 		if (exp > Date.now()) return s;
-		throw new CliError(`Couldn't renew the session (${why || resp?.status || "network error"}). Try again, or run \`login\`.`, "NOT_LOGGED_IN");
+		throw new CliError(
+			`Couldn't renew the session (${why || resp?.status || "network error"}). Try again, or run \`login\`.`,
+			"NOT_LOGGED_IN",
+		);
 	}
 	const latest = loadSession() ?? s;
-	const next: Session = { ...latest, accessToken: body.access_token, ...(body.refresh_token ? { refreshToken: body.refresh_token } : {}), checkedAt: Date.now(), savedAt: new Date().toISOString() };
+	const next: Session = {
+		...latest,
+		accessToken: body.access_token,
+		...(body.refresh_token ? { refreshToken: body.refresh_token } : {}),
+		checkedAt: Date.now(),
+		savedAt: new Date().toISOString(),
+	};
 	saveSession(next);
 	return next;
 }
@@ -195,7 +234,11 @@ async function confirmed(s: Session, now = false): Promise<Session> {
 	if (resp && (resp.status === 401 || resp.status === 403)) {
 		// Unless another command logged in again meanwhile.
 		if (loadSession()?.accessToken === s.accessToken) forgetSession();
-		throw new CliError("This sign-in was ended (Disconnected in Flowith, or `logout`). Run `login` again.", "NOT_LOGGED_IN", { ended: true });
+		throw new CliError(
+			"This sign-in was ended (Disconnected in Flowith, or `logout`). Run `login` again.",
+			"NOT_LOGGED_IN",
+			{ ended: true },
+		);
 	}
 	if (!resp?.ok) return s;
 	// Saved over what is on disk only if no other command renewed it meanwhile (its newer tokens must not be lost).
@@ -207,13 +250,22 @@ async function confirmed(s: Session, now = false): Promise<Session> {
 }
 
 export function apiOf(s: Session, agent: string): Api {
-	const api: Api = { supabaseUrl: s.supabaseUrl, supabaseKey: s.supabaseKey, accessToken: s.accessToken, workerURL: s.workerURL, agent };
+	const api: Api = {
+		supabaseUrl: s.supabaseUrl,
+		supabaseKey: s.supabaseKey,
+		accessToken: s.accessToken,
+		workerURL: s.workerURL,
+		agent,
+	};
 	// The login this command began with: if another terminal meanwhile logged in to another account or site, this command
 	// stops rather than carry on (and spend) as someone else.
 	const who = jwtClaims(s.accessToken).sub;
 	const same = (next: Session) => {
 		if (jwtClaims(next.accessToken).sub !== who || next.site !== s.site)
-			throw new CliError("The login here changed while this command ran (another terminal logged in to another account or site). Run the command again.", "NOT_LOGGED_IN");
+			throw new CliError(
+				"The login here changed while this command ran (another terminal logged in to another account or site). Run the command again.",
+				"NOT_LOGGED_IN",
+			);
 		return next;
 	};
 	api.renew = async () => {
@@ -243,7 +295,11 @@ function macDefaultBrowser(): string | null {
 	try {
 		const out = execFileSync(
 			"defaults",
-			["read", join(homedir(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure"), "LSHandlers"],
+			[
+				"read",
+				join(homedir(), "Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure"),
+				"LSHandlers",
+			],
 			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
 		);
 		const m = out.match(/LSHandlerRoleAll = "([^"]+)";\s*LSHandlerURLScheme = https;/);
@@ -269,18 +325,24 @@ function openBrowser(url: string): boolean {
 					}
 				}
 			}
-			spawn("open", [url], { stdio: "ignore", detached: true }).unref();
-			return true;
 		}
-		if (process.platform === "win32") {
-			spawn("cmd", ["/c", "start", "", url], { stdio: "ignore", detached: true }).unref();
-			return true;
-		}
-		spawn("xdg-open", [url], { stdio: "ignore", detached: true }).unref();
+		const [command, args] = openCommand(url);
+		spawn(command, args, { stdio: "ignore", detached: true }).unref();
 		return true;
 	} catch {
 		return false;
 	}
+}
+
+/**
+ * The command that hands a URL to the system's default browser, never through a shell. On Windows, `cmd /c start`
+ * would read the address itself: it cuts it at the first `&` (where the login link's second parameter begins) and
+ * runs what follows as another command.
+ */
+export function openCommand(url: string, platform: NodeJS.Platform = process.platform): [string, string[]] {
+	if (platform === "darwin") return ["open", [url]];
+	if (platform === "win32") return ["rundll32", ["url.dll,FileProtocolHandler", url]];
+	return ["xdg-open", [url]];
 }
 
 export function openUrl(url: string) {
@@ -311,7 +373,11 @@ const SUPABASE_KEY = process.env.FLOWITH_SUPABASE_KEY || "sb_publishable_qPCinc8
  * Flowith's realtime service; the old local WebSocket on 127.0.0.1 is gone (the page uses the relay
  * whenever a login link carries `cli_code`, which every link from this CLI does).
  */
-export async function login(agent: string, log: (m: string) => void, opts: { open?: boolean; site?: string } = {}): Promise<Session> {
+export async function login(
+	agent: string,
+	log: (m: string) => void,
+	opts: { open?: boolean; site?: string } = {},
+): Promise<Session> {
 	const { Realtime, loginKeys, openSealed, ackProof, loginCode, verificationCode } = await import("./realtime.ts");
 	const site = siteUrl(opts.site);
 	const nonce = crypto.randomUUID();
@@ -324,7 +390,10 @@ export async function login(agent: string, log: (m: string) => void, opts: { ope
 		await relay.join(topic);
 	} catch (e) {
 		relay.close();
-		throw new CliError(`Login couldn't reach Flowith's realtime service (${(e as Error).message}). Check the network and run \`login\` again.`, "LOGIN_UNAVAILABLE");
+		throw new CliError(
+			`Login couldn't reach Flowith's realtime service (${(e as Error).message}). Check the network and run \`login\` again.`,
+			"LOGIN_UNAVAILABLE",
+		);
 	}
 
 	return new Promise<Session>((resolve, reject) => {
@@ -354,9 +423,14 @@ export async function login(agent: string, log: (m: string) => void, opts: { ope
 			return true;
 		};
 		const refuse = (type: string) => {
-			if (type === "denied") finish(() => reject(new CliError("You declined the connection in the browser.", "LOGIN_DENIED")));
+			if (type === "denied")
+				finish(() => reject(new CliError("You declined the connection in the browser.", "LOGIN_DENIED")));
 			if (type === "not_logged_in")
-				finish(() => reject(new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN")));
+				finish(() =>
+					reject(
+						new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN"),
+					),
+				);
 		};
 
 		relay.on(topic, "cli_login", async (payload: { type?: string; epk?: string; iv?: string; ct?: string }) => {
@@ -381,14 +455,21 @@ export async function login(agent: string, log: (m: string) => void, opts: { ope
 		const timer = setTimeout(
 			() =>
 				finish(() =>
-					reject(new CliError(`No answer from the browser within 2.5 minutes. Run \`login\` again and click Allow on the Flowith page.`, "LOGIN_TIMEOUT")),
+					reject(
+						new CliError(
+							`No answer from the browser within 2.5 minutes. Run \`login\` again and click Allow on the Flowith page.`,
+							"LOGIN_TIMEOUT",
+						),
+					),
 				),
 			150_000,
 		);
 		const opened = opts.open !== false && openBrowser(url);
 		log(
 			[
-				opened ? "Opened Flowith in your browser — sign in if asked, then click Allow." : "Open this link in a browser, sign in and click Allow:",
+				opened
+					? "Opened Flowith in your browser — sign in if asked, then click Allow."
+					: "Open this link in a browser, sign in and click Allow:",
 				`When the page asks, type this code: ${verificationCode(code)}`,
 				opened ? `If nothing opened, visit: ${url}` : url,
 			].join("\n"),

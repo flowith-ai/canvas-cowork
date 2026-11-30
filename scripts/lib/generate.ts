@@ -7,7 +7,7 @@
 
 import { type Catalog, type Model, imageSizing, videoParams } from "./catalog.ts";
 import type { Card } from "./desk.ts";
-import { cardsFrom, fetchRowsById } from "./desk.ts";
+import { cardsFrom, fetchRowsById, str } from "./desk.ts";
 import { type Api, CliError, sleep, worker } from "./http.ts";
 import type { Uploaded } from "./media.ts";
 import {
@@ -25,7 +25,10 @@ export const hasHan = (s: string) => /\p{Script=Han}/u.test(s);
 
 /** A short card title from the prompt when none is given. */
 export function titleFrom(prompt: string, max = hasHan(prompt) ? 14 : 28): string {
-	const flat = prompt.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim();
+	const flat = prompt
+		.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
 	const first = flat.split(/(?<=[。！？.!?])\s*/u)[0] ?? flat;
 	const s = first.length <= max ? first : first.slice(0, max).replace(/[，,、\s]+\S*$/u, "") || first.slice(0, max);
 	return s.replace(/[。.!！?？,，:：;；]+$/u, "") || "Untitled";
@@ -108,20 +111,34 @@ export function imageCardData(job: ImageJob, title: string, ratio: string) {
 /** The `/image_gen/async` body: pictures go in the message as Markdown images, named 图N / image N by place. */
 export function imageRequest(job: ImageJob, nodeId: string, convId: string) {
 	const images = job.refs.filter((r) => r.media === "image");
-	if (images.length !== job.refs.length) throw new CliError("Image models take only pictures as references.", "INVALID_PARAM");
+	if (images.length !== job.refs.length)
+		throw new CliError("Image models take only pictures as references.", "INVALID_PARAM");
 	if (job.model.maxReferenceImages !== undefined && images.length > job.model.maxReferenceImages)
-		throw new CliError(`${job.modelId} takes at most ${job.model.maxReferenceImages} reference pictures; ${images.length} given.`, "INVALID_PARAM");
+		throw new CliError(
+			`${job.modelId} takes at most ${job.model.maxReferenceImages} reference pictures; ${images.length} given.`,
+			"INVALID_PARAM",
+		);
 	if (images.length && job.model.supportsImageInput === false)
 		throw new CliError(`${job.modelId} does not take reference pictures.`, "INVALID_PARAM");
 	const sizing = imageSizing(job.modelId, job.model, job.ratio, job.size, job.quality);
 	const words = images.length
-		? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), { image: images.length, video: 0, audio: 0 })
+		? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
+				image: images.length,
+				video: 0,
+				audio: 0,
+			})
 		: job.prompt.trim();
-	const content = [words, images.map((r, i) => `![${hasHan(job.prompt) ? `图${i + 1}` : `image ${i + 1}`}](${r.url})`).join("\n")]
+	const content = [
+		words,
+		images.map((r, i) => `![${hasHan(job.prompt) ? `图${i + 1}` : `image ${i + 1}`}](${r.url})`).join("\n"),
+	]
 		.filter(Boolean)
 		.join("\n\n");
 	if (job.transparent && !job.model.supportedImageBackgrounds?.includes("transparent"))
-		throw new CliError(`${job.modelId} can't make transparent backgrounds; use dola-seedream-5-5-261028.`, "INVALID_PARAM");
+		throw new CliError(
+			`${job.modelId} can't make transparent backgrounds; use dola-seedream-5-5-261028.`,
+			"INVALID_PARAM",
+		);
 	return {
 		ratio: sizing.ratio,
 		body: {
@@ -154,16 +171,32 @@ export interface VideoJob {
 	operation?: "edit" | "extend";
 }
 
-export function videoRequest(job: VideoJob, nodeId: string, convId: string, parentNodeId: string, position: { x: number; y: number }) {
+export function videoRequest(
+	job: VideoJob,
+	nodeId: string,
+	convId: string,
+	parentNodeId: string,
+	position: { x: number; y: number },
+) {
 	const { model: m, modelId: id } = job;
-	const params = videoParams(id, m, { ratio: job.ratio, duration: job.duration, resolution: job.resolution, draft: job.draft });
-	for (const f of [job.first, job.last]) if (f && f.media !== "image") throw new CliError("--first / --last take pictures.", "INVALID_PARAM");
+	const params = videoParams(id, m, {
+		ratio: job.ratio,
+		duration: job.duration,
+		resolution: job.resolution,
+		draft: job.draft,
+	});
+	for (const f of [job.first, job.last])
+		if (f && f.media !== "image") throw new CliError("--first / --last take pictures.", "INVALID_PARAM");
 	if (job.last && !job.first) throw new CliError("--last needs --first.", "INVALID_PARAM");
 	if (job.last && !m.supportedKeyframe) throw new CliError(`${id} doesn't take a last frame.`, "INVALID_PARAM");
-	if (job.first && m.supportsImageInput === false) throw new CliError(`${id} is text-to-video only; drop --first.`, "INVALID_PARAM");
+	if (job.first && m.supportsImageInput === false)
+		throw new CliError(`${id} is text-to-video only; drop --first.`, "INVALID_PARAM");
 	const kling = id.startsWith("kling-video/v4");
 	if (!kling && (job.first || job.last) && job.refs.length)
-		throw new CliError("Frames (--first/--last) and --ref can't be combined on this model; use one or the other.", "INVALID_PARAM");
+		throw new CliError(
+			"Frames (--first/--last) and --ref can't be combined on this model; use one or the other.",
+			"INVALID_PARAM",
+		);
 
 	const counts = { image: 0, video: 0, audio: 0 } as Record<MediaKind, number>;
 	const urls = { image_urls: [] as string[], video_urls: [] as string[], audio_urls: [] as string[] };
@@ -179,21 +212,26 @@ export function videoRequest(job: VideoJob, nodeId: string, convId: string, pare
 		const limits = m.referenceAssetLimits;
 		if (!namer || !limits) {
 			// Image-to-video models without named references take one picture: it is the first frame.
-			if (job.refs.length > 1 || counts.image !== 1) throw new CliError(`${id} takes one reference picture (as its first frame); use --first.`, "INVALID_PARAM");
+			if (job.refs.length > 1 || counts.image !== 1)
+				throw new CliError(`${id} takes one reference picture (as its first frame); use --first.`, "INVALID_PARAM");
 			imageURL = urls.image_urls[0];
 			urls.image_urls = [];
 		} else {
-			if (job.refs.length > limits.total) throw new CliError(`${id} takes at most ${limits.total} references.`, "INVALID_PARAM");
+			if (job.refs.length > limits.total)
+				throw new CliError(`${id} takes at most ${limits.total} references.`, "INVALID_PARAM");
 			for (const k of ["image", "video", "audio"] as const)
-				if (counts[k] > limits[k]) throw new CliError(`${id} takes at most ${limits[k]} ${k} references; ${counts[k]} given.`, "INVALID_PARAM");
+				if (counts[k] > limits[k])
+					throw new CliError(`${id} takes at most ${limits[k]} ${k} references; ${counts[k]} given.`, "INVALID_PARAM");
 			// Kling numbers its keyframes first, then the references of the same kind.
 			const offset = kling ? { image: Number(Boolean(job.first)) + Number(Boolean(job.last)) } : {};
 			prompt = nameReferences(prompt, namer, counts, offset);
 		}
 	}
 	if (job.operation) {
-		if (!id.startsWith("gemini-omni")) throw new CliError("--extend / --edit-video work with Gemini Omni models.", "INVALID_PARAM");
-		if (urls.video_urls.length !== 1) throw new CliError("--extend / --edit-video take exactly one clip.", "INVALID_PARAM");
+		if (!id.startsWith("gemini-omni"))
+			throw new CliError("--extend / --edit-video work with Gemini Omni models.", "INVALID_PARAM");
+		if (urls.video_urls.length !== 1)
+			throw new CliError("--extend / --edit-video take exactly one clip.", "INVALID_PARAM");
 	}
 	const keyFrames = job.first && job.last ? [job.first.url, job.last.url] : undefined;
 	// Kling 4 always makes its own sound and refuses an audio switch.
@@ -221,7 +259,12 @@ export function videoRequest(job: VideoJob, nodeId: string, convId: string, pare
 	return { body, params, audio };
 }
 
-export function videoCardData(job: VideoJob, title: string, params: { aspect_ratio?: string; duration?: string; resolution?: string }, audio?: boolean) {
+export function videoCardData(
+	job: VideoJob,
+	title: string,
+	params: { aspect_ratio?: string; duration?: string; resolution?: string },
+	audio?: boolean,
+) {
 	const refCards = [job.first, job.last, ...job.refs].flatMap((r) => (r?.card ? [r.card.id] : []));
 	const base = job.first?.card ?? (job.operation ? job.refs[0]?.card : undefined);
 	return {
@@ -232,7 +275,10 @@ export function videoCardData(job: VideoJob, title: string, params: { aspect_rat
 		status: "running",
 		model: job.modelId,
 		prompt: job.prompt,
-		aspect_ratio: params.aspect_ratio && params.aspect_ratio !== "adaptive" && params.aspect_ratio !== "auto" ? params.aspect_ratio : "16:9",
+		aspect_ratio:
+			params.aspect_ratio && params.aspect_ratio !== "adaptive" && params.aspect_ratio !== "auto"
+				? params.aspect_ratio
+				: "16:9",
 		...(params.duration ? { duration: params.duration } : {}),
 		...(params.resolution ? { resolution: params.resolution } : {}),
 		...(audio !== undefined ? { audio } : {}),
@@ -269,15 +315,25 @@ export function textCardData(job: TextJob, title: string, named = false) {
 /** The `/completion/async` body; text cards it reads go first, pictures as Markdown images. */
 export function textRequest(job: TextJob, nodeId: string, convId: string) {
 	const images = job.refs.filter((r) => r.media === "image" && !r.card?.text).length;
-	const prompt = images ? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), { image: images, video: 0, audio: 0 }) : job.prompt;
+	const prompt = images
+		? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
+				image: images,
+				video: 0,
+				audio: 0,
+			})
+		: job.prompt;
 	const blocks = job.refs.map((r) => {
 		const c = r.card;
-		if (c && c.text) return `### ${c.title ?? c.ref}\n${c.text}`;
+		if (c?.text) return `### ${c.title ?? c.ref}\n${c.text}`;
 		if (r.media === "image") return `![${c?.title ?? r.name}](${r.url})`;
 		return `${c?.title ?? r.name}: ${r.url}`;
 	});
 	let n = 0;
-	const named = blocks.map((b, i) => (job.refs[i]!.media === "image" && !job.refs[i]!.card?.text ? b.replace(/^!\[[^\]]*\]/, `![${hasHan(job.prompt) ? `图${++n}` : `image ${++n}`}]`) : b));
+	const named = blocks.map((b, i) =>
+		job.refs[i]!.media === "image" && !job.refs[i]!.card?.text
+			? b.replace(/^!\[[^\]]*\]/, `![${hasHan(job.prompt) ? `图${++n}` : `image ${++n}`}]`)
+			: b,
+	);
 	const content = [...named, prompt].join("\n\n");
 	return {
 		target_feature: "text_completion",
@@ -315,26 +371,33 @@ export interface Result {
 
 export function resultOf(card: Card): Result {
 	const d = card.data;
-	let status: Result["status"] = card.kind === "group" || card.status === "finished" ? "finished" : card.status === "failed" ? "failed" : "running";
+	let status: Result["status"] =
+		card.kind === "group" || card.status === "finished" ? "finished" : card.status === "failed" ? "failed" : "running";
 	let code: string | undefined;
 	let error = card.error;
 	if (card.type === "22") {
 		status = "failed";
 		code = "NO_CREDITS";
-		error = d.errorMessage || d.creditFailureReason || "Not enough credits";
+		error = str(d.errorMessage) || str(d.creditFailureReason) || "Not enough credits";
 	} else if (card.type === "25") {
 		status = "failed";
 		code = "MODEL_LOCKED";
-		error = d.errorMessage || "This model needs a higher plan";
+		error = str(d.errorMessage) || "This model needs a higher plan";
 	} else if (status === "failed") {
 		// The worker's own failure type when it gave one (content_policy, invalid_input, provider_unavailable…).
-		const type = typeof d.error_type === "string" && d.error_type ? d.error_type.toUpperCase().replace(/[^A-Z0-9]+/g, "_") : undefined;
+		const type =
+			typeof d.error_type === "string" && d.error_type
+				? d.error_type.toUpperCase().replace(/[^A-Z0-9]+/g, "_")
+				: undefined;
 		code = ["NO_CREDITS", "MODEL_LOCKED", "RATE_LIMITED", "FORBIDDEN"].includes(String(d.error_code))
 			? String(d.error_code)
-			: type === "CONTENT_POLICY" || type === "INVALID_INPUT" ? type : "GENERATION_FAILED";
+			: type === "CONTENT_POLICY" || type === "INVALID_INPUT"
+				? type
+				: "GENERATION_FAILED";
 	}
 
-	if (status === "finished" && (card.kind === "image" || card.kind === "video" || card.kind === "audio") && !card.url) status = "running";
+	if (status === "finished" && (card.kind === "image" || card.kind === "video" || card.kind === "audio") && !card.url)
+		status = "running";
 	return {
 		ref: card.ref,
 		id: card.id,
@@ -388,7 +451,8 @@ function errorTypeOf(code: string | undefined): string {
 	if (code === "CONTENT_POLICY") return "content_policy";
 	if (code === "RATE_LIMITED") return "provider_rate_limit";
 	if (code === "TIMEOUT") return "provider_timeout";
-	if (code === "INVALID_PARAM" || code === "INVALID_INPUT" || code === "INVALID_MODEL" || code === "BAD_REQUEST") return "invalid_request";
+	if (code === "INVALID_PARAM" || code === "INVALID_INPUT" || code === "INVALID_MODEL" || code === "BAD_REQUEST")
+		return "invalid_request";
 	return code ? "provider_error" : "provider_network";
 }
 
@@ -406,11 +470,22 @@ export async function failCard(
 	const { patch } = await import("./write.ts");
 	const error = failure instanceof Error ? failure.message : String(failure);
 	const code = failure instanceof CliError ? failure.code : undefined;
-	const body = (failure instanceof CliError && failure.data && typeof failure.data === "object" ? failure.data : {}) as Record<string, unknown>;
+	const body = (
+		failure instanceof CliError && failure.data && typeof failure.data === "object" ? failure.data : {}
+	) as Record<string, unknown>;
 	const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 	let fields: Record<string, unknown>;
 	if (code === "NO_CREDITS" && body.reason === "is_free_user" && body.modelTier === "t1") {
-		fields = { type: "25", data: { ...data, status: "failed", attemptedModel: text(body.model) ?? data.model, httpCode: 402, errorMessage: text(body.error) } };
+		fields = {
+			type: "25",
+			data: {
+				...data,
+				status: "failed",
+				attemptedModel: text(body.model) ?? data.model,
+				httpCode: 402,
+				errorMessage: text(body.error),
+			},
+		};
 	} else if (code === "NO_CREDITS") {
 		fields = {
 			type: "22",

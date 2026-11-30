@@ -10,7 +10,17 @@
 import { type Api, CliError, ilikePattern, rest } from "./http.ts";
 import type { CanvasRect } from "./placement.ts";
 
-export type CardKind = "image" | "video" | "audio" | "text" | "prompt" | "note" | "group" | "web" | "character" | "other";
+export type CardKind =
+	| "image"
+	| "video"
+	| "audio"
+	| "text"
+	| "prompt"
+	| "note"
+	| "group"
+	| "web"
+	| "character"
+	| "other";
 
 export interface FlowNodeRow {
 	id: string;
@@ -20,7 +30,7 @@ export interface FlowNodeRow {
 	position: { x: number; y: number } | null;
 	width: number | null;
 	height: number | null;
-	data: Record<string, any> | string | null;
+	data: Record<string, unknown> | string | null;
 	created_at: string;
 	prompt?: string | null;
 }
@@ -53,7 +63,7 @@ export interface Card {
 	placedBy: string;
 	error?: string;
 	row: FlowNodeRow;
-	data: Record<string, any>;
+	data: Record<string, unknown>;
 }
 
 export interface CanvasInfo {
@@ -70,7 +80,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const isUuid = (s: string) => UUID.test(s);
 
-const dataOf = (row: FlowNodeRow): Record<string, any> => {
+const dataOf = (row: FlowNodeRow): Record<string, unknown> => {
 	if (!row.data) return {};
 	if (typeof row.data === "string") {
 		try {
@@ -83,11 +93,16 @@ const dataOf = (row: FlowNodeRow): Record<string, any> => {
 	return row.data;
 };
 
+/** Card data is the canvas's own JSON: each field is read as what it has to be, or not at all. */
+export const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+export const obj = (v: unknown): Record<string, unknown> | undefined =>
+	v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
+
 const httpsUrl = (v: unknown) => (typeof v === "string" && /^https?:\/\/\S+$/i.test(v.trim()) ? v.trim() : undefined);
 const IMAGE_PATH = /\.(png|jpe?g|webp|gif|avif|heic)(\?|$)/i;
 const DEFAULT_SIZE = { width: 320, height: 320 };
 
-function kindOf(type: string, d: Record<string, any>): { kind: CardKind; url?: string } {
+function kindOf(type: string, d: Record<string, unknown>): { kind: CardKind; url?: string } {
 	const valueUrl = httpsUrl(d.value);
 	if (type === "11") return { kind: "group" };
 	if (type === "13") return { kind: "video", url: httpsUrl(d.videoId) ?? valueUrl };
@@ -98,13 +113,14 @@ function kindOf(type: string, d: Record<string, any>): { kind: CardKind; url?: s
 	if (type === "7") return { kind: d.kind === "character" ? "character" : "text" };
 	// The canvas's out-of-credits and upgrade cards stand in for the card that was refused.
 	if (type === "22" || type === "25") {
-		const asked = d.agentRequest?.kind;
+		const asked = obj(d.agentRequest)?.kind;
 		if (asked === "image" || asked === "video" || asked === "text") return { kind: asked };
 		return { kind: d.isImage === true ? "image" : "other" };
 	}
 	if (type === "2") {
 		if (d.mode === "video_generation") return { kind: "video", url: valueUrl };
-		if (d.isImage === true || d.mode === "image_generation" || (valueUrl && IMAGE_PATH.test(valueUrl))) return { kind: "image", url: valueUrl };
+		if (d.isImage === true || d.mode === "image_generation" || (valueUrl && IMAGE_PATH.test(valueUrl)))
+			return { kind: "image", url: valueUrl };
 		return { kind: "text" };
 	}
 	return { kind: "other" };
@@ -138,9 +154,17 @@ export function readableError(raw: unknown): string | undefined {
 	}
 	if (v && typeof v === "object") {
 		const o = v as Record<string, unknown>;
-		const nested = o.request_error && typeof o.request_error === "object" ? (o.request_error as Record<string, unknown>).message : undefined;
+		const nested =
+			o.request_error && typeof o.request_error === "object"
+				? (o.request_error as Record<string, unknown>).message
+				: undefined;
 		const text = [o.error_message, o.message, nested, o.error, o.reason].find((x) => typeof x === "string" && x.trim());
-		const kind = typeof o.error_type === "string" ? o.error_type : typeof o.value === "string" && /^[a-z_]+$/.test(o.value) ? o.value : undefined;
+		const kind =
+			typeof o.error_type === "string"
+				? o.error_type
+				: typeof o.value === "string" && /^[a-z_]+$/.test(o.value)
+					? o.value
+					: undefined;
 		const msg = typeof text === "string" ? text : kind;
 		return msg ? `${kind && msg !== kind ? `${kind}: ` : ""}${msg}`.replace(/\s+/g, " ").slice(0, 300) : undefined;
 	}
@@ -174,7 +198,10 @@ export function cardsFrom(rows: FlowNodeRow[]): Card[] {
 		const origin = originOf(r.id);
 		const groupId = groupOf(r);
 		const value = textOf(d.value);
-		const title = (r.type === "11" ? [d.name, d.customTitle] : [d.customTitle, d.title, d.name]).find((t) => typeof t === "string" && t.trim() && t.trim() !== "AI")?.trim();
+		const title = (r.type === "11" ? [d.name, d.customTitle] : [d.customTitle, d.title, d.name])
+			.map(str)
+			.find((t) => t?.trim() && t.trim() !== "AI")
+			?.trim();
 		const onCanvas = (v: unknown) => (typeof v === "string" && v !== r.id && byId.has(v) ? v : undefined);
 		const follows = r.p_id && r.p_id !== groupId ? onCanvas(r.p_id) : undefined;
 		const madeFrom = [d.baseImageNodeId, d.baseVideoNodeId].map(onCanvas).filter(Boolean) as string[];
@@ -186,8 +213,11 @@ export function cardsFrom(rows: FlowNodeRow[]): Card[] {
 			),
 		] as string[];
 		const prompt = typeof d.prompt === "string" ? d.prompt : typeof r.prompt === "string" ? r.prompt : undefined;
-		const preview = typeof d.mediaPreview?.url === "string" ? d.mediaPreview.url : undefined;
-		const error = d.status === "failed" || r.type === "22" || r.type === "25" ? readableError(d.error ?? d.errorMessage ?? d.value) : undefined;
+		const preview = str(obj(d.mediaPreview)?.url);
+		const error =
+			d.status === "failed" || r.type === "22" || r.type === "25"
+				? readableError(d.error ?? d.errorMessage ?? d.value)
+				: undefined;
 		return {
 			id: r.id,
 			ref: r.id.slice(0, 8),
@@ -199,7 +229,11 @@ export function cardsFrom(rows: FlowNodeRow[]): Card[] {
 			...(url ? { url } : {}),
 			...(preview ? { preview } : {}),
 			...(prompt ? { prompt } : {}),
-			...(kind === "text" || kind === "note" || kind === "prompt" || kind === "character" ? (value ? { text: value } : {}) : {}),
+			...(kind === "text" || kind === "note" || kind === "prompt" || kind === "character"
+				? value
+					? { text: value }
+					: {}
+				: {}),
 			...(typeof d.aspect_ratio === "string" ? { ratio: d.aspect_ratio } : {}),
 			...(groupId ? { groupId } : {}),
 			rect: {
@@ -254,11 +288,15 @@ export function findCard(cards: Card[], ref: string, opts: { strict?: boolean } 
 	let hits = /^[0-9a-f-]{4,}$/i.test(q) ? cards.filter((c) => c.id.startsWith(lower)) : [];
 	if (!hits.length) hits = cards.filter((c) => c.title?.toLowerCase() === lower);
 	// Part of a title is enough to find a card, never to delete one.
-	if (!hits.length && !opts.strict) hits = cards.filter((c) => c.title?.toLowerCase().includes(lower) && lower.length >= 2);
+	if (!hits.length && !opts.strict)
+		hits = cards.filter((c) => c.title?.toLowerCase().includes(lower) && lower.length >= 2);
 	if (hits.length === 1) return hits[0]!;
 	if (!hits.length) throw new CliError(`No card "${ref}" on this canvas. Run \`look\` for the refs.`, "NOT_FOUND");
 	throw new CliError(
-		`"${ref}" matches ${hits.length} cards: ${hits.slice(0, 8).map((c) => `${c.ref} ${c.kind} "${c.title ?? ""}"`).join("; ")}`,
+		`"${ref}" matches ${hits.length} cards: ${hits
+			.slice(0, 8)
+			.map((c) => `${c.ref} ${c.kind} "${c.title ?? ""}"`)
+			.join("; ")}`,
 		"AMBIGUOUS",
 	);
 }
@@ -290,12 +328,18 @@ export async function getCanvas(api: Api, convId: string): Promise<CanvasInfo> {
 export async function resolveCanvas(api: Api, userId: string, ref: string, site: string): Promise<CanvasInfo> {
 	if (/^https?:\/\//i.test(ref)) {
 		let url: URL;
-		try { url = new URL(ref); }
-		catch { throw new CliError("Invalid canvas URL.", "INVALID_PARAM"); }
+		try {
+			url = new URL(ref);
+		} catch {
+			throw new CliError("Invalid canvas URL.", "INVALID_PARAM");
+		}
 		const id = url.pathname.match(/^\/conv\/([^/]+)\/?$/)?.[1];
 		if (!id || !isUuid(id)) throw new CliError("Use a Flowith canvas URL ending in /conv/<id>.", "INVALID_PARAM");
 		if (url.origin !== new URL(site).origin)
-			throw new CliError(`That link is on ${url.origin}, but you connected to ${site}. Use the matching Flowith connection.`, "CANVAS_SITE_MISMATCH");
+			throw new CliError(
+				`That link is on ${url.origin}, but you connected to ${site}. Use the matching Flowith connection.`,
+				"CANVAS_SITE_MISMATCH",
+			);
 		return getCanvas(api, id.toLowerCase());
 	}
 	if (isUuid(ref)) return getCanvas(api, ref.toLowerCase());
@@ -306,7 +350,8 @@ export async function resolveCanvas(api: Api, userId: string, ref: string, site:
 	const exact = byTitle.filter((c) => c.title?.toLowerCase() === ref.toLowerCase());
 	const pick = exact.length === 1 ? exact[0] : byTitle.length === 1 ? byTitle[0] : undefined;
 	if (pick) return pick;
-	if (!byTitle.length && !byPrefix.length) throw new CliError(`No canvas matches "${ref}". Try \`canvases\`.`, "NOT_FOUND");
+	if (!byTitle.length && !byPrefix.length)
+		throw new CliError(`No canvas matches "${ref}". Try \`canvases\`.`, "NOT_FOUND");
 	const options = [...byPrefix, ...byTitle].slice(0, 8).map((c) => `${c.id.slice(0, 8)} "${c.title ?? ""}"`);
 	throw new CliError(`"${ref}" matches several canvases: ${options.join("; ")}`, "AMBIGUOUS");
 }
@@ -330,7 +375,7 @@ export async function markHasCards(api: Api, convId: string) {
 		`conversation?select=metadata&id=eq.${convId}&limit=1`,
 	);
 	const metadata = rows[0]?.metadata;
-	if (!metadata || metadata.flow_node_data !== false) return;
+	if (metadata?.flow_node_data !== false) return;
 	await rest(api, `conversation?id=eq.${convId}`, {
 		method: "PATCH",
 		json: { metadata: { ...metadata, flow_node_data: true } },

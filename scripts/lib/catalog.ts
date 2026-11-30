@@ -3,8 +3,8 @@
  * model picker shows (and the Creator Agent reads). Limits, defaults and prices all come from here.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
-import { join } from "path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { CliError } from "./http.ts";
 import { home } from "./session.ts";
 
@@ -60,7 +60,9 @@ export async function fetchCatalog(workerURL: string, opts: { fresh?: boolean } 
 			if (c.workerURL === workerURL && Date.now() - c.at < TTL_MS && c.models) return c.models;
 		} catch {}
 	}
-	const resp = await fetch(`${workerURL.replace(/\/$/, "")}/models?logo=0&desc=1`, { signal: AbortSignal.timeout(20_000) });
+	const resp = await fetch(`${workerURL.replace(/\/$/, "")}/models?logo=0&desc=1`, {
+		signal: AbortSignal.timeout(20_000),
+	});
 	if (!resp.ok) throw new CliError(`Could not load the model list (HTTP ${resp.status}).`, "SERVER_ERROR");
 	const models = (await resp.json()) as Catalog;
 	try {
@@ -90,7 +92,8 @@ export function defaultModel(catalog: Catalog, kind: Kind): string {
 		for (const id of ["seedance-2.5-flash", "seedance-2.5"]) if (catalog[id] && !catalog[id]!.comingSoon) return id;
 	}
 	// Text cards default to a fast, current model every plan's credits cover; name a flagship when it matters.
-	if (kind === "text" && catalog["gemini-3.8-flash"] && !catalog["gemini-3.8-flash"]!.comingSoon) return "gemini-3.8-flash";
+	if (kind === "text" && catalog["gemini-3.8-flash"] && !catalog["gemini-3.8-flash"]!.comingSoon)
+		return "gemini-3.8-flash";
 	const first = modelsOf(catalog, kind)[0]?.[0];
 	if (!first) throw new CliError(`No ${kind} models are offered right now.`, "INVALID_MODEL");
 	return first;
@@ -106,7 +109,9 @@ export function resolveModel(catalog: Catalog, kind: Kind, wanted: string | unde
 		list.find(([k]) => k === id) ??
 		list.find(([k, m]) => norm(k) === norm(id) || (m.title && norm(m.title) === norm(id))) ??
 		(() => {
-			const partial = list.filter(([k, m]) => norm(k).includes(norm(id)) || (m.title && norm(m.title).includes(norm(id))));
+			const partial = list.filter(
+				([k, m]) => norm(k).includes(norm(id)) || (m.title && norm(m.title).includes(norm(id))),
+			);
 			return partial.length === 1 ? partial[0] : undefined;
 		})();
 	if (!hit) {
@@ -123,7 +128,10 @@ function pick(flag: string, value: string | undefined, allowed: string[] | undef
 	if (value === undefined) return undefined;
 	if (!allowed?.length) throw new CliError(`This model takes no --${flag}; leave it out.`, "INVALID_PARAM");
 	const hit = allowed.find((a) => a.toLowerCase() === value.toLowerCase());
-	if (!hit) throw new CliError(`--${flag} "${value}" is not offered. Choose one of: ${allowed.join(", ")}`, "INVALID_PARAM", { allowed });
+	if (!hit)
+		throw new CliError(`--${flag} "${value}" is not offered. Choose one of: ${allowed.join(", ")}`, "INVALID_PARAM", {
+			allowed,
+		});
 	return hit;
 }
 
@@ -140,20 +148,28 @@ export function imageSizing(
 	size?: string,
 	quality?: string,
 ): { aspect_ratio?: string; image_size?: string; quality?: string; ratio: string } {
-	const out: { aspect_ratio?: string; image_size?: string; quality?: string; ratio: string } = { ratio: ratio ?? "1:1" };
+	const out: { aspect_ratio?: string; image_size?: string; quality?: string; ratio: string } = {
+		ratio: ratio ?? "1:1",
+	};
 	if (usesSizeMatrix(m)) {
 		const sizes = m.sizeMatrix!.sizes;
 		const ratios = m.sizeMatrix!.ratios?.length ? m.sizeMatrix!.ratios! : Object.keys(sizes);
 		const tiers = m.sizeMatrix!.resolutions?.length ? m.sizeMatrix!.resolutions! : Object.keys(sizes[ratios[0]!] ?? {});
 		if (ratio && ratio.toLowerCase() !== "auto") {
-			const pixel = Object.values(sizes).flatMap((row) => Object.values(row)).find((px) => px.toLowerCase() === ratio.toLowerCase());
+			const pixel = Object.values(sizes)
+				.flatMap((row) => Object.values(row))
+				.find((px) => px.toLowerCase() === ratio.toLowerCase());
 			if (pixel) {
 				out.aspect_ratio = pixel;
 				const [w, h] = pixel.split("x").map(Number);
 				if (w && h) out.ratio = `${w}:${h}`;
 			} else {
 				const key = ratios.find((x) => x.toLowerCase() === ratio.toLowerCase());
-				if (!key) throw new CliError(`--ratio "${ratio}" is not offered by ${id}. Choose one of: ${ratios.join(", ")}`, "INVALID_PARAM");
+				if (!key)
+					throw new CliError(
+						`--ratio "${ratio}" is not offered by ${id}. Choose one of: ${ratios.join(", ")}`,
+						"INVALID_PARAM",
+					);
 				const tier = pick("size", size, tiers) ?? tiers.find((t) => /^1k$/i.test(t)) ?? tiers[0]!;
 				out.aspect_ratio = sizes[key]![tier] ?? Object.values(sizes[key]!)[0];
 			}
@@ -199,11 +215,23 @@ const SEEDREAM_55_LIST = { low: 20, high: 35, input: 8 };
 
 export function estimateCredits(
 	m: Model,
-	p: { duration?: string; resolution?: string; audio?: boolean; chars?: number; quality?: string; pixels?: string; size?: string; refs?: number } = {},
+	p: {
+		duration?: string;
+		resolution?: string;
+		audio?: boolean;
+		chars?: number;
+		quality?: string;
+		pixels?: string;
+		size?: string;
+		refs?: number;
+	} = {},
 ): number | undefined {
 	if (m.media === "image" && m.title === "Seedream 5.5") {
 		// 1K / 1.5K are the low tier; the default (2K) the high one. A launch discount applies until its end date.
-		const discounted = m.discount && (!m.launchCampaignUntil || Date.parse(String(m.launchCampaignUntil)) > Date.now()) ? 1 - m.discount / 100 : 1;
+		const discounted =
+			m.discount && (!m.launchCampaignUntil || Date.parse(String(m.launchCampaignUntil)) > Date.now())
+				? 1 - m.discount / 100
+				: 1;
 		const tier = p.size && /^1(\.5)?k$/i.test(p.size) ? SEEDREAM_55_LIST.low : SEEDREAM_55_LIST.high;
 		return Math.round((tier + (p.refs ?? 0) * SEEDREAM_55_LIST.input) * discounted * 10) / 10;
 	}
@@ -229,8 +257,10 @@ export function modelLine(id: string, m: Model): string {
 	const cols: string[] = [id.padEnd(30), (m.title ?? "").padEnd(24)];
 	const flags: string[] = [];
 	if (m.media === "image") {
-		const ratios = usesSizeMatrix(m) ? m.sizeMatrix!.ratios ?? Object.keys(m.sizeMatrix!.sizes) : m.supportedAspectRatios ?? [];
-		const sizes = usesSizeMatrix(m) ? m.sizeMatrix!.resolutions ?? [] : m.supportedImageSizes ?? [];
+		const ratios = usesSizeMatrix(m)
+			? (m.sizeMatrix!.ratios ?? Object.keys(m.sizeMatrix!.sizes))
+			: (m.supportedAspectRatios ?? []);
+		const sizes = usesSizeMatrix(m) ? (m.sizeMatrix!.resolutions ?? []) : (m.supportedImageSizes ?? []);
 		cols.push(`ratios ${ratios.join(",") || "-"}`, `sizes ${sizes.join(",") || "-"}`);
 		if (m.maxReferenceImages) flags.push(`≤${m.maxReferenceImages} refs`);
 		if (m.supportedImageBackgrounds?.includes("transparent")) flags.push("transparent");
@@ -239,7 +269,11 @@ export function modelLine(id: string, m: Model): string {
 		if (c !== undefined) flags.push(`~${Math.round(c)} cr`);
 	} else if (m.media === "video") {
 		const d = m.supportedDurations?.filter((x) => x !== "-1") ?? [];
-		cols.push(`ratios ${(m.supportedAspectRatios ?? []).join(",") || "-"}`, `${d.length ? `${d[0]}–${d[d.length - 1]}s` : "-"}`, `${(m.supportedResolutions ?? []).join(",") || "-"}`);
+		cols.push(
+			`ratios ${(m.supportedAspectRatios ?? []).join(",") || "-"}`,
+			`${d.length ? `${d[0]}–${d[d.length - 1]}s` : "-"}`,
+			`${(m.supportedResolutions ?? []).join(",") || "-"}`,
+		);
 		if (m.supportsAudio) flags.push("sound");
 		if (m.supportedKeyframe) flags.push("first+last frame");
 		const l = m.referenceAssetLimits;
@@ -249,7 +283,8 @@ export function modelLine(id: string, m: Model): string {
 		const p = listPrice(m);
 		if (p) flags.push(`~${p.credits} cr/5s${p.at ? ` ${p.at}` : ""}`);
 	} else if (m.media === "tool") {
-		if (m.audioPricing) flags.push(`${m.audioPricing.credits} cr/${m.audioPricing.per === "1k_chars" ? "1k chars" : "song"}`);
+		if (m.audioPricing)
+			flags.push(`${m.audioPricing.credits} cr/${m.audioPricing.per === "1k_chars" ? "1k chars" : "song"}`);
 	} else {
 		if (m.supportsImageInput) flags.push("reads images");
 		if (m.price?.prompt !== undefined) flags.push(`$${m.price.prompt}/$${m.price.completion} per M tokens`);

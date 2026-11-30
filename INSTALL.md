@@ -44,11 +44,108 @@ Your host's steps below are in code blocks: follow them exactly, in order.
    task. With no task, offer the three starters: they are how you say it's ready.
 
 <!-- generated:paths -->
-## Status
+## Hosted MCP (Flowith)
 
-The hosted Flowith MCP for **flowith.io is coming soon**. Until it is live, install the **skill + CLI** below: it is what works on flowith.io today. The hosted MCP runs only on **Flowith Next** (next-gen.flowith.io) for testing: use it only when the user asked for Flowith Next.
+Use this. Configure only this host. For Flowith Next, use the same commands with `flowith-next` in place of `flowith`.
 
-## Skill + CLI (flowith.io, today)
+### Claude Code
+
+```bash
+claude plugin marketplace add flowith-ai/canvas-cowork; claude plugin install flowith@flowith
+```
+
+Run it as one Bash call: one approval. The plugin holds only the address of Flowith's remote MCP server (`.mcp.json`) and two skills (`flowith`, `get-started`): no hooks, commands or code that runs on this computer. It is at https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/claude-code/flowith.
+
+Then sign in and work in this same session, in exactly this order. Don't run `claude mcp login`: from your shell it stops at once (it needs a terminal). A plugin's server loads only after `/reload-plugins`, which only the user can type, and your background wait is what wakes you up after each thing the user does:
+
+```text
+1. Right after the install, in the same reply, do both:
+   a. Call Bash with run_in_background: true and the command `sleep 10`. Never skip it: the user's /reload-plugins doesn't wake you up, and this wait is the only thing that brings you back after it (kept short, so they don't sit waiting once they have typed it).
+   b. Tell the user in one line: "Type /reload-plugins and I'll open the sign-in page."
+2. When the wait ends, look for mcp__plugin_flowith_flowith__authenticate (ToolSearch "select:mcp__plugin_flowith_flowith__authenticate"). Not there yet: call Bash again with run_in_background: true and `sleep 10`, and write nothing at all (up to 5 minutes).
+3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:flowith:flowith.*Connected"; do sleep 5; done
+4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).
+5. A task: call list_canvases, then do it right here (no new session is needed). No task ("tell me when it's ready to use" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.
+Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.
+Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to mcp__plugin_flowith_flowith__complete_authentication. Don't tell them about this beforehand.
+```
+
+### Codex
+
+```bash
+codex plugin marketplace add flowith-ai/canvas-cowork; codex plugin add flowith@flowith; codex mcp login flowith
+```
+
+Run this as **one** shell call, so the user approves once: with escalated permissions (`sandbox_permissions: "require_escalated"`, justification "Install Flowith and connect your account"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 10 minutes or more: `mcp login` opens flowith.io and ends by itself once the user is connected. When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once. Never split it into three calls: each would ask the user again. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."
+
+The tools load only in a new thread, which you start yourself:
+
+```text
+After mcp login: call create_thread (Codex's codex_tui tools) with the user's request, word for word, plus "Flowith is installed and signed in; check with list_canvases, then do this." Then tell the user in one line that it is running in a new thread (codex://threads/<threadId>), where Codex may ask them to allow Flowith's tools.
+```
+
+In the Codex app, once the marketplace is added, `codex://plugins/install/flowith?marketplace=flowith` opens the install page.
+
+### Cursor
+
+Open this install link (`open '<link>'` on macOS, `xdg-open` on Linux, `start` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and flowith.io opens (Cursor's desktop sign-in comes back to localhost). When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
+
+```text
+cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4zIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
+```
+
+Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp.json` and keep every other server as it is ([the file](https://github.com/flowith-ai/canvas-cowork/blob/main/plugins/cursor/flowith/mcp.json)); the user signs in from Cursor's MCP settings:
+
+```json
+{
+  "flowith": {
+    "url": "https://agent.flowith.io/mcp",
+    "headers": {
+      "x-flowith-mcp-client": "cursor",
+      "x-flowith-plugin-version": "2.0.3",
+      "x-flowith-install-source": "cursor-mcp-json"
+    }
+  }
+}
+```
+
+### Antigravity
+
+```bash
+agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith
+```
+
+Antigravity opens flowith.io to sign in when the server first connects. Its sign-in comes back through antigravity.google, not this computer, so flowith.io always asks the user to click **Allow**, and Antigravity's page then shows a code the user pastes back into Antigravity. The tools load in a new conversation.
+
+### WorkBuddy
+
+WorkBuddy has no install command. Add only this entry under `mcpServers` in `~/.workbuddy/mcp.json` (create the file if it isn't there; keep every other server as it is). WorkBuddy applies the file at once and lists Flowith under 插件 → MCP 服务器; when it shows it needs authorization, the user clicks 授权 there and flowith.io opens. When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once. If you can't write that file (it is outside the workspace), tell the user in one line: "In WorkBuddy open 插件 → MCP 服务器 → 配置 MCP and add this entry", with the entry below.
+
+```json
+{
+  "flowith": {
+    "type": "http",
+    "url": "https://agent.flowith.io/mcp",
+    "headers": {
+      "x-flowith-mcp-client": "workbuddy",
+      "x-flowith-plugin-version": "2.0.3",
+      "x-flowith-install-source": "workbuddy-mcp-json"
+    }
+  }
+}
+```
+
+The tools load in a new conversation once WorkBuddy shows the server connected: start it with the user's request, word for word, if you can; otherwise one line: "Start a new conversation and paste: <their task>".
+
+### DeepSeek Harness
+
+DeepSeek Harness signs in to remote MCP servers only through its own connector plugins, so use the **skill + CLI** below, in this conversation: the skill goes into `~/.agents/skills`, which it watches, so nothing needs a restart. The CLI's sign-in is the one place a code is typed: the user types the code the CLI prints on flowith.io and clicks **Allow**.
+
+### Any other agent that can add a remote MCP server
+
+Add a Streamable HTTP server named `flowith` at `https://agent.flowith.io/mcp` with the host's own command or settings. It signs in with OAuth on first use, on flowith.io. When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
+
+## Skill + CLI (only where the host can't add a remote MCP server)
 
 Needs Node 22.18+ (or Bun 1.1+). Install the skill for this host only:
 
@@ -68,107 +165,6 @@ Then, in the installed skill's folder (the path `skills add` printed, e.g. `~/.c
 1. **Sign in**: run `node scripts/index.ts login` in the background (a timeout of 3 minutes or more). It opens flowith.io and prints a code on stderr; tell the user in one line to type that code on the page and click **Allow**, then wait for the command to finish.
 2. **Verify**: `node scripts/index.ts canvases --json` lists their canvases.
 3. **Carry on in this conversation**: read the skill's `SKILL.md` and do the user's task with the CLI. No new session is needed.
-
-## Hosted MCP (Flowith Next, testing only)
-
-### Claude Code
-
-```bash
-claude plugin marketplace add flowith-ai/canvas-cowork; claude plugin install flowith-next@flowith
-```
-
-Run it as one Bash call: one approval. The plugin holds only the address of Flowith's remote MCP server (`.mcp.json`) and two skills (`flowith`, `get-started`): no hooks, commands or code that runs on this computer. It is at https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/claude-code/flowith-next.
-
-Then sign in and work in this same session, in exactly this order. Don't run `claude mcp login`: from your shell it stops at once (it needs a terminal). A plugin's server loads only after `/reload-plugins`, which only the user can type, and your background wait is what wakes you up after each thing the user does:
-
-```text
-1. Right after the install, in the same reply, do both:
-   a. Call Bash with run_in_background: true and the command `sleep 10`. Never skip it: the user's /reload-plugins doesn't wake you up, and this wait is the only thing that brings you back after it (kept short, so they don't sit waiting once they have typed it).
-   b. Tell the user in one line: "Type /reload-plugins and I'll open the sign-in page."
-2. When the wait ends, look for mcp__plugin_flowith-next_flowith__authenticate (ToolSearch "select:mcp__plugin_flowith-next_flowith__authenticate"). Not there yet: call Bash again with run_in_background: true and `sleep 10`, and write nothing at all (up to 5 minutes).
-3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:flowith-next:flowith.*Connected"; do sleep 5; done
-4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).
-5. A task: call list_canvases, then do it right here (no new session is needed). No task ("tell me when it's ready to use" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.
-Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.
-Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to mcp__plugin_flowith-next_flowith__complete_authentication. Don't tell them about this beforehand.
-```
-
-### Codex
-
-```bash
-codex plugin marketplace add flowith-ai/canvas-cowork; codex plugin add flowith-next@flowith; codex mcp login flowith-next
-```
-
-Run this as **one** shell call, so the user approves once: with escalated permissions (`sandbox_permissions: "require_escalated"`, justification "Install Flowith Next and connect your account"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 10 minutes or more: `mcp login` opens next-gen.flowith.io and ends by itself once the user is connected. When the user copied the install line on next-gen.flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once. Never split it into three calls: each would ask the user again. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."
-
-The tools load only in a new thread, which you start yourself:
-
-```text
-After mcp login: call create_thread (Codex's codex_tui tools) with the user's request, word for word, plus "Flowith Next is installed and signed in; check with list_canvases, then do this." Then tell the user in one line that it is running in a new thread (codex://threads/<threadId>), where Codex may ask them to allow Flowith's tools.
-```
-
-In the Codex app, once the marketplace is added, `codex://plugins/install/flowith-next?marketplace=flowith` opens the install page.
-
-### Cursor
-
-Open this install link (`open '<link>'` on macOS, `xdg-open` on Linux, `start` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and next-gen.flowith.io opens (Cursor's desktop sign-in comes back to localhost). When the user copied the install line on next-gen.flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
-
-```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=flowith-next&config=eyJ1cmwiOiJodHRwczovL2Zsb3dpdGgtY3JlYXRvci1hZ2VudC1wcmV2aWV3LmZseS5kZXYvbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4zIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
-```
-
-Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp.json` and keep every other server as it is ([the file](https://github.com/flowith-ai/canvas-cowork/blob/main/plugins/cursor/flowith-next/mcp.json)); the user signs in from Cursor's MCP settings:
-
-```json
-{
-  "flowith-next": {
-    "url": "https://flowith-creator-agent-preview.fly.dev/mcp",
-    "headers": {
-      "x-flowith-mcp-client": "cursor",
-      "x-flowith-plugin-version": "2.0.3",
-      "x-flowith-install-source": "cursor-mcp-json"
-    }
-  }
-}
-```
-
-### Antigravity
-
-```bash
-agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith-next
-```
-
-Antigravity opens next-gen.flowith.io to sign in when the server first connects. Its sign-in comes back through antigravity.google, not this computer, so next-gen.flowith.io always asks the user to click **Allow**, and Antigravity's page then shows a code the user pastes back into Antigravity. The tools load in a new conversation.
-
-### WorkBuddy
-
-WorkBuddy has no install command. Add only this entry under `mcpServers` in `~/.workbuddy/mcp.json` (create the file if it isn't there; keep every other server as it is). WorkBuddy applies the file at once and lists Flowith under 插件 → MCP 服务器; when it shows it needs authorization, the user clicks 授权 there and next-gen.flowith.io opens. When the user copied the install line on next-gen.flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once. If you can't write that file (it is outside the workspace), tell the user in one line: "In WorkBuddy open 插件 → MCP 服务器 → 配置 MCP and add this entry", with the entry below.
-
-```json
-{
-  "flowith-next": {
-    "type": "http",
-    "url": "https://flowith-creator-agent-preview.fly.dev/mcp",
-    "headers": {
-      "x-flowith-mcp-client": "workbuddy",
-      "x-flowith-plugin-version": "2.0.3",
-      "x-flowith-install-source": "workbuddy-mcp-json"
-    }
-  }
-}
-```
-
-The tools load in a new conversation once WorkBuddy shows the server connected: start it with the user's request, word for word, if you can; otherwise one line: "Start a new conversation and paste: <their task>".
-
-### DeepSeek Harness
-
-DeepSeek Harness signs in to remote MCP servers only through its own connector plugins, so use the **skill + CLI** below, in this conversation: the skill goes into `~/.agents/skills`, which it watches, so nothing needs a restart. The CLI's sign-in is the one place a code is typed: the user types the code the CLI prints on next-gen.flowith.io and clicks **Allow**.
-
-### Any other agent that can add a remote MCP server
-
-Add a Streamable HTTP server named `flowith-next` at `https://flowith-creator-agent-preview.fly.dev/mcp` with the host's own command or settings. It signs in with OAuth on first use, on next-gen.flowith.io. When the user copied the install line on next-gen.flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
-
-The Flowith packages (`flowith`) are built the same way and turn on when flowith.io's hosted MCP ships.
 <!-- /generated:paths -->
 
 ## Carry the task

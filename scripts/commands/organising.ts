@@ -1,0 +1,338 @@
+/** Placing and organising cards: adding files and notes, moving, arranging, grouping, linking, copying and deleting. */
+
+import { readFileSync } from "node:fs";
+import { type Args, flag, num } from "../cli/args.ts";
+import {
+	anchorOf,
+	canvasOf,
+	claimedNotSent,
+	context,
+	finish,
+	intoOf,
+	noteData,
+	waitAndReport,
+} from "../cli/context.ts";
+import { log, mode, out } from "../cli/output.ts";
+import { cardsFrom, findCard, readCanvas } from "../lib/desk.ts";
+import { resultOf, titleFrom } from "../lib/generate.ts";
+import { CliError } from "../lib/http.ts";
+import { toUrl } from "../lib/media.ts";
+import { CANVAS_NODE_GAP, groupLayout, isClear, placeSingle } from "../lib/placement.ts";
+import {
+	arrangePoints,
+	cardSize,
+	deleteCards,
+	groupCards,
+	type Layout,
+	link,
+	moveTo,
+	nearestFree,
+	type NewCard,
+	obstaclesOf,
+	patch,
+	placeCards,
+	rename,
+	ungroup,
+} from "../lib/write.ts";
+
+export async function cmdAdd(a: Args) {
+	if (!a.pos.length) throw new CliError("add <file|url> […]", "INVALID_PARAM");
+	if (mode.dryRun) return out({ add: a.pos, note: "Nothing uploaded or placed." });
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a, { create: "Imports" });
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const items: NewCard[] = [];
+	for (const input of a.pos) {
+		const up = await toUrl(ctx.api, input, canvas.id);
+		// Named like a file the user uploads in the canvas: the file name as it is.
+		const title = flag(a, "title") ?? up.name;
+		const common = {
+			title,
+			name: up.name,
+			value: up.url,
+			insert: true,
+			mediaSource: "upload",
+			uploadState: "ready",
+			status: "finished",
+		};
+		if (up.media === "image") {
+			const { remoteImageSize } = await import("../lib/media.ts");
+			const size = await remoteImageSize(up.url);
+			const ratio = size ? `${size.width}:${size.height}` : "1:1";
+			items.push({
+				kind: "image",
+				size: cardSize("image", ratio),
+				data: { ...common, isImage: true, mode: "image", aspect_ratio: ratio },
+			});
+		} else if (up.media === "video")
+			items.push({
+				kind: "video",
+				size: cardSize("video", flag(a, "ratio") ?? "16:9"),
+				data: { ...common, videoId: up.url, aspect_ratio: flag(a, "ratio") ?? "16:9" },
+			});
+		else if (up.media === "audio")
+			items.push({ kind: "audio", size: cardSize("audio"), data: { ...common, audioUrl: up.url } });
+		else throw new CliError(`${up.name}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
+		log(`Uploaded ${up.name}`);
+	}
+	const placed = await placeCards(ctx.api, canvas.id, cards, items, {
+		anchor: anchorOf(a, cards, []),
+		group: flag(a, "group"),
+		into: intoOf(a, cards),
+	});
+	await finish(
+		ctx,
+		canvas.id,
+		cardsFrom(placed.rows)
+			.filter((c) => c.kind !== "group")
+			.map(resultOf),
+		placed.groupId ? { group: placed.groupId.slice(0, 8) } : {},
+	);
+}
+
+export async function cmdNote(a: Args) {
+	const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync(flag(a, "file")!, "utf8") : "");
+	if (!text) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
+	if (mode.dryRun) return out({ note: text.slice(0, 200), chars: text.length });
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a, { create: titleFrom(text, 24) });
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const placed = await placeCards(
+		ctx.api,
+		canvas.id,
+		cards,
+		[{ kind: "note", size: cardSize("note"), data: noteData(text, flag(a, "title")) }],
+		{ anchor: anchorOf(a, cards, []), into: intoOf(a, cards) },
+	);
+	await finish(ctx, canvas.id, cardsFrom(placed.rows).map(resultOf));
+}
+
+export async function cmdWrite(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const card = findCard(cards, a.pos[0] ?? "");
+	const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync(flag(a, "file")!, "utf8") : "");
+	if (!text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
+	if (card.kind !== "text" || card.status === "running")
+		throw new CliError(`${card.ref} is not a finished text card.`, "INVALID_PARAM");
+	await patch(ctx.api, card, { data: { ...card.data, value: text } });
+	out({ written: card.ref, chars: text.length });
+}
+
+export async function cmdMove(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const card = findCard(cards, a.pos[0] ?? "");
+	const to = flag(a, "to");
+	const gap = num(a, "gap") ?? CANVAS_NODE_GAP;
+	let x: number;
+	let y: number;
+	if (to) {
+		const m = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/.exec(to);
+		if (!m) throw new CliError("--to x,y (top-left, canvas units)", "INVALID_PARAM");
+		x = Number(m[1]);
+		y = Number(m[2]);
+	} else {
+		const rel = (["right-of", "left-of", "below", "above"] as const).find((k) => flag(a, k));
+		if (!rel)
+			throw new CliError("move <card> --to x,y | --right-of c | --left-of c | --below c | --above c", "INVALID_PARAM");
+		const t = findCard(cards, flag(a, rel)!).rect;
+		x = rel === "right-of" ? t.x + t.width + gap : rel === "left-of" ? t.x - card.rect.width - gap : t.x;
+		y = rel === "below" ? t.y + t.height + gap : rel === "above" ? t.y - card.rect.height - gap : t.y;
+	}
+	await moveTo(ctx.api, [{ card, x: Math.round(x), y: Math.round(y) }]);
+	out({ moved: card.ref, to: { x: Math.round(x), y: Math.round(y) } });
+}
+
+export async function cmdArrange(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const chosen = a.pos.map((r) => findCard(cards, r));
+	if (chosen.length === 1 && chosen[0]!.kind === "group") {
+		// Lay a group's cards out again on its grid (as Flo's groups are), in reading order.
+		const group = chosen[0]!;
+		const members = cards
+			.filter((c) => c.groupId === group.id)
+			.sort((p, q) => p.rect.y - q.rect.y || p.rect.x - q.rect.x);
+		const layout = groupLayout(members.map((m) => ({ width: m.rect.width, height: m.rect.height })));
+		// The frame keeps its corner unless its new size would cover a card; then it moves to the nearest free place.
+		const others = obstaclesOf(cards, [group.id, ...members.map((m) => m.id)]);
+		let corner = { x: group.rect.x, y: group.rect.y };
+		if (!isClear({ ...corner, width: layout.width, height: layout.height }, others))
+			corner = nearestFree({ width: layout.width, height: layout.height }, corner, others);
+		await Promise.all(
+			members.map((m, i) =>
+				patch(ctx.api, m, {
+					position: { x: Math.round(layout.members[i]!.x + m.rect.width / 2), y: Math.round(layout.members[i]!.y) },
+				}),
+			),
+		);
+		await patch(ctx.api, group, {
+			position: { x: Math.round(corner.x + layout.width / 2), y: corner.y },
+			width: layout.width,
+			height: layout.height,
+			data: { ...group.data, width: layout.width, height: layout.height },
+		});
+		return out({ arranged: group.ref, cards: members.map((m) => m.ref), size: `${layout.width}×${layout.height}` });
+	}
+	if (chosen.length < 2)
+		throw new CliError("arrange <card> <card> … --as row|column|grid  (or arrange <group>)", "INVALID_PARAM");
+	const layout = (flag(a, "as") ?? "row") as Layout;
+	if (!["row", "column", "grid"].includes(layout)) throw new CliError("--as row | column | grid", "INVALID_PARAM");
+	let points = arrangePoints(chosen, layout, num(a, "gap") ?? CANVAS_NODE_GAP, num(a, "cols"));
+	// The lined-up block keeps clear of everything else: if it would cover a card, it moves as a whole to the nearest free place.
+	const box = {
+		x: Math.min(...points.map((p) => p.x)),
+		y: Math.min(...points.map((p) => p.y)),
+		width: Math.max(...points.map((p, i) => p.x + chosen[i]!.rect.width)) - Math.min(...points.map((p) => p.x)),
+		height: Math.max(...points.map((p, i) => p.y + chosen[i]!.rect.height)) - Math.min(...points.map((p) => p.y)),
+	};
+	const others = obstaclesOf(
+		cards,
+		chosen.map((c) => c.id),
+	);
+	if (!isClear(box, others)) {
+		const free = nearestFree({ width: box.width, height: box.height }, box, others);
+		points = points.map((p) => ({ x: p.x + free.x - box.x, y: p.y + free.y - box.y }));
+	}
+	await moveTo(
+		ctx.api,
+		chosen.map((card, i) => ({ card, ...points[i]! })),
+	);
+	out({ arranged: chosen.map((c) => c.ref), as: layout, at: { x: points[0]!.x, y: points[0]!.y } });
+}
+
+export async function cmdGroup(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const members = a.pos.map((r) => findCard(cards, r));
+	if (members.length < 1) throw new CliError('group <card> <card> … --name "name"', "INVALID_PARAM");
+	const id = await groupCards(ctx.api, canvas.id, cards, members, flag(a, "name") ?? "Group");
+	out({ group: id.slice(0, 8), cards: members.map((m) => m.ref) });
+}
+
+export async function cmdUngroup(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const freed = await ungroup(ctx.api, canvas.id, cards, findCard(cards, a.pos[0] ?? ""));
+	out({ ungrouped: freed.map((id) => id.slice(0, 8)) });
+}
+
+export async function cmdRename(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const title = a.pos.slice(1).join(" ").trim();
+	if (!a.pos[0] || !title) throw new CliError('rename <card|canvas> "new title"', "INVALID_PARAM");
+	if (a.pos[0] === "canvas") {
+		const { rest } = await import("../lib/http.ts");
+		await rest(ctx.api, `conversation?id=eq.${canvas.id}`, {
+			method: "PATCH",
+			json: { title },
+			prefer: "return=minimal",
+		});
+		return out({ canvas: canvas.id, title });
+	}
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const card = findCard(cards, a.pos[0]);
+	await rename(ctx.api, card, title);
+	out({ renamed: card.ref, title });
+}
+
+export async function cmdLink(a: Args, remove: boolean) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const [from, to] = [findCard(cards, a.pos[0] ?? ""), findCard(cards, a.pos[1] ?? "")];
+	await link(ctx.api, to, from, remove);
+	out({ [remove ? "unlinked" : "linked"]: `${from.ref} → ${to.ref}` });
+}
+
+export async function cmdCopy(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const src = findCard(cards, a.pos[0] ?? "");
+	if (src.kind === "group") throw new CliError("copy takes a card, not a group.", "INVALID_PARAM");
+	const { group_id: _g, creatorMedia: _c, ...data } = src.data;
+	const rect = placeSingle(
+		{ width: src.rect.width, height: src.rect.height },
+		{ obstacles: obstaclesOf(cards), anchor: src.groupId ? cards.find((c) => c.id === src.groupId)?.rect : src.rect },
+	);
+	const { rest } = await import("../lib/http.ts");
+	const id = crypto.randomUUID();
+	await rest(ctx.api, "flow_node", {
+		json: [
+			{
+				id,
+				conv_id: canvas.id,
+				type: src.type,
+				p_id: canvas.id,
+				c_ids: [],
+				position: { x: Math.round(rect.x + rect.width / 2), y: rect.y },
+				width: src.rect.width,
+				height: src.rect.height,
+				data: { ...data, timestamp: Math.floor(Date.now() / 1000).toString() },
+			},
+		],
+		prefer: "return=minimal",
+	});
+	out({ copied: src.ref, card: id.slice(0, 8), id });
+}
+
+export async function cmdDelete(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const chosen = a.pos.map((r) => findCard(cards, r, { strict: true }));
+	if (!chosen.length) throw new CliError("delete <card> […]", "INVALID_PARAM");
+	if (mode.dryRun)
+		return out({
+			wouldDelete: chosen.map((c) => ({
+				ref: c.ref,
+				kind: c.kind,
+				title: c.title,
+				...(c.kind === "group" ? { withCards: cards.filter((m) => m.groupId === c.id).length } : {}),
+			})),
+		});
+	// A group goes with its cards, as on the canvas.
+	const ids = [
+		...new Set(
+			chosen.flatMap((c) =>
+				c.kind === "group" ? [c.id, ...cards.filter((m) => m.groupId === c.id).map((m) => m.id)] : [c.id],
+			),
+		),
+	];
+	// A group whose every card goes would stay as an empty frame: it goes too.
+	const gone = new Set(ids);
+	for (const g of cards) {
+		const members = cards.filter((m) => m.groupId === g.id);
+		if (g.kind === "group" && !gone.has(g.id) && members.length && members.every((m) => gone.has(m.id))) ids.push(g.id);
+	}
+	await deleteCards(ctx.api, canvas.id, ids);
+	out({ deleted: ids.map((id) => id.slice(0, 8)) });
+}
+
+export async function cmdWait(a: Args) {
+	const ctx = await context(a);
+	const canvas = await canvasOf(ctx, a);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const chosen = a.pos.length
+		? a.pos.map((r) => findCard(cards, r))
+		: cards.filter((c) => c.status === "running" || c.status === "init");
+	if (!chosen.length) return out({ canvas: canvas.id, cards: [], note: "Nothing is generating." });
+	// A card claimed for a retry whose request never went would never finish: reported, not waited on.
+	await waitAndReport(
+		ctx,
+		a,
+		canvas.id,
+		[...new Set(chosen.map((c) => c.id))],
+		900,
+		{},
+		chosen.filter(claimedNotSent).map((c) => c.id),
+	);
+}

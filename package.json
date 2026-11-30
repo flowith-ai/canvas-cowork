@@ -12,6 +12,8 @@
   "files": [
     "bin/",
     "scripts/index.ts",
+    "scripts/commands/",
+    "scripts/cli/",
     "scripts/lib/",
     "SKILL.md",
     "references/",

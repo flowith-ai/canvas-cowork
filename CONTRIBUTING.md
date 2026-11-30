@@ -43,6 +43,10 @@ bun run check          # types, lint and format, generated files, tests
 environment, with its hosted MCP at `https://flowith-creator-agent-preview.fly.dev/mcp`. Both are generated from the
 manifest; the public README names only `flowith`.
 
+A channel with `"templates": true` gets the work-template flow (`hosts/skill-templates.md`) in its skill: today only
+`flowith-next`, because production's MCP doesn't serve the templates yet. When they ship to production, fold
+`hosts/skill-templates.md` into `SKILL.md`, drop the flag, regenerate and bump the version (#27 has the details).
+
 ## Pull requests
 
 - One change per pull request, with a title in the [Conventional Commits](https://www.conventionalcommits.org) form

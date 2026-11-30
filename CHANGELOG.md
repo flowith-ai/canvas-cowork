@@ -3,6 +3,18 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.10 — 2026-11-30
+
+The CLI only (`sync`); the plugins change nothing but their version. Measured on Flowith Next: a change to a card here
+reaches the canvas in about 3.3 s (was 5.5 s), and a one-off `sync` round takes about 4.1 s (was 6.0 s). Each folder
+request takes about a second on the worker, so a round now makes fewer of them, several at a time.
+
+- **Changed:** `--watch` hands a burst of writes back 0.3 s after the last one (was 1 s).
+- **Changed:** a hand-back that lands as a fast-forward of the version this directory was on (nobody else changed the
+  folder meanwhile, nothing held or kept) skips the head check and the pull: the folder is this directory.
+- **Changed:** a round's uploads and downloads go six at a time; every download is still checked before any file is
+  written.
+
 ## 2.0.9 — 2026-12-01
 
 Both plugins, the root `SKILL.md` and the CLI's `sync` (Flowith Next only, as `sync` is). Koho asked for the canvas

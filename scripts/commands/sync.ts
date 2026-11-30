@@ -25,7 +25,7 @@ import {
 import { CliError, sleep } from "../lib/http.ts";
 
 /** How long a burst of writes here may take before it goes up (an editor saves, a tool writes several files). */
-const SYNC_SETTLE_MS = 1_000;
+const SYNC_SETTLE_MS = 300;
 /**
  * How often --watch asks the folder for its latest version, in seconds: others' changes reach the directory about this
  * soon, so the agent edits what the canvas has. Each tick is one small request; a round runs only when something moved.

@@ -4,6 +4,8 @@ import { cardsFrom, findCard, readableError, type FlowNodeRow } from "../lib/des
 import { imageRequest, nameReferences, resultOf, titleFrom, videoRequest, type Ref } from "../lib/generate.ts";
 import { imageSize } from "../lib/media.ts";
 import { klingReferenceName, seedanceReferenceName } from "../lib/reference-names.ts";
+import { parseArgs } from "../cli/args.ts";
+import { agentName } from "../cli/output.ts";
 import { openCommand } from "../lib/session.ts";
 import { operationWaitSec, printedIds, tidyScript } from "../lib/live.ts";
 import { expandFrame } from "../lib/tools.ts";
@@ -451,5 +453,29 @@ describe("opening the sign-in page", () => {
 		expect(openCommand(url, "win32")).toEqual(["rundll32", ["url.dll,FileProtocolHandler", url]]);
 		expect(openCommand(url, "darwin")).toEqual(["open", [url]]);
 		expect(openCommand(url, "linux")).toEqual(["xdg-open", [url]]);
+	});
+});
+
+describe("which agent is writing", () => {
+	const keys = ["DSH_SHELL", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "FLOWITH_AGENT"] as const;
+	const run = (env: Partial<Record<(typeof keys)[number], string>>, argv = ["whoami"]) => {
+		const saved = keys.map((k) => [k, process.env[k]] as const);
+		for (const k of keys) delete process.env[k];
+		Object.assign(process.env, env);
+		try {
+			return agentName(parseArgs(argv));
+		} finally {
+			for (const [k, v] of saved)
+				if (v === undefined) delete process.env[k];
+				else process.env[k] = v;
+		}
+	};
+	test("DeepSeek Harness names itself, even started from a Claude Code terminal", () => {
+		expect(run({ DSH_SHELL: "1", CLAUDECODE: "1" })).toBe("dsh");
+		expect(run({ CLAUDECODE: "1" })).toBe("claude-code");
+	});
+	test("a name given on the command line or in FLOWITH_AGENT still wins", () => {
+		expect(run({ DSH_SHELL: "1" }, ["whoami", "--agent", "mine"])).toBe("mine");
+		expect(run({ DSH_SHELL: "1", FLOWITH_AGENT: "theirs" })).toBe("theirs");
 	});
 });

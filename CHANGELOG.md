@@ -3,6 +3,21 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.6 — 2026-11-30
+
+Flowith Next only (the `flowith-next` plugins); the `flowith` plugins and the root `SKILL.md` change nothing but
+their version. From the 11-29 end-to-end check, which Koho asked to fix on 11-30.
+
+- **Changed:** the skill's description also names a launch, promo or product video for an app or website, so an agent
+  asked for one in an app's repo loads it. Asked "make a 30-second launch video for our app", Claude Code wrote its
+  own animation instead.
+- **Changed:** a template stage with `quoteAlone` (做同款's 拆镜) is priced and run on its own before the rest is
+  quoted from the shots it finds. The agent no longer guesses a total before the breakdown.
+- **Changed:** a canvas already open is brought forward with `show_user`, never opened again: a second tab of it took
+  the cut's edits where the user couldn't see them.
+- **Changed:** the agent checks a cut with `timeline_action` preview, not with downloads and ffmpeg in a shell, and
+  saves the export from its answer's download `url`.
+
 ## 2.0.5 — 2026-11-30
 
 Two fixes by Jay, from #9 and #26, carried onto the CLI's modules.

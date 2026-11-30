@@ -91,7 +91,7 @@ In the Codex app, once the marketplace is added, `codex://plugins/install/flowit
 Open this install link (`open '<link>'` on macOS, `xdg-open` on Linux, `start` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and flowith.io opens (Cursor's desktop sign-in comes back to localhost). When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
 
 ```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC42IiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
+cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC43IiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
 ```
 
 Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp.json` and keep every other server as it is ([the file](https://github.com/flowith-ai/canvas-cowork/blob/main/plugins/cursor/flowith/mcp.json)); the user signs in from Cursor's MCP settings:
@@ -102,7 +102,7 @@ Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "cursor",
-      "x-flowith-plugin-version": "2.0.6",
+      "x-flowith-plugin-version": "2.0.7",
       "x-flowith-install-source": "cursor-mcp-json"
     }
   }
@@ -128,7 +128,7 @@ WorkBuddy has no install command. Add only this entry under `mcpServers` in `~/.
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "workbuddy",
-      "x-flowith-plugin-version": "2.0.6",
+      "x-flowith-plugin-version": "2.0.7",
       "x-flowith-install-source": "workbuddy-mcp-json"
     }
   }

@@ -3,6 +3,24 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.7 — 2026-11-30
+
+Both plugins and the root `SKILL.md`. The canvas is a folder on flowith.io too since tonight's release, and the hosted
+MCP serves the six file tools and `show_user` in place of the card tools; the skill still named the old ones.
+
+- **Changed:** "What to call" names the tools the server has: the canvas's files (`list`, `read`, `write`, `edit`,
+  `move`, `delete`; cards named by path, the Library on `@library/…`), `view_canvas`, `read_selection`,
+  `layout_canvas`, `show_user`, `canvas_comment`, `generate_text`; the user's own files go in with `write`'s `upload`.
+  Gone from it: `open_canvas`, `read_canvas`, `find_canvas_nodes`, `edit_canvas`, the `*_canvas_node` tools,
+  `focus_canvas_nodes`, `prepare_upload`, `import_media`, `find_elements`, `save_element`, `library_element`.
+- **Added:** when to work in a synced directory instead: many files or your own tools (a script, Python, your editor)
+  go through `cw sync <dir> --watch` (Flowith Next for now); the file tools stay for a few files and for what a
+  directory doesn't hold (who made a card and from what, its conversation and history, links, colours, sizes, the
+  Library).
+- **Changed:** showing the canvas is `show_user` (with the canvas closed it answers `url` and `handoffUrl`, with
+  `nodeIds` it points at cards), in the skill, `references/live-browser.md` and `references/troubleshooting.md`;
+  the templates flow's logo goes in with `write`'s `upload`.
+
 ## 2.0.6 — 2026-11-30
 
 Flowith Next only (the `flowith-next` plugins); the `flowith` plugins and the root `SKILL.md` change nothing but

@@ -38,17 +38,24 @@ for a password, key or token.
 
 ## What to call
 
-The hosted tools are Flo's own, by Flo's schemas; cards are named by ref, and every tool but the account
-ones takes `canvasId`. The server's own list and descriptions win over this summary.
+The hosted tools are Flo's own, by Flo's schemas. The canvas is a folder: every card is a file, its title
+the name, its group the folder; cards are named by path, as `list` and `read` give them, and every tool
+but the account ones takes `canvasId`. The server's own list and descriptions win over this summary.
 
 | Need | MCP tools | CLI |
 |---|---|---|
-| Account | `get_started { locale? }`, `list_canvases { query?, limit? }`, `create_canvas { title }`, `open_canvas { canvasId }` → `url`, `handoffUrl`, `credits` → `credits` (the balance their Flowith page shows), `askAboveCredits`, `topUpUrl` | `cw help` · `cw canvases` · `cw new` · `cw open --handoff` · `cw credits` |
-| Overview: read, then look | `read_canvas` (the map of areas; `area` for one; `refs` + `view: true` for exact cards with their pictures), `view_canvas { mode?: "map" \| "photo", area? }` (an image of the canvas), `find_canvas_nodes`, `read_selection` (what the user selected and sees) | `cw look` · `cw read <ref>` · `cw selection` |
-| Micro edits (one call = one undo step) | `edit_canvas { operations: [...], focus? }` for several at once; `create_canvas_node`, `update_canvas_node` (rename, text, colour, size, link / unlink, ungroup), `layout_canvas { script }` (move, align, arrange), `group_canvas_nodes`, `copy_canvas_node`, `delete_canvas_node`, `canvas_comment`, `focus_canvas_nodes` (show the user the result) | `cw arrange` · `cw group` · `cw focus` |
-| Making | `generate_image`, `edit_image`, `generate_video`, `generate_audio`, then `get_task { taskId, waitSeconds? }` | `cw image` · `cw edit` · `cw video` · `cw speech` · `cw music` · `cw wait` |
-| Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action`, `find_elements`, `save_element`, `library_element` | [references/cli.md](references/cli.md) |
-| The user's own files | `prepare_upload { fileName, contentType, sizeBytes }` → run its `command` (an HTTP PUT of the file), then `import_media { uploadId, near? }` | `cw upload <file>` |
+| Account | `get_started { locale? }`, `list_canvases { query?, limit? }`, `create_canvas { title }`, `credits` → `credits` (the balance their Flowith page shows), `askAboveCredits`, `topUpUrl` | `cw help` · `cw canvases` · `cw new` · `cw credits` |
+| The canvas's files | `list` (nothing: the map; `kind`, `match`, `since`, `area`, `history`…: files, one line each), `read { path }` (provenance first; pictures shown; `scope: "thread"` its conversation), `write` (content, `url`, or `from` a path or `path@version`; card facts: `color`, `references`, `size`), `edit`, `move` (rename or regroup; several into one folder at once), `delete` (versions stay). Read before you change. `@library/…` paths are the user's Library | `cw look` · `cw read <ref>` |
+| Look, arrange, show | `view_canvas { mode?: "map" \| "photo", area? }` (an image of the canvas), `read_selection` (what the user selected and sees), `layout_canvas { script }` (move, align, arrange), `show_user { nodeIds? }` (open the canvas; point at cards), `canvas_comment` | `cw selection` · `cw arrange` · `cw open --handoff` · `cw focus` |
+| Making | `generate_text`, `generate_image`, `edit_image`, `generate_video`, `generate_audio`, then `get_task { taskId, waitSeconds? }` | `cw image` · `cw edit` · `cw video` · `cw speech` · `cw music` · `cw wait` |
+| Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action` | [references/cli.md](references/cli.md) |
+| The user's own files | `write { path, upload: { fileName, contentType, sizeBytes } }` → run its `command` (an HTTP PUT of the file), then `write { path, uploadId }` | `cw upload <file>` |
+
+Work across many files, or with your own tools (a script, Python, your editor): `cw sync <dir> --watch` keeps the
+canvas's folder as a directory here (Flowith Next for now), and what you change there goes back as versions under
+your name ([references/folder.md](references/folder.md)). Keep the file tools for a few files and for what a
+directory doesn't hold: who made a card and from what, its conversation and history, links, colours, sizes, the
+Library.
 
 ## Templates: from what the user asked to the film on their computer
 
@@ -94,7 +101,7 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    (`timeline_action` preview) and decide shot by shot: crop when the subject stays whole, extend or make
    it again at the new shape when it would not. Say which and why in a line, price what costs and ask once.
 6. **Their brand.** When they give a brand (name, logo, colours) and want it remembered, `save_brand`
-   (the logo as a Flowith file: `import_media` it, then its `url`). It is on their Flowith account: every
+   (the logo as a Flowith file: `write` it with `upload`, then its `url`). It is on their Flowith account: every
    chat, every agent and the cut editor have it after.
 
 **Opening a page** (the gallery, a canvas `show_user` finds closed, a top-up): with a side browser beside
@@ -157,11 +164,12 @@ user's own browser once there is something to look at: `open '<handoffUrl>'` on 
 Linux, `start` on Windows. Skip it for list, account, model or price lookups, or when the user wants
 headless work.
 
-- **MCP**: `open_canvas { canvasId }` (after `create_canvas` too: that answer has no `handoffUrl`).
-  Open its `handoffUrl` in the host's side browser: it signs that tab in as the user and shows the
-  canvas laid out for a side pane. It works once, within `expiresIn` seconds; call `open_canvas` again
-  rather than reusing it, and never paste it into the chat (`url` is the link to share). No
-  `handoffUrl` in the answer: open `url`, and the user signs in to Flowith in that tab once.
+- **MCP**: `show_user { canvasId }` (after `create_canvas` too: that answer has no `handoffUrl`). With
+  the canvas closed it answers `url` and `handoffUrl`: open `handoffUrl` in the host's side browser; it
+  signs that tab in as the user and shows the canvas laid out for a side pane. It works once, within
+  `expiresIn` seconds; call `show_user` again rather than reusing it, and never paste it into the chat
+  (`url` is the link to share). No `handoffUrl` in the answer: open `url`, and the user signs in to
+  Flowith in that tab once. With the canvas open, `show_user { canvasId, nodeIds }` points at cards.
 - **CLI**: `cw new "Title" --json` or `cw open --handoff --canvas <ref|url> --json` returns
   `browserHandoff.url`, a plain canvas link; the user signs in to Flowith in that tab once.
 
@@ -172,7 +180,7 @@ there live as you make them. Sign-in prompts and hosts without a browser:
 ## The loop
 
 1. **Find the canvas and the source cards**: the canvas the user named or has open (`list_canvases`),
-   the cards they described (`find_canvas_nodes`, `read_canvas`). Read the canvas before building on it;
+   the cards they described (`list` with `match`, then `read`). Read the canvas before building on it;
    keep its `canvasId` for every later call of a multi-step task.
 2. **Make it**: start every generation the request needs, each with a short `title`, beside its source
    (`near: <ref>`), then wait on their tasks with `get_task`.
@@ -183,7 +191,7 @@ there live as you make them. Sign-in prompts and hosts without a browser:
 ## Rules
 
 1. **Build on the user's cards.** When they say "this one" or "the ones I selected", find the exact card
-   (`find_canvas_nodes`, `read_canvas` with `refs`; CLI: `cw selection`), or ask. Place results beside
+   (`read_selection`, or `list` and `read`; CLI: `cw selection`), or ask. Place results beside
    their source (`near`); where a tool takes references or first frames, pass the source cards so the
    canvas links result to source.
 2. **See every result before you report it.** Say what you see; never describe a picture you haven't

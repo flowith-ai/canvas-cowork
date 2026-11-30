@@ -28,8 +28,8 @@ Install Flowith Next in this agent by following https://next-gen.flowith.io/agen
 Naming the host also works (`Install Flowith in Codex by following …`). [INSTALL.md](./INSTALL.md) tells the agent how to set itself up; [hosts/install.json](./hosts/install.json) has every prompt, command and link for the website.
 <!-- /generated:prompts -->
 
-The agent installs Flowith for itself (only for the app you are using), you click **Allow** once on
-flowith.io, and it goes on to your task.
+The agent installs Flowith for itself (only for the app you are using) and goes on to your task. Copied
+from flowith.io, the line connects your account by itself; otherwise you click **Allow** once there.
 
 ## Install by hand
 
@@ -40,10 +40,12 @@ flowith.io, and it goes on to your task.
 |---|---|
 | Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith`<br>then `/reload-plugins`: your agent opens the sign-in page |
 | Codex | `codex plugin marketplace add flowith-ai/canvas-cowork`<br>`codex plugin add flowith@flowith`<br>`codex mcp login flowith` |
-| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4wIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19) |
+| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4zIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19) |
 | Antigravity | `agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith` |
+| WorkBuddy | add the `flowith` entry to `~/.workbuddy/mcp.json` (INSTALL.md) |
+| DeepSeek Harness | the skill + CLI below |
 
-Sign-in happens on first use: the host opens flowith.io and you click **Allow** once.
+Sign-in happens on first use: the host opens flowith.io, which connects at once if you copied the line there; otherwise you click **Allow** once.
 
 ### Skill + CLI (hosts that can't add a remote MCP server)
 
@@ -51,6 +53,7 @@ Sign-in happens on first use: the host opens flowith.io and you click **Allow** 
 - Codex: `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y`
 - Cursor: `npx -y skills add flowith-ai/canvas-cowork -g -a cursor -y`
 - Antigravity: `npx -y skills add flowith-ai/canvas-cowork -g -a antigravity -y`
+- DeepSeek Harness: `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y`
 <!-- /generated:install -->
 
 ## The CLI

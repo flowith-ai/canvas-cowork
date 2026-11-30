@@ -31,7 +31,12 @@ describe("host packages", () => {
 		test(`${channel.id}: Claude Code plugin`, () => {
 			const dir = `plugins/claude-code/${channel.id}`;
 			expect(parse(`${dir}/.claude-plugin/plugin.json`)).toMatchObject({ name: channel.id, version: m.version });
-			expect(parse(`${dir}/.mcp.json`).mcpServers[channel.id]).toEqual({ type: "http", url: channel.mcpUrl, headers: headers("claude-code", "claude-code-plugin") });
+			const servers = parse(`${dir}/.mcp.json`).mcpServers;
+			expect(Object.keys(servers)).toEqual(["flowith"]);
+			expect(servers.flowith).toEqual({ type: "http", url: channel.mcpUrl, headers: headers("claude-code", "claude-code-plugin") });
+			// Claude Code offers "Yes, and don't ask again" only while "plugin:<plugin>:<server> — <title>" is under 48
+			// columns: a tool title of 17 characters must still fit (creater-agent keeps its titles within that).
+			expect(`plugin:${channel.id}:flowith — ${"x".repeat(17)}`.length).toBeLessThan(48);
 			expect(files.get(`${dir}/skills/flowith/SKILL.md`)).toStartWith("---\nname: flowith\n");
 			const entry = parse(".claude-plugin/marketplace.json").plugins.find((p: { name: string }) => p.name === channel.id);
 			expect(entry.source).toBe(`./${dir}`);
@@ -68,6 +73,22 @@ describe("host packages", () => {
 			expect(JSON.parse(Buffer.from(link.searchParams.get("config")!, "base64").toString())).toEqual({ url: channel.mcpUrl, headers: headers("cursor", "cursor-deeplink") });
 		});
 	}
+
+	test("only a channel whose server has templates gets the templates section and the template onboarding", () => {
+		expect(m.channels.find((c) => c.id === "flowith")?.templates).toBeFalsy();
+		expect(m.channels.find((c) => c.id === "flowith-next")?.templates).toBe(true);
+		for (const host of ["claude-code", "codex", "antigravity"]) {
+			for (const channel of m.channels) {
+				const skill = files.get(`plugins/${host}/${channel.id}/skills/flowith/SKILL.md`)!;
+				const onboarding = files.get(`plugins/${host}/${channel.id}/skills/get-started/SKILL.md`)!;
+				expect(skill.includes("## Templates:"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
+				expect(onboarding.includes("get_template"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
+				if (channel.templates) expect(skill.indexOf("## Templates:")).toBeLessThan(skill.indexOf("## Steps that need the canvas open"));
+			}
+		}
+		// The repo's own SKILL.md (the skills CLI installs it as is) stays flowith.io's.
+		expect(readFileSync(join(ROOT, "SKILL.md"), "utf8")).not.toContain("## Templates:");
+	});
 
 	test("every package of one host is the same apart from its channel", () => {
 		const [a, b] = m.channels;
@@ -117,5 +138,36 @@ describe("host packages", () => {
 			expect(install).not.toContain(`claude plugin install ${prod.id}@`);
 			expect(readme).not.toContain(`claude plugin install ${prod.id}@`);
 		}
+	});
+
+	// 作品模板闭环 甲: each host asks the user as little as it can.
+	test("Codex installs and signs in with one escalated call, Claude Code installs with one Bash call", () => {
+		for (const channel of m.channels) {
+			const codex = mcpInstall(m, "codex", channel);
+			expect(codex.oneCall).toBe(codex.commands.join("; "));
+			expect(codex.oneCall!.endsWith(`codex mcp login ${channel.id}`)).toBe(true);
+			expect(mcpInstall(m, "claude-code", channel).oneCall).toBe(`claude plugin marketplace add ${m.repository.github}; claude plugin install ${channel.id}@${m.marketplace.name}`);
+		}
+		const install = files.get("INSTALL.md")!;
+		expect(install).toContain("Run this as **one** shell call, so the user approves once");
+		expect(install).toContain("Never split it into three calls");
+		// The sign-in step never tells the user to click Allow before the page asks: a fresh copy needs no click.
+		expect(install).not.toContain("click Allow there (sign up first");
+		expect(install).toContain("If it asks, sign in and click Allow");
+	});
+
+	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill + CLI", () => {
+		expect(m.hosts.map((host) => host.id)).toEqual(["claude-code", "codex", "cursor", "antigravity", "workbuddy", "deepseek-harness"]);
+		const install = files.get("INSTALL.md")!;
+		const json = parse("hosts/install.json");
+		for (const channel of m.channels) {
+			const workbuddy = mcpInstall(m, "workbuddy", channel);
+			expect(workbuddy.config).toEqual({ path: "~/.workbuddy/mcp.json", entry: { type: "http", url: channel.mcpUrl, headers: { "x-flowith-mcp-client": "workbuddy", "x-flowith-plugin-version": m.version, "x-flowith-install-source": "workbuddy-mcp-json" } } });
+			expect(mcpInstall(m, "deepseek-harness", channel).cliOnly).toBe(true);
+			expect(Object.keys(json.channels.find((c: { id: string }) => c.id === channel.id).hosts)).toEqual(m.hosts.map((host) => host.id));
+		}
+		expect(install).toContain("### WorkBuddy");
+		expect(install).toContain("### DeepSeek Harness");
+		expect(install).toContain("`npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skills CLI has no DeepSeek Harness id");
 	});
 });

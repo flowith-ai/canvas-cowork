@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/flowith-ai/canvas-cowork/security/advisories/new
+    about: Privately, please, never in a public issue.
+  - name: Flowith help
+    url: https://flowith.io
+    about: For your account, credits and the Flowith app itself.

@@ -12,7 +12,7 @@
 | `get_task` keeps saying `generating` | Clips take 1 to 8 minutes: keep calling it (`waitSeconds: 50`). Don't send the generation again; it is running on Flowith |
 | `get_task` says `failed` | Read its `message`: rephrase or pick another model for a refusal, top up for credits (`topUpUrl`) |
 | The hosted server answers 404 | It isn't live for that site yet: use the CLI ([cli](cli.md)) |
-| `handoffUrl` shows "link expired" | It works once, within `expiresIn` seconds: call `open_canvas` again |
+| `handoffUrl` shows "link expired" | It works once, within `expiresIn` seconds: call `show_user` again |
 
 ## CLI errors
 

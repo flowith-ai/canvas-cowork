@@ -42,7 +42,7 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    (`timeline_action` preview) and decide shot by shot: crop when the subject stays whole, extend or make
    it again at the new shape when it would not. Say which and why in a line, price what costs and ask once.
 6. **Their brand.** When they give a brand (name, logo, colours) and want it remembered, `save_brand`
-   (the logo as a Flowith file: `import_media` it, then its `url`). It is on their Flowith account: every
+   (the logo as a Flowith file: `write` it with `upload`, then its `url`). It is on their Flowith account: every
    chat, every agent and the cut editor have it after.
 
 **Opening a page** (the gallery, a canvas `show_user` finds closed, a top-up): with a side browser beside

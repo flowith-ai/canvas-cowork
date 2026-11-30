@@ -23,11 +23,20 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    ones priced on the canvas too), and ask once; never leave a stage's price for later. On their yes,
    `open_budget` with that total and pass its `budgetId` to every paid call: what fits runs without asking
    again. Short of credits: it hands back a top-up page; open it as below and wait for it as below.
+   **Except a stage with `quoteAlone`** (做同款's 拆镜): how many shots there are is known only once it
+   runs, so never guess a total before it. Call its tool without `confirm` (it answers its fixed price),
+   tell the user that price in one line and that the rest is priced from the shots it finds, and on their
+   yes call it again with `confirm`. Then `quote_plan` the rest with the real count and lengths, and ask
+   once for that total as above. Nothing of the rest is made before that yes.
 4. **Make it, check it, hand it over.** Run the stages in order (a stage with a gate: show it and wait for
-   their ok). Run every check and fix a failed shot alone. Export the finished piece and **save the files
-   on the user's computer** with your own tools, named after the piece: in the project you're working in
-   (a `marketing/` folder unless they name one), else their Downloads folder. Say each path, what it
-   spent and the canvas link (the editable project stays there).
+   their ok). Run every check and fix a failed shot alone: look at a cut with `timeline_action` preview
+   (one sheet of the moments you name, as the export paints them), not by downloading the film and pulling
+   frames with ffmpeg in a shell, which asks the user at every command. If preview says it isn't
+   available, read the cut back and check the parts you touched. Export the finished piece: its answer's
+   `files` give each file's download `url`, so save from that without reading the canvas for it. **Save
+   the files on the user's computer** with your own tools, named after the piece: in the project you're
+   working in (a `marketing/` folder unless they name one), else their Downloads folder. Say each path,
+   what it spent and the canvas link (the editable project stays there).
 5. **Changes after.** Words (subtitles, titles) are edited on the cut, never regenerated, and cost
    nothing. Another shape or length (a 16:9 of a 9:16 film): don't assume a method. Look at the cut
    (`timeline_action` preview) and decide shot by shot: crop when the subject stays whole, extend or make
@@ -39,6 +48,10 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
 **Opening a page** (the gallery, a canvas `show_user` finds closed, a top-up): with a side browser beside
 you, open its `handoffUrl` there (the narrow side-tab layout; it signs that browser in). With none (Claude
 Code in a terminal), open its `url` in the user's own browser; never `handoffUrl` there.
+
+**One canvas, one tab.** Once a canvas is open (you opened it, or the user has it open), bring it to the
+front with `show_user`; never open its link again. A second tab of the same canvas sits behind the one the
+user works in, and edits that land there (a cut, its preview) never show.
 
 **Waiting for the user** (a pick in the gallery, a payment on the top-up page): once the page is open,
 say one line ("pick one and I'll make it", "once it's paid I'll go on"), then

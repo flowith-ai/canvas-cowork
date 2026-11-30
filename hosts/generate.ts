@@ -126,6 +126,28 @@ const channelDescription = (m: Manifest, channel: Channel) =>
 /** The templates section a channel with templates gets, placed before this heading of SKILL.md. */
 const TEMPLATES_FRAGMENT = "hosts/skill-templates.md";
 const TEMPLATES_BEFORE = "## Steps that need the canvas open\n";
+/**
+ * What a channel with templates adds to the skill's description, the words a host loads it by: a developer's ask
+ * names no canvas or picture (11-29: "make a 30-second launch video for our app", said in an app's repo, never loaded
+ * the skill, and Claude Code wrote its own animation instead).
+ */
+export const TEMPLATES_TRIGGER =
+	'Also use it for a finished piece made from a template: a launch, promo or product video for an app or website ("make a 30-second launch video for our app", 发布片, 宣传视频, 产品视频, 宣传片), a product ad or shop pictures, or 做同款 of a video they like.';
+
+/** The skill's front matter `description: >` block with `line` added at its end, wrapped as its lines are. */
+function withDescriptionLine(source: string, line: string): string {
+	const block = /^(---\nname: [^\n]+\ndescription: >\n(?: {2}[^\n]*\n)+)/;
+	if (!block.test(source))
+		throw new Error("SKILL.md's front matter must have a folded `description: >` right after `name:`.");
+	const words = line.split(" ");
+	const lines: string[] = [];
+	for (const word of words) {
+		const last = lines.at(-1);
+		if (last !== undefined && `${last} ${word}`.length <= 102) lines[lines.length - 1] = `${last} ${word}`;
+		else lines.push(word);
+	}
+	return source.replace(block, (head) => `${head}${lines.map((text) => `  ${text}\n`).join("")}`);
+}
 
 /** The craft skill (SKILL.md and its references), named for the plugin, and the onboarding skill, for one channel. */
 function skillFiles(m: Manifest, root: string, channel: Channel): Record<string, string> {
@@ -142,6 +164,7 @@ function skillFiles(m: Manifest, root: string, channel: Channel): Record<string,
 			TEMPLATES_BEFORE,
 			`${readFileSync(join(root, TEMPLATES_FRAGMENT), "utf8")}${TEMPLATES_BEFORE}`,
 		);
+		source = withDescriptionLine(source, TEMPLATES_TRIGGER);
 	}
 	files[`skills/${m.skill.name}/SKILL.md`] = source.replace(/^---\nname: [^\n]+\n/, `---\nname: ${m.skill.name}\n`);
 	for (const name of readdirSync(join(root, m.skill.references))

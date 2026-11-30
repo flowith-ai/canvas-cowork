@@ -125,6 +125,11 @@ describe("host packages", () => {
 				expect(onboarding.includes("get_template"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
 				if (channel.templates)
 					expect(skill.indexOf("## Templates:")).toBeLessThan(skill.indexOf("## Steps that need the canvas open"));
+				// The words a host loads the skill by: a developer's launch video names no canvas (11-29).
+				const description = skill.slice(0, skill.indexOf("\n---\n", 4));
+				expect(description.includes("launch, promo or product video"), `${host}/${channel.id}`).toBe(
+					Boolean(channel.templates),
+				);
 			}
 		}
 		// The repo's own SKILL.md (the skills CLI installs it as is) stays flowith.io's.

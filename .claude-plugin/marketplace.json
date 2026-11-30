@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Flowith for Claude Code",
-    "version": "2.0.5"
+    "version": "2.0.6"
   },
   "plugins": [
     {
       "name": "flowith",
       "source": "./plugins/claude-code/flowith",
       "description": "Make pictures, clips, voice and music as cards on your Flowith canvas, from your own agent: the same tools, prices and credits as Flo.",
-      "version": "2.0.5",
+      "version": "2.0.6",
       "author": {
         "name": "Flowith",
         "url": "https://flowith.io"
@@ -36,7 +36,7 @@
       "name": "flowith-next",
       "source": "./plugins/claude-code/flowith-next",
       "description": "Make pictures, clips, voice and music as cards on your Flowith canvas, from your own agent: the same tools, prices and credits as Flo. Flowith Next: next-gen.flowith.io, for internal testing of the hosted MCP.",
-      "version": "2.0.5",
+      "version": "2.0.6",
       "author": {
         "name": "Flowith",
         "url": "https://flowith.io"

@@ -50,9 +50,10 @@ but the account ones takes `canvasId`. The server's own list and descriptions wi
 
 Work across many files, or with your own tools (a script, Python, your editor): `cw sync <dir> --watch` keeps the
 canvas's folder as a directory here (Flowith Next for now), and what you change there goes back as versions under
-your name ([references/folder.md](references/folder.md)). Keep the file tools for a few files and for what a
-directory doesn't hold: who made a card and from what, its conversation and history, links, colours, sizes, the
-Library.
+your name ([references/folder.md](references/folder.md)). When you and someone else changed the same lines, the file
+is held there with git-style `<<<<<<<` markers and nothing of it reaches the canvas until you resolve them. Keep the
+file tools for a few files and for what a directory doesn't hold: who made a card and from what, its conversation and
+history, links, colours, sizes, the Library.
 
 ## Steps that need the canvas open
 

@@ -22,9 +22,12 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { obj, str } from "./desk.ts";
 import { CliError, type Api, worker, workerResponse } from "./http.ts";
 
 export const STATE_FILE = ".flowith-folder.json";
+/** Where this computer's copy of a held file that can't take conflict markers (a picture) waits. It never goes back. */
+export const CONFLICTS_DIR = ".flowith-conflicts";
 
 /** What a hand-back leaves out, as runs' deliveries do (flo-workers src/helpers/canvas-folder/paths.ts). */
 const SKIP_DIRS = new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache"]);
@@ -56,7 +59,39 @@ export interface FolderState {
 	 * `files` is the file as of that version (none: it wasn't there).
 	 */
 	stale?: Record<string, number | null>;
+	/** Files held here after a clash, until resolved: nothing of them reached the folder. */
+	held?: Record<string, Held>;
 	syncedAt: string;
+}
+
+/**
+ * A file held here: the folder refused this computer's change because its own file changed the same lines (or is
+ * another picture). Its record (`files`) is the folder's file, so once resolved it goes back on the folder's latest,
+ * not on the version the clash came from (that would clash again).
+ */
+export interface Held {
+	/** The folder's file at the path when the clash came back (null: none): what the markers were written against. */
+	head: string | null;
+	/** A text file holding the clash between conflict markers: not handed back while a marker line is left. */
+	markers?: true;
+	/** Where this computer's copy went, for a file that can't take markers: under `.flowith-conflicts/`. */
+	yoursAt?: string;
+}
+
+/** A held file as a round reports it. */
+export interface HeldReport {
+	path: string;
+	/** Whether it still has conflict markers to resolve. */
+	markers: boolean;
+	yoursAt?: string;
+}
+
+/** One file the folder refused to merge (409 `{ error: "clash", clashes }`). */
+interface Clash {
+	path: string;
+	head: string | null;
+	/** The three-way merge with git-style markers, for a text file. */
+	text?: string;
 }
 
 interface Version {
@@ -88,6 +123,8 @@ export interface Round {
 	seq: number | null;
 	pushed: Pushed | null;
 	pulled: Pulled;
+	/** Files held here, waiting to be resolved (this round's clashes and earlier ones). */
+	held: HeldReport[];
 }
 
 /**
@@ -164,7 +201,7 @@ export function scanDirectory(dir: string, known: Record<string, Known> = {}): M
 		for (const entry of readdirSync(at, { withFileTypes: true })) {
 			const full = join(at, entry.name);
 			if (entry.isDirectory()) {
-				if (!SKIP_DIRS.has(entry.name)) walk(full);
+				if (!SKIP_DIRS.has(entry.name) && !(at === dir && entry.name === CONFLICTS_DIR)) walk(full);
 				continue;
 			}
 			if (!entry.isFile() || SKIP_FILES.has(entry.name) || entry.name.endsWith(".flowith-tmp")) continue;
@@ -197,6 +234,62 @@ export function localChanges(state: FolderState, scanned: Map<string, Known>) {
 		if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
 	for (const path of Object.keys(state.files)) if (!scanned.has(path)) deleted.push(path);
 	return { changed, deleted };
+}
+
+/** A conflict marker line as git writes them: seven `<`, `=` or `>`, then a space or the line's end. */
+const MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
+
+/** Whether a file still has a conflict marker line (a missing or unreadable file has none). */
+export function hasMarkers(file: string): boolean {
+	try {
+		return MARKER_LINE.test(readFileSync(file, "utf8"));
+	} catch {
+		return false;
+	}
+}
+
+const fileOf = (dir: string, path: string) => join(dir, ...path.split("/"));
+
+/**
+ * What a round would hand back: the changes since the record, less held files that still have conflict markers
+ * (`waiting`): those stay here until resolved.
+ */
+export function handBack(dir: string, state: FolderState, scanned = scanDirectory(dir, state.files)) {
+	const { changed, deleted } = localChanges(state, scanned);
+	const waiting = changed
+		.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf(dir, path)))
+		.map(({ path }) => path);
+	return { changed: changed.filter(({ path }) => !waiting.includes(path)), deleted, waiting };
+}
+
+/** Whether a held file is resolved: its markers gone and nothing left to hand back, or a set-aside copy dealt with. */
+function resolved(dir: string, state: FolderState, path: string, held: Held): boolean {
+	if (held.yoursAt) return !existsSync(fileOf(dir, held.yoursAt));
+	const file = fileOf(dir, path);
+	if (!existsSync(file)) return !(path in state.files);
+	return !hasMarkers(file) && sha256(readFileSync(file)) === state.files[path]?.hash;
+}
+
+/** The held files as a round reports them. */
+export function heldReport(dir: string, state: FolderState): HeldReport[] {
+	return Object.entries(state.held ?? {})
+		.sort(([a], [b]) => a.localeCompare(b))
+		.map(([path, held]) => ({
+			path,
+			markers: Boolean(held.markers) && hasMarkers(fileOf(dir, path)),
+			...(held.yoursAt ? { yoursAt: held.yoursAt } : {}),
+		}));
+}
+
+/**
+ * Whether a round has something to do here: changes to hand back, files kept last round, or a held file resolved
+ * meanwhile. Held files still waiting on their markers don't count: they stay here until resolved.
+ */
+export function dueHere(dir: string, state: FolderState): boolean {
+	const local = handBack(dir, state);
+	if (local.changed.length || local.deleted.length) return true;
+	if (Object.keys(state.stale ?? {}).some((path) => !local.waiting.includes(path))) return true;
+	return Object.entries(state.held ?? {}).some(([path, held]) => resolved(dir, state, path, held));
 }
 
 const base = (canvasId: string) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
@@ -237,7 +330,8 @@ function writeWhole(file: string, bytes: Uint8Array) {
 /**
  * Brings the directory to version `seq` (null: the folder is empty). A file left as the record has it takes the
  * version's; one changed here as well is kept as it is here (it goes up next round, merged there); one the version
- * deleted goes unless changed here.
+ * deleted goes unless changed here. A held file stays as it is here, on the version's file when that is still the one
+ * its clash was written against.
  */
 export async function pull(
 	api: Api,
@@ -254,7 +348,8 @@ export async function pull(
 	const unchangedHere = (path: string) => local.get(path)?.hash === state.files[path]?.hash && !(path in stale);
 	/** Kept as it is here: it goes up next round on the version it was changed from (the round's start, or earlier). */
 	const keep = (path: string) => {
-		pulled.kept.push(path);
+		// A held file is reported as held, not as kept.
+		if (!state.held?.[path]) pulled.kept.push(path);
 		if (!(path in stale)) stale[path] = start.stale?.[path] ?? start.seq;
 		const before = start.files[path];
 		if (before) files[path] = before;
@@ -265,6 +360,14 @@ export async function pull(
 		const here = local.get(file.path);
 		if (here?.hash === file.hash) {
 			files[file.path] = here;
+			delete stale[file.path];
+			continue;
+		}
+		// Held here against the folder's file that this version still has: that file is its record, so once resolved it
+		// goes up on this version. (Changed there since, it is kept like any file changed on both sides: it goes up on
+		// the version it was changed from, and the folder merges it, or refuses it again, with what changed meanwhile.)
+		if (here && state.held?.[file.path]?.head === file.hash) {
+			delete stale[file.path];
 			continue;
 		}
 		// Changed here since the last round (or made here under a path the folder now has too): not overwritten.
@@ -302,23 +405,52 @@ export async function pull(
 	return { state: next, pulled };
 }
 
+/** The clashes of a commit the folder refused (409 `{ error: "clash", clashes }`), or undefined for any other failure. */
+function clashesOf(e: unknown): Clash[] | undefined {
+	if (!(e instanceof CliError) || e.status !== 409) return undefined;
+	const body = obj(e.data);
+	if (body?.error !== "clash" || !Array.isArray(body.clashes)) return undefined;
+	return body.clashes.flatMap((item: unknown): Clash[] => {
+		const path = str(obj(item)?.path);
+		if (!path) return [];
+		const text = str(obj(item)?.text);
+		return [{ path, head: str(obj(item)?.head) ?? null, ...(text !== undefined ? { text } : {}) }];
+	});
+}
+
+/** A free place under `.flowith-conflicts/` for this computer's copy of a file: its own path, or `<stem> (2)<ext>`… */
+function conflictCopyPath(dir: string, path: string): string {
+	const slash = path.lastIndexOf("/");
+	const dot = path.lastIndexOf(".");
+	const [stem, ext] = dot > slash + 1 ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
+	for (let n = 1; ; n++) {
+		const copy = `${CONFLICTS_DIR}/${n > 1 ? `${stem} (${n})${ext}` : path}`;
+		if (!existsSync(fileOf(dir, copy))) return copy;
+	}
+}
+
 /**
  * Hands what changed here back as one version made on the record's version (several commits of at most a thousand
  * changes for a very large change, each on the one before). Returns null when nothing changed here.
+ *
+ * Every commit asks the folder to refuse a clash (`clash: "refuse"`): when a change would clash with the folder's own,
+ * nothing of that commit lands and the clashing files are held here. A text file takes the merge with conflict markers
+ * the folder sends; any other file (a picture) goes to `.flowith-conflicts/<path>`, leaving its path to the folder's
+ * file (the round's pull brings it). The rest of the commit is sent again at once, so it still lands. A folder that
+ * doesn't know `clash` answers as before: it keeps both copies of a conflict (`conflicts`, `keptAs`).
  */
 export async function push(
 	api: Api,
 	dir: string,
 	state: FolderState,
 	opts: { agent: string; message?: string },
-): Promise<{ pushed: Pushed; sent: Record<string, Known | null> } | null> {
-	const scanned = scanDirectory(dir, state.files);
-	const { changed, deleted } = localChanges(state, scanned);
+): Promise<{ pushed: Pushed; sent: Record<string, Known | null>; held: Record<string, Held> } | null> {
+	const { changed, deleted } = handBack(dir, state, scanDirectory(dir, state.files));
 	if (!changed.length && !deleted.length) return null;
-	const sent: Record<string, Known | null> = {};
+	/** Each change as it went up: the file's hash and size, or null for a deletion. */
+	const uploaded: Record<string, Known | null> = {};
 	for (const file of changed) {
-		const full = join(dir, ...file.path.split("/"));
-		const bytes = readFileSync(full);
+		const bytes = readFileSync(fileOf(dir, file.path));
 		// Read again: a file being written now goes up as it is when sent, and is checked again next round.
 		const hash = sha256(bytes);
 		file.hash = hash;
@@ -328,9 +460,9 @@ export async function push(
 			body: new Uint8Array(bytes),
 			timeoutMs: 300_000,
 		});
-		sent[file.path] = { hash, size: bytes.byteLength };
+		uploaded[file.path] = { hash, size: bytes.byteLength };
 	}
-	for (const path of deleted) sent[path] = null;
+	for (const path of deleted) uploaded[path] = null;
 	type Change = { path: string; hash: string; size: number } | { path: string; delete: true };
 	// Each change goes up on the version it was made from: the record's, or an older one for a file kept last round.
 	const byBase = new Map<number | null, Change[]>();
@@ -340,39 +472,70 @@ export async function push(
 	};
 	for (const { path, hash, size } of changed) add(path, { path, hash, size });
 	for (const path of deleted) add(path, { path, delete: true });
-	const pushed: Pushed = {
-		seq: state.seq,
-		changed: changed.length + deleted.length,
-		merged: false,
-		conflicts: [],
-		unchanged: true,
+	const pushed: Pushed = { seq: state.seq, changed: 0, merged: false, conflicts: [], unchanged: true };
+	const sent: Record<string, Known | null> = {};
+	const held: Record<string, Held> = {};
+	/** Holds a clash here. A file changed here again since it went up is left as it is: it goes up again next round. */
+	const hold = (clash: Clash) => {
+		const file = fileOf(dir, clash.path);
+		const now = existsSync(file) ? sha256(readFileSync(file)) : null;
+		if (now !== (uploaded[clash.path]?.hash ?? null)) return;
+		if (clash.text !== undefined) {
+			writeWhole(file, new TextEncoder().encode(clash.text));
+			held[clash.path] = { head: clash.head, markers: true };
+			return;
+		}
+		if (now === null) return;
+		const yoursAt = conflictCopyPath(dir, clash.path);
+		mkdirSync(dirname(fileOf(dir, yoursAt)), { recursive: true });
+		renameSync(file, fileOf(dir, yoursAt));
+		held[clash.path] = { head: clash.head, yoursAt };
 	};
 	for (const [from, changes] of [...byBase].sort(([a], [b]) => (a ?? 0) - (b ?? 0))) {
 		// A very large change goes as several commits, each made on the version the one before it made.
 		let on = from;
 		for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
-			const answer = await worker<{
-				seq: number | null;
-				merged: boolean;
-				conflicts: { path: string; keptAs: string }[];
-				unchanged?: boolean;
-			}>(api, `${base(state.canvasId)}/commit`, {
-				json: {
-					base: on,
-					agent: opts.agent,
-					...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
-					changes: changes.slice(at, at + COMMIT_CHANGES_MAX),
-				},
-				timeoutMs: 120_000,
-			});
-			on = answer.seq ?? on;
-			pushed.seq = answer.seq ?? pushed.seq;
-			pushed.merged ||= answer.merged;
-			pushed.conflicts.push(...answer.conflicts);
-			pushed.unchanged &&= Boolean(answer.unchanged);
+			let batch = changes.slice(at, at + COMMIT_CHANGES_MAX);
+			while (batch.length) {
+				let answer: {
+					seq: number | null;
+					merged: boolean;
+					conflicts: { path: string; keptAs: string }[];
+					unchanged?: boolean;
+				};
+				try {
+					answer = await worker(api, `${base(state.canvasId)}/commit`, {
+						json: {
+							base: on,
+							agent: opts.agent,
+							...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
+							clash: "refuse",
+							changes: batch,
+						},
+						timeoutMs: 120_000,
+					});
+				} catch (e) {
+					const clashes = clashesOf(e);
+					const clashed = new Set(clashes?.map(({ path }) => path));
+					const rest = batch.filter(({ path }) => !clashed.has(path));
+					// Refused for something this commit didn't send: not a clash it can hold.
+					if (!clashes || rest.length === batch.length) throw e;
+					for (const clash of clashes) if (batch.some(({ path }) => path === clash.path)) hold(clash);
+					batch = rest;
+					continue;
+				}
+				on = answer.seq ?? on;
+				pushed.seq = answer.seq ?? pushed.seq;
+				pushed.merged ||= answer.merged;
+				pushed.conflicts.push(...answer.conflicts);
+				pushed.unchanged &&= Boolean(answer.unchanged);
+				pushed.changed += batch.length;
+				for (const { path } of batch) sent[path] = uploaded[path] ?? null;
+				break;
+			}
 		}
 	}
-	return { pushed, sent };
+	return { pushed, sent, held };
 }
 
 /** The agent name the folder takes (`^[a-z0-9][a-z0-9-]{0,39}$`): what this computer's agent is called, made to fit. */
@@ -405,23 +568,42 @@ export async function syncRound(
 ): Promise<{ state: FolderState; round: Round }> {
 	const handed = await push(api, dir, state, opts);
 	// What went up is what this directory now holds as of the folder: the folder's version of it (merged, or the newest
-	// beside a conflict copy) replaces it below, unless it changes here again meanwhile.
+	// beside a conflict copy) replaces it below, unless it changes here again meanwhile. A file that didn't go up (held
+	// here, or changed again as it went) keeps the record it had, and the pull keeps it as it is here, on the version it
+	// was changed from (`start`); a file held this round gets the folder's file as its record there instead.
 	let after = state;
 	if (handed) {
 		const files = { ...state.files };
+		const held = { ...state.held };
 		for (const [path, known] of Object.entries(handed.sent)) {
 			if (known) files[path] = known;
 			else delete files[path];
+			delete held[path];
 		}
+		Object.assign(held, handed.held);
 		after = { ...state, files };
 		delete after.stale;
+		delete after.held;
+		if (Object.keys(held).length) after.held = held;
 	}
 	const head = await folderHead(api, state.canvasId);
 	const target = head?.seq ?? handed?.pushed.seq ?? null;
-	const next = await pull(api, dir, after, target, state);
-	writeState(dir, next.state);
+	const pulled = await pull(api, dir, after, target, state);
+	const next = pulled.state;
+	// A held file resolved without anything to hand back (its markers removed to the folder's text, or the copy set
+	// aside deleted to keep the folder's) is no longer held.
+	const held = Object.entries(next.held ?? {}).filter(([path, entry]) => !resolved(dir, next, path, entry));
+	delete next.held;
+	if (held.length) next.held = Object.fromEntries(held);
+	writeState(dir, next);
 	return {
-		state: next.state,
-		round: { base: state.seq, seq: next.state.seq, pushed: handed?.pushed ?? null, pulled: next.pulled },
+		state: next,
+		round: {
+			base: state.seq,
+			seq: next.seq,
+			pushed: handed?.pushed ?? null,
+			pulled: pulled.pulled,
+			held: heldReport(dir, next),
+		},
 	};
 }

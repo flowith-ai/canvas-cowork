@@ -17,29 +17,36 @@ FLOWITH_HOME=~/.flowith-next cw use <canvas>
 | Need | Command |
 |---|---|
 | Bring the folder here, or hand back what you changed and take others' | `sync <dir>` (one round; `<dir>` is made when missing) |
-| Keep it in step while you work | `sync <dir> --watch [--every 10]`: what changes here goes back about a second later, others' versions come down every `--every` seconds. Ctrl-C stops |
+| Keep it in step while you work | `sync <dir> --watch [--every 2]`: what changes here goes back about a second later, others' versions come down within `--every` seconds (2 by default, so you edit what the canvas has). Ctrl-C stops |
 | See what a round would do | `sync <dir> --dry-run`: what would go back, whether there is a newer version; sends nothing |
 | Say why, on the version | `--message "…"` (the folder's history shows it) |
 
 A round hands what changed here back as one version, made on the version the directory was last in step with, then
 takes the folder's latest. The answer says `from` (that version), `seq` (the one it is in step with now),
-`handedBack` (files added, changed or deleted here), `took` and `removed` (files that came down or went).
+`handedBack` (files added, changed or deleted here), `took` and `removed` (files that came down or went), and `held`
+(conflicts waiting here, below).
 
 ## When others changed the same files
 
 - Different files, or different lines of one text file: the folder merges them (`merged: true`); the merged file comes
   down at once.
-- The same lines of one file (a real conflict): the folder keeps both. The newest stays at the path, yours goes beside
-  it as `keptAs`, for example `brief (Claude Code).md`, and both come down. Compare them, keep one, delete the other and
-  `sync` again; or leave it and the user picks on the canvas (Folder → Conflict).
+- The same lines of one file (a real conflict): held here, as git does, and nothing of it reaches the canvas until you
+  resolve it. The file takes conflict markers: your lines between `<<<<<<< yours` and `=======`, the canvas's between
+  `=======` and `>>>>>>> canvas`. The answer lists it in `held` (`markers: true`), and the rest of the round still
+  lands. Edit the file to what should stay and delete the marker lines; the next round (at once with `--watch`) hands
+  it back on the canvas's latest. While a marker line is left, it stays here.
+- A picture (or another file that isn't text) both sides changed: the canvas's stays at its path, yours moves to
+  `.flowith-conflicts/<path>` (`held` with `yoursAt`). Keep one: move yours back over the path to hand it back, or
+  delete it to keep the canvas's.
 - A file you change while a round is taking the folder's latest is never overwritten (`keptHere`): it goes back next
   round, merged with what changed meanwhile.
 
 ## What stays here
 
 `node_modules`, `.venv`, `.git`, `__pycache__`, `.cache` and `.DS_Store` never go back (as with the canvas's own
-runs). `.flowith-folder.json` is the directory's record of which canvas and version it is in step with: leave it. The
-folder holds at most 5,000 files and 500 MB.
+runs), nor does `.flowith-conflicts/` (your copies of held pictures). `.flowith-folder.json` is the directory's record
+of which canvas and version it is in step with, and of the files held: leave it. The folder holds at most 5,000 files
+and 500 MB.
 
 A directory is kept in step with one canvas. A directory that has files and was never synced is not merged into a
 folder that has files too (`FOLDER_NOT_EMPTY`): sync into an empty directory, then copy yours in. Into an empty folder,

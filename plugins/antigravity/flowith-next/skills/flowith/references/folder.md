@@ -1,16 +1,11 @@
-# The canvas folder on this computer (Flowith Next only)
+# The canvas folder on this computer
 
-Each canvas on Flowith Next has a shared, versioned folder of files: Flo, the canvas's Claude Code / Codex cards and
+Each canvas has a shared, versioned folder of files: Flo, the canvas's Claude Code / Codex cards and
 the user's own agents all read and write it, and every change is a new version. `sync` keeps a directory on this
 computer in step with it, so you work on the canvas's files with your own tools, and what you change goes back as a
-version under your name. On flowith.io there is no canvas folder yet: `sync` says `NEXT_GEN_ONLY` and sends nothing.
+version under your name.
 
-Sign in to Flowith Next first, in a home of its own so the flowith.io session stays as it is:
-
-```
-FLOWITH_HOME=~/.flowith-next cw login --site next-gen.flowith.io
-FLOWITH_HOME=~/.flowith-next cw use <canvas>
-```
+Sign in once (`cw login`) and pick the canvas (`cw use <canvas>`, or `--canvas` on each command).
 
 ## Commands
 

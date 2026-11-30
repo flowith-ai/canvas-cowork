@@ -7,7 +7,6 @@ import { canvasOf, context } from "../cli/context.ts";
 import { agentName, log, mode, out } from "../cli/output.ts";
 import { canvasUrl } from "../lib/desk.ts";
 import {
-	assertFolderHost,
 	dueHere,
 	folderAgent,
 	folderHead,
@@ -81,7 +80,7 @@ function roundReport(canvas: { id: string }, url: string, dir: string, round: Ro
 }
 
 /**
- * sync <dir>: keeps a directory on this computer in step with the canvas's shared folder (Flowith Next only), so an
+ * sync <dir>: keeps a directory on this computer in step with the canvas's shared folder, so an
  * agent here works on the canvas's files directly. A round hands what changed here back as one version, made on the
  * version the directory was last in step with (the folder merges it with what changed meanwhile; a real conflict is
  * held here with conflict markers, never put on the canvas), then takes the folder's latest. --watch keeps doing so:
@@ -95,7 +94,6 @@ export async function cmdSync(a: Args) {
 	const dir = resolve(target);
 	const ctx = await context(a);
 	// Before anything is sent: flowith.io has no canvas folder yet.
-	assertFolderHost(ctx.session.workerURL);
 	const canvas = await canvasOf(ctx, a);
 	const url = canvasUrl(ctx.site, canvas.id);
 	let state: FolderState | undefined = readState(dir);
@@ -193,9 +191,7 @@ export async function cmdSync(a: Args) {
 				// A network hiccup or a busy folder is tried again next round; signing out, a refusal or the limits are not.
 				if (
 					e instanceof CliError &&
-					["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "NEXT_GEN_ONLY", "TOO_LARGE", "FOLDER_STATE_INVALID"].includes(
-						e.code,
-					)
+					["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"].includes(e.code)
 				)
 					throw e;
 				log(

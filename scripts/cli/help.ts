@@ -33,8 +33,9 @@ ON CANVAS   (run by the user's open canvas window, as Flo's operations are)
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <refs…>
             stage "scene idea" [--cast refs] · shoot <stage> [--shots all] · do <operation> --input '{…}'
 MODELS      models [image|video|text|audio] · models <id>
-FOLDER      sync <dir> [--watch] [--every 10] [--message "…"]   (Flowith Next) keep a directory in step with the
-            canvas's shared folder: changes here go back as a new version, others' come down
+FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   (Flowith Next) keep a directory in step with the
+            canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
+            here with <<<<<<< markers until resolved
 
 Placement   new cards sit beside --near <card> (or the first --ref card), else in free space; several
             results form one group (--group "name"); --into <group> adds to an existing group.

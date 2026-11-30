@@ -3,6 +3,22 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.9 — 2026-12-01
+
+Both plugins, the root `SKILL.md` and the CLI's `sync` (Flowith Next only, as `sync` is). Koho asked for the canvas
+users see to be precise and real-time when an agent works on its files with `cw sync <dir> --watch`.
+
+- **Changed:** a real conflict is held in the directory, never put on the canvas. When this computer and someone else
+  changed the same lines of a file, the round's commit is refused (`clash: "refuse"`) instead of leaving a second card
+  such as "卖点 (Claude Code)" on the canvas: the file takes git-style markers (`<<<<<<< yours` / `=======` /
+  `>>>>>>> canvas`), the round's answer lists it in `held`, and it goes back on the canvas's latest once the markers
+  are gone. A picture both changed keeps the canvas's at its path and moves yours to `.flowith-conflicts/<path>`,
+  which never goes back. The rest of the round still lands. A Flowith whose folder doesn't refuse clashes yet keeps
+  both copies as before (`conflicts`, `keptAs`).
+- **Changed:** `sync --watch` asks for others' changes every 2 seconds by default (was 10), so the directory has what
+  the canvas has before the agent edits it. Each tick is the folder's small head check; a round runs only when
+  something changed.
+
 ## 2.0.8 — 2026-12-01
 
 Flowith Next only (the `flowith-next` plugins); the `flowith` plugins and the root `SKILL.md` change nothing but their

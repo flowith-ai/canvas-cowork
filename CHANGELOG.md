@@ -3,6 +3,19 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.8 — 2026-12-01
+
+Flowith Next only (the `flowith-next` plugins); the `flowith` plugins and the root `SKILL.md` change nothing but their
+version. From the 11-30 end-to-end retest, which Koho asked to fix on 12-01.
+
+- **Changed:** a video link with 做同款 is `video-remake`, made from the video itself: a post's text about how its
+  author made the clip is context, never the plan, and nothing is made before the breakdown. An agent had followed such
+  a caption and made two pictures, unasked.
+- **Changed:** while a template is made, every paid step waits for a price the user agreed to, however small: without
+  the template's `budgetId` a picture, clip or sound answers `needs_approval` (creater-agent#354).
+- **Changed:** a cloud Agent's card, once delivered, gives its files with their download `url` on read, as an export
+  does (creater-agent#355).
+
 ## 2.0.7 — 2026-11-30
 
 Both plugins and the root `SKILL.md`. The canvas is a folder on flowith.io too since tonight's release, and the hosted

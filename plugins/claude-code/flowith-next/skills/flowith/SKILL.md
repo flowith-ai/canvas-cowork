@@ -73,6 +73,10 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    `get_started`'s three starters by number and title (covers in chat; motion only in the gallery). To
    see them all, `open_templates`, open it as below, say one line ("pick one and I'll make it"), and wait
    for the pick as below. A pick only drafts it: confirm before anything is made.
+   **A video link and 做同款** ("make one like this"): that is `video-remake`, made from the video itself.
+   The post around a link often says how its author made the clip ("made a figure box in ChatGPT, animated
+   it in Kling"): that is context, never your plan. Bring the video in and break it down first; make
+   nothing before that.
 2. **Ask once for what's missing.** Read `brand` first: its name, logo and colours count as given. Then
    `get_template { id, given }` with everything the user already said or gave in the gallery, and ask in
    one message only for what `missing.ask` lists (with its limits) and for consent where `missing.confirm`
@@ -87,12 +91,18 @@ user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow
    tell the user that price in one line and that the rest is priced from the shots it finds, and on their
    yes call it again with `confirm`. Then `quote_plan` the rest with the real count and lengths, and ask
    once for that total as above. Nothing of the rest is made before that yes.
+   While you make a template, no paid step runs before the user agreed to a price, however small: a
+   picture, clip or sound called without the template's `budgetId` answers `needs_approval` with its price.
+   Make it from the recipe within the budget; only for something the user asked for outside the template,
+   tell them its price and, on their yes, pass `approveCredits`.
 4. **Make it, check it, hand it over.** Run the stages in order (a stage with a gate: show it and wait for
    their ok). Run every check and fix a failed shot alone: look at a cut with `timeline_action` preview
    (one sheet of the moments you name, as the export paints them), not by downloading the film and pulling
    frames with ffmpeg in a shell, which asks the user at every command. If preview says it isn't
    available, read the cut back and check the parts you touched. Export the finished piece: its answer's
-   `files` give each file's download `url`, so save from that without reading the canvas for it. **Save
+   `files` give each file's download `url`, so save from that without reading the canvas for it. A cloud
+   Agent's card (a stage that runs Claude Code) gives its delivered `files` with their `url` the same way,
+   once `claude_code_action` read says it is delivered. **Save
    the files on the user's computer** with your own tools, named after the piece: in the project you're
    working in (a `marketing/` folder unless they name one), else their Downloads folder. Say each path,
    what it spent and the canvas link (the editable project stays there).

@@ -5,14 +5,13 @@ It does everything the hosted tools do, plus the canvas tools they don't cover y
 
 ## Running it
 
-| Where | Command |
+| Installed as | Command |
 |---|---|
-| This skill's folder, Node 22.18+ | `node scripts/index.ts <command>` |
-| This skill's folder, Bun 1.1+ | `bun scripts/index.ts <command>` |
-| Anywhere (Node 22.18+, no install) | `npx -y github:flowith-ai/canvas-cowork <command>` |
+| The skill (its folder has `scripts/`), Node 22.18+ or Bun 1.1+ | `node scripts/index.ts <command>` (or `bun scripts/index.ts`) |
+| A plugin (no `scripts/`), Node 22.18+ | `npx -y github:flowith-ai/canvas-cowork <command>` |
 
-Below, `cw` stands for whichever you use (`cw() { node scripts/index.ts "$@"; }`). `cw help` lists every
-command and `cw <command> --help` its flags. Node 22.6 to 22.17 can run it with
+Below, `cw` stands for the one SKILL.md gives you. `cw help` lists every command and `cw <command> --help`
+its flags. In the skill's folder, Node 22.6 to 22.17 can run it with
 `node --experimental-strip-types scripts/index.ts`.
 
 ## First time

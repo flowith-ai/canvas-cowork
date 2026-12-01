@@ -3,6 +3,23 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.15 — 2026-12-01
+
+The skill's words and the CLI's stderr; nothing in what the tools do changes. Koho asked for each agent to read only
+what holds for it, and for the skill to teach craft, not a copy of the server's protocol (the three-agent review,
+2026-12-01).
+
+- **Changed:** the skill no longer copies how a paid call is agreed (`needs_approval`, `quoted`, `approveCredits`,
+  `confirm`): every such answer says in its `message` what to send, and the server's instructions teach budgets. Work
+  of several paid steps is priced once with `quote_plan` and run under `open_budget`'s `budgetId`.
+- **Changed:** one way to run the CLI in each package: a plugin, which carries no `scripts/`, runs the published
+  package (`npx -y github:flowith-ai/canvas-cowork`); the skill runs its own `scripts/index.ts`.
+- **Changed:** cards are named by path on the MCP side (`near` its path, report titles or paths).
+- **Added:** a cut card is its `.cut` file: meeting one, read `.flowith/formats/cut.md` first, and
+  `.flowith/skills/video-editing/SKILL.md` for the craft.
+- **Fixed:** the CLI no longer prints Node's "stripTypeScriptTypes is an experimental feature" warning on every
+  command (agents took it for an error); other warnings still show.
+
 ## 2.0.14 — 2026-12-01
 
 The `flowith` plugins (flowith.io). The work templates are on flowith.io's server (creater-agent #370, hypergpt-frontend

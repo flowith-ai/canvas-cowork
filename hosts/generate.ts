@@ -134,6 +134,14 @@ const TEMPLATES_BEFORE = "## Steps that need the canvas open\n";
 export const TEMPLATES_TRIGGER =
 	'Also use it for a finished piece made from a template: a launch, promo or product video for an app or website ("make a 30-second launch video for our app", 发布片, 宣传视频, 产品视频, 宣传片), a product ad or shop pictures, or 做同款 of a video they like.';
 
+/**
+ * How SKILL.md runs the CLI as the skill (its folder has `scripts/`), and how a plugin's copy runs it: a plugin
+ * carries only the skill's words and references, so its agents run the published package. One way in each.
+ */
+const SKILL_CLI =
+	"`node scripts/index.ts <command>` in this skill's folder (Node 22.18+, or `bun`). Below, `cw` stands\n   for it.";
+const PLUGIN_CLI = "`npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`\n   stands for it.";
+
 /** The skill's front matter `description: >` block with `line` added at its end, wrapped as its lines are. */
 function withDescriptionLine(source: string, line: string): string {
 	const block = /^(---\nname: [^\n]+\ndescription: >\n(?: {2}[^\n]*\n)+)/;
@@ -155,6 +163,9 @@ function skillFiles(m: Manifest, root: string, channel: Channel): Record<string,
 	let source = readFileSync(join(root, m.skill.source), "utf8");
 	if (!/^---\nname: [^\n]+\n/.test(source))
 		throw new Error(`${m.skill.source} must start with front matter whose first line is \`name:\`.`);
+	if (source.split(SKILL_CLI).length !== 2)
+		throw new Error(`${m.skill.source} must say once how the skill runs the CLI: ${SKILL_CLI}`);
+	source = source.replace(SKILL_CLI, PLUGIN_CLI);
 	if (channel.templates) {
 		if (source.split(TEMPLATES_BEFORE).length !== 2)
 			throw new Error(

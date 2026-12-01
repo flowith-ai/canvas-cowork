@@ -23,6 +23,14 @@ if (!process.versions.bun) {
 		process.stderr.write(`canvas-cowork needs Node 22.18 or later (this is ${process.version}), or Bun 1.1+.\n`);
 		process.exit(1);
 	}
+	// Node marks its stripper experimental and says so on stderr at the first file it strips: one line of noise on
+	// every command, which agents reading stderr took for an error. The stripper is what this file is for, so that
+	// one warning is not shown; every other warning still is.
+	const emitWarning = process.emitWarning;
+	process.emitWarning = (warning, ...rest) =>
+		String(warning?.message ?? warning).includes("stripTypeScriptTypes")
+			? undefined
+			: emitWarning.call(process, warning, ...rest);
 	const root = new URL("../", import.meta.url).href;
 	module.registerHooks({
 		load(url, context, nextLoad) {

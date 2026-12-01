@@ -4,8 +4,10 @@
  * conflict is held here with conflict markers (a picture set aside in .flowith-conflicts/), never put on the canvas, and
  * goes back once resolved; a never-synced directory is not merged blind; flowith.io is refused before anything is sent.
  */
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
+	appendFileSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -18,7 +20,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldLine } from "../commands/sync.ts";
-import { type FolderState, folderAgent, pull, push, readState, STATE_FILE, syncRound } from "../lib/folder.ts";
+import {
+	type FolderState,
+	folderAgent,
+	pull,
+	push,
+	readState,
+	STATE_FILE,
+	scanDirectory,
+	syncRound,
+} from "../lib/folder.ts";
 import type { Api } from "../lib/http.ts";
 import { cliCommand, fakeFlowith } from "./fake-flowith.ts";
 
@@ -46,6 +57,17 @@ const until = async (done: () => boolean, ms: number) => {
 		if (Date.now() > end) throw new Error(`Not done in ${ms} ms.`);
 		await Bun.sleep(50);
 	}
+};
+
+/** `sync <dir> --watch` as an agent's terminal runs it: its answers on stdout, its progress on stderr. */
+const watchIn = (f: ReturnType<typeof fake>, dir: string, ...args: string[]) => {
+	const env = { ...process.env, FLOWITH_HOME: f.home, FLOWITH_AGENT: "claude-code" } as Record<
+		string,
+		string | undefined
+	>;
+	delete env.FLOWITH_URL;
+	delete env.FLOWITH_CANVAS;
+	return Bun.spawn(cliCommand("sync", dir, "--watch", ...args), { env, stdout: "pipe", stderr: "pipe" });
 };
 
 /**
@@ -250,13 +272,7 @@ describe("sync <dir>", () => {
 		const f = fake();
 		f.folder.write({ "a.md": "a\n" });
 		const dir = directory();
-		const env = { ...process.env, FLOWITH_HOME: f.home, FLOWITH_AGENT: "claude-code" } as Record<
-			string,
-			string | undefined
-		>;
-		delete env.FLOWITH_URL;
-		delete env.FLOWITH_CANVAS;
-		const watching = Bun.spawn(cliCommand("sync", dir, "--watch", "--json"), { env, stdout: "pipe", stderr: "pipe" });
+		const watching = watchIn(f, dir, "--json");
 		try {
 			await until(() => existsSync(join(dir, "a.md")), 10_000);
 			f.folder.write({ "b.md": "b\n" });
@@ -342,6 +358,126 @@ describe("sync <dir>", () => {
 		);
 		expect(await f.run("sync", dir)).toMatchObject({ code: 1, json: { error: "FOLDER_CANVAS_MISMATCH" } });
 		rmSync(dir, { recursive: true });
+	});
+});
+
+describe("beside an agent editing the same directory", () => {
+	test("--watch outlasts the folder not answering: tried again after 2 s, then 4, and it keeps going", async () => {
+		const f = fake();
+		f.folder.write({ "a.md": "a\n" });
+		const dir = directory();
+		const head = (m: string, u: URL) => m === "GET" && /^\/canvas-folder\/[^/]+$/.test(u.pathname);
+		// Down as the watch starts, and again for two of its later looks.
+		f.fail(head);
+		const watching = watchIn(f, dir);
+		try {
+			await until(() => readState(dir)?.seq === 1, 10_000);
+			f.fail(head, 2);
+			f.folder.write({ "b.md": "b\n" });
+			await until(() => existsSync(join(dir, "b.md")), 20_000);
+			expect(watching.exitCode).toBeNull();
+		} finally {
+			watching.kill("SIGINT");
+			await watching.exited;
+		}
+		const progress = await new Response(watching.stderr).text();
+		expect(progress).toContain("The folder didn't answer (GET /canvas-folder/");
+		expect(progress).toMatch(/This round didn't go through \(.*HTTP 503.*\); trying again in 2 s\./);
+		expect(progress).toContain("trying again in 4 s.");
+	}, 40_000);
+
+	test("a file deleted between the directory's listing and the look at it isn't there this time; nothing fails", () => {
+		const dir = directory();
+		write(dir, "a.md", "a\n");
+		write(dir, "gone.md", "going\n");
+		write(dir, "sub/b.md", "going with its folder\n");
+		const { statSync, readdirSync } = fs;
+		// Deleted just as the scan gets to it, after the listing named it.
+		const stat = spyOn(fs, "statSync").mockImplementation(((file: string, ...rest: any[]) => {
+			if (file.endsWith("gone.md")) unlinkSync(file);
+			return (statSync as any)(file, ...rest);
+		}) as any);
+		const list = spyOn(fs, "readdirSync").mockImplementation(((at: string, ...rest: any[]) => {
+			if (at.endsWith("sub")) rmSync(at, { recursive: true });
+			return (readdirSync as any)(at, ...rest);
+		}) as any);
+		try {
+			expect([...scanDirectory(dir).keys()]).toEqual(["a.md"]);
+		} finally {
+			stat.mockRestore();
+			list.mockRestore();
+		}
+	});
+
+	test("a stop hands back what was saved just before it, then says it stopped; a second stop doesn't wait", async () => {
+		const f = fake();
+		f.folder.write({ "a.md": "a\n" });
+		const dir = directory();
+		const watching = watchIn(f, dir, "--json");
+		await until(() => readState(dir)?.seq === 1, 10_000);
+		write(dir, "a.md", "a, saved just before the stop\n");
+		watching.kill("SIGTERM");
+		expect(await watching.exited).toBe(0);
+		expect(f.folder.text("a.md")).toBe("a, saved just before the stop\n");
+		expect(f.folder.commits.at(-1)).toMatchObject({ base: 1, agent: "claude-code" });
+		const answers = (await new Response(watching.stdout).text()).trim().split("\n");
+		expect(JSON.parse(answers.at(-1)!)).toMatchObject({ seq: 2, stopped: true });
+
+		// Stopped again while a round waits on the folder: it ends at once.
+		write(dir, "a.md", "a, saved again\n");
+		const commit = f.hold((m, u) => m === "POST" && u.pathname.endsWith("/commit"));
+		const again = watchIn(f, dir, "--json");
+		await commit.arrived;
+		again.kill("SIGTERM");
+		await Bun.sleep(200);
+		again.kill("SIGTERM");
+		expect(await again.exited).toBe(143);
+		commit.release();
+	}, 30_000);
+
+	test("editors' scratch files and downloads in progress never go to the canvas", async () => {
+		const f = fake();
+		const dir = directory();
+		write(dir, "brief.md", "Lemon soda\n");
+		const scratch = [
+			".brief.md.swp",
+			".brief.md.swo",
+			"brief.md.swp",
+			"4913",
+			".#brief.md",
+			"brief.md~",
+			"notes/.plan.md.swp",
+			"clip.mp4.crdownload",
+			"clip.mp4.part",
+		];
+		for (const path of scratch) write(dir, path, "scratch\n");
+		const round = await f.run("sync", dir);
+		expect(round.json).toMatchObject({ seq: 1, handedBack: 1 });
+		expect(f.folder.commits.flatMap((c) => c.changes.map((change) => change.path))).toEqual(["brief.md"]);
+		expect([...f.folder.head()!.files.keys()]).toEqual(["brief.md"]);
+		for (const path of scratch) expect(existsSync(join(dir, path))).toBe(true);
+	});
+
+	test("a file still being written goes up only once it has settled; the rest of the round goes now", async () => {
+		const f = fake();
+		f.folder.write({ "brief.md": "Lemon soda\n" });
+		const dir = directory();
+		await f.run("sync", dir);
+		// A script streams in, a line every 50 ms, while a round runs; a settled change goes in the same round.
+		let lines = 0;
+		write(dir, "script.md", "");
+		const streaming = setInterval(() => appendFileSync(join(dir, "script.md"), `line ${++lines}\n`), 50);
+		write(dir, "brief.md", "Lemon soda, summer\n");
+		const during = await f.run("sync", dir).finally(() => clearInterval(streaming));
+		expect(during.json).toMatchObject({ handedBack: 1 });
+		expect(f.folder.text("brief.md")).toBe("Lemon soda, summer\n");
+		expect(f.folder.text("script.md")).toBeUndefined();
+
+		// Done: the next round hands it back whole.
+		const after = await f.run("sync", dir);
+		expect(after.json).toMatchObject({ handedBack: 1 });
+		expect(f.folder.text("script.md")).toBe(read(dir, "script.md"));
+		expect(read(dir, "script.md")).toEndWith(`line ${lines}\n`);
 	});
 });
 

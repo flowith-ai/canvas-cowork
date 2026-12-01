@@ -1,6 +1,7 @@
 /** Keeping a directory in step with a canvas's shared folder (Flowith Next). */
 
 import { existsSync, mkdirSync, watch } from "node:fs";
+import { constants } from "node:os";
 import { resolve } from "node:path";
 import { type Args, flag, has, num } from "../cli/args.ts";
 import { canvasOf, context } from "../cli/context.ts";
@@ -16,20 +17,26 @@ import {
 	type HeldReport,
 	heldReport,
 	isEmptyDirectory,
+	leftHere,
 	readState,
 	type Round,
+	SETTLE_MS,
 	STATE_FILE,
 	syncRound,
 } from "../lib/folder.ts";
 import { CliError, sleep } from "../lib/http.ts";
 
-/** How long a burst of writes here may take before it goes up (an editor saves, a tool writes several files). */
-const SYNC_SETTLE_MS = 300;
 /**
  * How often --watch asks the folder for its latest version, in seconds: others' changes reach the directory about this
  * soon, so the agent edits what the canvas has. Each tick is one small request; a round runs only when something moved.
  */
 const WATCH_EVERY_S = 2;
+/** What ends --watch: signed out, refused, the folder's limits, a broken record. Anything else is tried again. */
+const FATAL = ["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"];
+const fatal = (e: unknown) => e instanceof CliError && FATAL.includes(e.code);
+/** How long --watch waits after `failures` failures in a row (a network blip, a busy worker): 2 s, doubling, at most 30. */
+const retryIn = (failures: number) => Math.min(2_000 * 2 ** (failures - 1), 30_000);
+const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What to do about held files, for the agent reading the answer. */
 const HELD_NEXT =
@@ -84,7 +91,8 @@ function roundReport(canvas: { id: string }, url: string, dir: string, round: Ro
  * agent here works on the canvas's files directly. A round hands what changed here back as one version, made on the
  * version the directory was last in step with (the folder merges it with what changed meanwhile; a real conflict is
  * held here with conflict markers, never put on the canvas), then takes the folder's latest. --watch keeps doing so:
- * what changes here goes up a moment later, and others' versions come down within --every seconds (2 by default).
+ * what changes here goes up a moment later, and others' versions come down within --every seconds (2 by default); a
+ * network blip doesn't end it (it tries again, later each time), and Ctrl-C hands back what changed here, then stops.
  * --dry-run says what a round would do, sending nothing.
  */
 export async function cmdSync(a: Args) {
@@ -102,7 +110,19 @@ export async function cmdSync(a: Args) {
 			`${dir} is kept in step with another canvas's folder (${state.canvasId}${state.workerURL !== ctx.session.workerURL ? `, on ${state.workerURL}` : ""}). Use another directory, or --canvas that canvas.`,
 			"FOLDER_CANVAS_MISMATCH",
 		);
-	const head = await folderHead(ctx.api, canvas.id);
+	const watching = has(a, "watch") && !mode.dryRun;
+	let head: Awaited<ReturnType<typeof folderHead>> = null;
+	for (let failures = 1; ; failures++) {
+		try {
+			head = await folderHead(ctx.api, canvas.id);
+			break;
+		} catch (e) {
+			// --watch outlasts a network blip from its start; a one-off round fails at once.
+			if (!watching || fatal(e)) throw e;
+			log(`The folder didn't answer (${reason(e)}); trying again in ${retryIn(failures) / 1000} s.`);
+			await sleep(retryIn(failures));
+		}
+	}
 	if (!state) {
 		if (head && !isEmptyDirectory(dir))
 			throw new CliError(
@@ -143,66 +163,83 @@ export async function cmdSync(a: Args) {
 	let wake: (() => void) | undefined;
 	let changedHere = false;
 	let stopping = false;
-	const nudge = () => wake?.();
+	/** Failures in a row: while one is waited out, a change here doesn't cut the wait short. */
+	let failures = 0;
 	const watcher = watch(dir, { recursive: true }, (_event, name) => {
 		const path = String(name ?? "")
 			.split("\\")
 			.join("/");
-		if (path === STATE_FILE || path.startsWith(`${STATE_FILE}.`) || path.endsWith(".flowith-tmp")) return;
+		if (path === STATE_FILE || path.startsWith(`${STATE_FILE}.`) || leftHere(path.slice(path.lastIndexOf("/") + 1)))
+			return;
 		changedHere = true;
-		nudge();
+		if (!failures) wake?.();
 	});
-	const stop = () => {
-		stopping = true;
-		nudge();
-	};
-	process.once("SIGINT", stop);
-	process.once("SIGTERM", stop);
-	log(`Keeping ${dir} in step with the folder of ${url} as ${agent}. Ctrl-C stops.`);
-	let rounds = 0;
-	let first = true;
-	try {
-		while (!stopping) {
-			if (!first)
-				await new Promise<void>((r) => {
-					wake = r;
-					setTimeout(r, every);
-				});
+	/** Waits `ms`, or until woken: by a stop, or by a change here. */
+	const pause = (ms: number) =>
+		new Promise<void>((r) => {
+			const timer = setTimeout(r, ms);
+			wake = () => {
+				clearTimeout(timer);
+				r();
+			};
+		}).finally(() => {
 			wake = undefined;
-			if (stopping) break;
-			if (changedHere) await sleep(SYNC_SETTLE_MS);
+		});
+	// The first signal lets the running round finish and runs one more, so what changed here meanwhile still goes back;
+	// a second one stops at once.
+	const stop = (signal: NodeJS.Signals) => {
+		if (stopping) process.exit(128 + constants.signals[signal]);
+		stopping = true;
+		wake?.();
+	};
+	process.on("SIGINT", stop);
+	process.on("SIGTERM", stop);
+	log(`Keeping ${dir} in step with the folder of ${url} as ${agent}. Ctrl-C hands back what changed here, then stops.`);
+	let rounds = 0;
+	/** The folder's head as read at the start, for the first look. */
+	let atStart: typeof head | undefined = head;
+	try {
+		for (;;) {
+			const last = stopping;
+			if (changedHere) await sleep(SETTLE_MS);
 			changedHere = false;
-			// The cheap checks first: this directory, then the folder's head. A full round only when either moved.
-			const due =
-				dueHere(dir, state) || ((first ? head : await folderHead(ctx.api, canvas.id))?.seq ?? null) !== state.seq;
-			first = false;
-			if (!due) continue;
 			try {
-				const done = await syncRound(ctx.api, dir, state, { agent, message });
-				state = done.state;
-				rounds++;
-				const report = roundReport(canvas, url, dir, done.round);
-				if (mode.json) out(report);
-				const held = heldLine(done.round.held);
-				log(
-					`v${report.seq ?? "-"}: ${report.handedBack} handed back${report.merged ? " (merged)" : ""}, ${report.took.length} taken, ${report.removed.length} removed${report.conflicts ? `, ${report.conflicts.length} conflict(s): ${report.conflicts.map((c) => c.keptAs).join(", ")}` : ""}${held ? `; ${held}` : ""}`,
-				);
+				// The cheap checks first: this directory, then the folder's head. A full round only when either moved.
+				const due =
+					dueHere(dir, state) ||
+					((atStart === undefined ? await folderHead(ctx.api, canvas.id) : atStart)?.seq ?? null) !== state.seq;
+				atStart = undefined;
+				if (due) {
+					const done = await syncRound(ctx.api, dir, state, { agent, message });
+					state = done.state;
+					rounds++;
+					const report = roundReport(canvas, url, dir, done.round);
+					if (mode.json) out(report);
+					const held = heldLine(done.round.held);
+					log(
+						`v${report.seq ?? "-"}: ${report.handedBack} handed back${report.merged ? " (merged)" : ""}, ${report.took.length} taken, ${report.removed.length} removed${report.conflicts ? `, ${report.conflicts.length} conflict(s): ${report.conflicts.map((c) => c.keptAs).join(", ")}` : ""}${held ? `; ${held}` : ""}`,
+					);
+				}
+				failures = 0;
 			} catch (e) {
-				// A network hiccup or a busy folder is tried again next round; signing out, a refusal or the limits are not.
-				if (
-					e instanceof CliError &&
-					["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"].includes(e.code)
-				)
-					throw e;
-				log(
-					`This round didn't go through (${e instanceof Error ? e.message : String(e)}); trying again in ${every / 1000} s.`,
-				);
+				// A network blip, a busy folder or a file gone mid-look is tried again, later each time in a row; signing out,
+				// a refusal or the limits are not.
+				if (fatal(e)) throw e;
+				if (last)
+					throw new CliError(
+						`Stopped, but the last round didn't go through (${reason(e)}); what changed here goes back on the next sync.`,
+						e instanceof CliError ? e.code : "ERROR",
+					);
+				failures++;
+				log(`This round didn't go through (${reason(e)}); trying again in ${retryIn(failures) / 1000} s.`);
 			}
+			if (last) break;
+			if (!stopping) await pause(failures ? retryIn(failures) : every);
 		}
 	} finally {
 		watcher.close();
 		process.off("SIGINT", stop);
 		process.off("SIGTERM", stop);
 	}
-	if (!mode.json) out({ canvas: canvas.id, url, dir, seq: state.seq, rounds, stopped: true });
+	out({ canvas: canvas.id, url, dir, seq: state.seq, rounds, stopped: true });
 }

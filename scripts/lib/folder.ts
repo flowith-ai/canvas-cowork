@@ -17,13 +17,14 @@ import {
 	readdirSync,
 	readFileSync,
 	renameSync,
+	type Stats,
 	statSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { obj, str } from "./desk.ts";
-import { CliError, type Api, worker, workerResponse } from "./http.ts";
+import { CliError, type Api, sleep, worker, workerResponse } from "./http.ts";
 
 export const STATE_FILE = ".flowith-folder.json";
 /** Where this computer's copy of a held file that can't take conflict markers (a picture) waits. It never goes back. */
@@ -32,6 +33,18 @@ export const CONFLICTS_DIR = ".flowith-conflicts";
 /** What a hand-back leaves out, as runs' deliveries do (flo-workers src/helpers/canvas-folder/paths.ts). */
 const SKIP_DIRS = new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache"]);
 const SKIP_FILES = new Set([".DS_Store", STATE_FILE]);
+/**
+ * Scratch files an editor or a browser keeps beside the real one, never a card: Vim's swap files and its `4913` write
+ * probe, Emacs's `.#` locks and `~` backups, downloads still in progress.
+ */
+const SCRATCH = /^(?:\..*\.sw[a-p]|.*\.swp|4913|\.#.*|.*~|.*\.crdownload|.*\.part)$/;
+/** Whether a file of this name stays here, never handed back. */
+export const leftHere = (name: string) => SKIP_FILES.has(name) || name.endsWith(".flowith-tmp") || SCRATCH.test(name);
+/**
+ * How long a file must stay as it is before it goes up: a burst of writes (an editor's save, a tool writing several
+ * files) is over by then, and a file still being written isn't handed back half done.
+ */
+export const SETTLE_MS = 300;
 /** The folder's limits (flo-workers paths.ts) and the most changes one commit takes (its router). */
 export const FILES_MAX = 5_000;
 export const BYTES_MAX = 500_000_000;
@@ -131,6 +144,16 @@ export interface Round {
 
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
+/** Whether an error says a path isn't there any more: deleted (or its directory) while a round looked at it. */
+const gone = (e: unknown) => ["ENOENT", "ENOTDIR"].includes(String((e as { code?: unknown } | null)?.code));
+
+/** Whether a file is still as a look saw it (`seen`; none: it wasn't there): the same size and modification time. */
+function asSeen(file: string, seen: Known | undefined): boolean {
+	const now = statSync(file, { throwIfNoEntry: false });
+	if (!now || !seen) return !now && !seen;
+	return now.isFile() && now.size === seen.size && now.mtimeMs === seen.mtimeMs;
+}
+
 /** A folder path from a path under the directory: `/`-separated, checked as the folder checks it. */
 function folderPath(dir: string, file: string): string | undefined {
 	const path = relative(dir, file).split(sep).join("/");
@@ -178,18 +201,33 @@ export function scanDirectory(dir: string, known: Record<string, Known> = {}): M
 		for (const entry of readdirSync(at, { withFileTypes: true })) {
 			const full = join(at, entry.name);
 			if (entry.isDirectory()) {
-				if (!SKIP_DIRS.has(entry.name) && !(at === dir && entry.name === CONFLICTS_DIR)) walk(full);
+				if (!SKIP_DIRS.has(entry.name) && !(at === dir && entry.name === CONFLICTS_DIR)) {
+					try {
+						walk(full);
+					} catch (e) {
+						// Deleted after it was listed: what it held isn't here this time.
+						if (!gone(e)) throw e;
+					}
+				}
 				continue;
 			}
-			if (!entry.isFile() || SKIP_FILES.has(entry.name) || entry.name.endsWith(".flowith-tmp")) continue;
+			if (!entry.isFile() || leftHere(entry.name)) continue;
 			const path = folderPath(dir, full);
 			if (!path) continue;
-			const stat = statSync(full);
-			const before = known[path];
-			const hash =
-				before && before.size === stat.size && before.mtimeMs === stat.mtimeMs
-					? before.hash
-					: sha256(readFileSync(full));
+			let stat: Stats;
+			let hash: string;
+			try {
+				stat = statSync(full);
+				const before = known[path];
+				hash =
+					before && before.size === stat.size && before.mtimeMs === stat.mtimeMs
+						? before.hash
+						: sha256(readFileSync(full));
+			} catch (e) {
+				// Deleted after it was listed (an editor's save, a tool's temp file): not here this time.
+				if (gone(e)) continue;
+				throw e;
+			}
 			found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
 			bytes += stat.size;
 			if (found.size > FILES_MAX || bytes > BYTES_MAX)
@@ -296,12 +334,15 @@ async function folderFile(api: Api, canvasId: string, seq: number, path: string)
 	return new Uint8Array(await resp.arrayBuffer());
 }
 
-/** Writes a file whole, its directories made first: a reader never sees half of it. */
-function writeWhole(file: string, bytes: Uint8Array) {
+/** Writes a file whole, its directories made first: a reader never sees half of it. Returns its modification time. */
+function writeWhole(file: string, bytes: Uint8Array): number {
 	mkdirSync(dirname(file), { recursive: true });
 	const temp = `${file}.flowith-tmp`;
 	writeFileSync(temp, bytes);
+	// Taken before it lands, so a save made here right after is never recorded as this file.
+	const { mtimeMs } = statSync(temp);
 	renameSync(temp, file);
+	return mtimeMs;
 }
 
 /**
@@ -366,9 +407,11 @@ export async function pull(
 		return bytes;
 	});
 	toWrite.forEach((file, at) => {
-		const full = join(dir, ...file.path.split("/"));
-		writeWhole(full, downloaded[at]!);
-		files[file.path] = { hash: file.hash, size: file.size, mtimeMs: statSync(full).mtimeMs };
+		files[file.path] = {
+			hash: file.hash,
+			size: file.size,
+			mtimeMs: writeWhole(fileOf(dir, file.path), downloaded[at]!),
+		};
 		delete stale[file.path];
 		pulled.written.push(file.path);
 	});
@@ -403,6 +446,26 @@ async function eachAtMost<T, R>(items: T[], limit: number, work: (item: T) => Pr
 		}),
 	);
 	return results;
+}
+
+/**
+ * The changed files that are whole: unchanged for SETTLE_MS before the scan (by their modification time), or, for one
+ * written just then, found the same by a second look that long after it. One still being written (an agent streaming
+ * it, a download) waits for a later round.
+ */
+async function settled<T extends { path: string }>(
+	dir: string,
+	changed: T[],
+	scanned: Map<string, Known>,
+	looked: number,
+): Promise<T[]> {
+	const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
+	if (!recent.length) return changed;
+	await sleep(SETTLE_MS);
+	const moving = new Set(
+		recent.filter(({ path }) => !asSeen(fileOf(dir, path), scanned.get(path))).map(({ path }) => path),
+	);
+	return changed.filter(({ path }) => !moving.has(path));
 }
 
 /** The clashes of a commit the folder refused (409 `{ error: "clash", clashes }`), or undefined for any other failure. */
@@ -445,7 +508,10 @@ export async function push(
 	state: FolderState,
 	opts: { agent: string; message?: string },
 ): Promise<{ pushed: Pushed; sent: Record<string, Known | null>; held: Record<string, Held> } | null> {
-	const { changed, deleted } = handBack(dir, state, scanDirectory(dir, state.files));
+	const looked = Date.now();
+	const scanned = scanDirectory(dir, state.files);
+	const { changed: all, deleted } = handBack(dir, state, scanned);
+	const changed = await settled(dir, all, scanned, looked);
 	if (!changed.length && !deleted.length) return null;
 	/** Each change as it went up: the file's hash and size, or null for a deletion. */
 	const uploaded: Record<string, Known | null> = {};

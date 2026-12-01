@@ -3,6 +3,20 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.14 — 2026-12-01
+
+The `flowith` plugins (flowith.io). The work templates are on flowith.io's server (creater-agent #370, hypergpt-frontend
+#1336), so its Claude Code, Codex and Antigravity plugins get what `flowith-next` has had since 2.0.2.
+
+- **Added:** the recipe-template flow in the `flowith` skill: what the user asked goes to `get_started`, a template is
+  quoted whole before anything is made, a short balance opens the top-up page and the work goes on once credits land,
+  and the film is delivered by its download link.
+- **Added:** the skill also loads for a launch, promo or product video for an app or website, a product ad or shop
+  pictures, and 做同款 of a video.
+- **Changed:** the `flowith` onboarding lists the server's starters and offers the whole gallery (`open_templates`).
+- The repo's own `SKILL.md`, which the skills CLI installs, is unchanged: the server's instructions name the template
+  tools wherever it has them.
+
 ## 2.0.13 — 2026-12-01
 
 The CLI's `sync` and `references/folder.md`; the plugins change nothing else but their version. Koho asked for

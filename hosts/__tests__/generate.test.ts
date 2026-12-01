@@ -115,7 +115,8 @@ describe("host packages", () => {
 	}
 
 	test("only a channel whose server has templates gets the templates section and the template onboarding", () => {
-		expect(m.channels.find((c) => c.id === "flowith")?.templates).toBeFalsy();
+		// flowith.io's server has them since 2026-12-01 (Koho: 「上」), as next-gen's has since 11-28.
+		expect(m.channels.find((c) => c.id === "flowith")?.templates).toBe(true);
 		expect(m.channels.find((c) => c.id === "flowith-next")?.templates).toBe(true);
 		for (const host of ["claude-code", "codex", "antigravity"]) {
 			for (const channel of m.channels) {
@@ -132,7 +133,8 @@ describe("host packages", () => {
 				);
 			}
 		}
-		// The repo's own SKILL.md (the skills CLI installs it as is) stays flowith.io's.
+		// The repo's own SKILL.md (the skills CLI installs it as is) has no templates section: a channel's plugin gets it
+		// from hosts/skill-templates.md, and the server's instructions name the template tools wherever it has them.
 		expect(readFileSync(join(ROOT, "SKILL.md"), "utf8")).not.toContain("## Templates:");
 	});
 

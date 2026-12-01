@@ -8,6 +8,7 @@ import { canvasOf, context } from "../cli/context.ts";
 import { mode, out } from "../cli/output.ts";
 import { canvasUrl, type Card, findCard, readCanvas } from "../lib/desk.ts";
 import { CliError } from "../lib/http.ts";
+import { folderNow, rememberRead } from "../lib/folder-cards.ts";
 import { download, fileFor } from "../lib/media.ts";
 
 const STATUS_MARK: Record<string, string> = { finished: "✓", failed: "✗", running: "…", init: "…" };
@@ -111,11 +112,21 @@ export async function cmdLook(a: Args) {
 export async function cmdRead(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a);
-	const cards = await readCanvas(ctx.api, canvas.id);
 	if (!a.pos.length) throw new CliError("read <card> [card…]", "INVALID_PARAM");
+	// The folder first, then the cards: what is noted as read is never newer than what is shown, so a later write of
+	// these cards (write, rename, delete) is refused if anyone changed them after this read.
+	const folder = await folderNow(ctx.api, canvas.id).catch(() => undefined);
+	const cards = await readCanvas(ctx.api, canvas.id);
+	const shown = a.pos.map((r) => findCard(cards, r));
+	if (folder)
+		await rememberRead(
+			ctx.api,
+			canvas.id,
+			shown.map((c) => c.id),
+			folder,
+		);
 	out(
-		a.pos.map((r) => {
-			const c = findCard(cards, r);
+		shown.map((c) => {
 			const { row, data, ...rest } = c;
 			return has(a, "full") ? { ...rest, data } : rest;
 		}),
@@ -172,6 +183,7 @@ export async function cmdShots(a: Args) {
 export async function cmdSave(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a);
+	const folder = await folderNow(ctx.api, canvas.id).catch(() => undefined);
 	const cards = await readCanvas(ctx.api, canvas.id);
 	if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
 	const dir = flag(a, "out") ?? ".";
@@ -188,5 +200,16 @@ export async function cmdSave(a: Args) {
 			saved.push({ ref: c.ref, ...(await download(c.url, path)) });
 		} else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
 	}
+	// A text saved whole was read: a later write of it expects it as it was then.
+	if (folder)
+		await rememberRead(
+			ctx.api,
+			canvas.id,
+			a.pos
+				.map((r) => findCard(cards, r))
+				.filter((c) => c.text && !c.url)
+				.map((c) => c.id),
+			folder,
+		);
 	out({ saved });
 }

@@ -21,7 +21,7 @@ afterAll(() => {
 
 describe("a multi-stage canvas workflow", () => {
 	test("starts on an empty canvas and preserves references through notes, frames, edits and clips", async () => {
-		const f = fake({ team: true });
+		const f = fake({ team: true, cardFolder: true });
 		f.rows.length = 0;
 		const created = await f.run("new", "Rainy Café");
 		const url = created.json.url;
@@ -942,14 +942,14 @@ describe("data writes never undo a newer state", () => {
 		expect(f.writes()).toEqual([]);
 	});
 	test("an old card whose data is stored as a JSON string can still be renamed", async () => {
-		const f = fake();
+		const f = fake({ cardFolder: true });
 		const row = f.rows.find((x) => x.id === ids.image)! as any;
 		row.data = JSON.stringify(row.data);
 		const r = await f.run("rename", ref(ids.image), "Old card");
 		expect(r.code).toBe(0);
 	});
-	test("rename of a card whose result came in meanwhile says so instead of writing over it", async () => {
-		const f = fake();
+	test("rename of a card whose result came in meanwhile keeps the result: it moves the file as it is now", async () => {
+		const f = fake({ cardFolder: true });
 		const read = f.hold((m, u) => m === "GET" && u.searchParams.has("conv_id"));
 		const run = f.run("rename", ref(ids.failed), "New name");
 		await read.arrived;
@@ -959,8 +959,133 @@ describe("data writes never undo a newer state", () => {
 		});
 		read.release();
 		const r = await run;
-		expect(r.json.error).toBe("BUSY");
-		expect(f.rows.find((x) => x.id === ids.failed)!.data.value).toBe("https://cdn.test/late.png");
+		expect(r.code).toBe(0);
+		const data = f.rows.find((x) => x.id === ids.failed)!.data;
+		expect(data.value).toBe("https://cdn.test/late.png");
+		expect(data.title).toBe("New name");
+	});
+});
+
+describe("cards change through the canvas folder, in the agent's name, as it read them", () => {
+	const commits = (f: ReturnType<typeof fake>) => f.folder.commits;
+	const rowOf = (f: ReturnType<typeof fake>, id: string): Record<string, any> => f.rows.find((x) => x.id === id)!;
+	const textOf = (f: ReturnType<typeof fake>, id: string) => rowOf(f, id).data.value;
+	test("write needs a read first, then writes the text card's file expecting what was read", async () => {
+		const f = fake({ cardFolder: true });
+		const blind = await f.run("write", ref(ids.text), "new words");
+		expect(blind.json.error).toBe("NOT_READ");
+		expect(blind.json.message).toContain(`read ${ref(ids.text)}`);
+		expect(commits(f)).toEqual([]);
+		expect((await f.run("read", ref(ids.text))).code).toBe(0);
+		const r = await f.run("write", ref(ids.text), "new words");
+		expect(r.code).toBe(0);
+		expect(r.json).toMatchObject({ written: ref(ids.text), path: "Note.md" });
+		expect(commits(f)).toHaveLength(1);
+		expect(commits(f)[0]).toMatchObject({
+			agent: "claude-code",
+			changes: [{ path: "Note.md", hash: f.folder.sha256("new words"), expect: f.folder.sha256("hello there") }],
+		});
+		expect(textOf(f, ids.text)).toBe("new words");
+		expect(f.folder.head()!.agent).toBe("claude-code");
+		// Its own write is what it now has: it may write again without reading.
+		expect((await f.run("write", ref(ids.text), "newer words")).code).toBe(0);
+		expect(textOf(f, ids.text)).toBe("newer words");
+	});
+	test("a card someone changed after the read is refused, never written over", async () => {
+		const f = fake({ cardFolder: true });
+		await f.run("read", ref(ids.text));
+		rowOf(f, ids.text).data.value = "the user's own words";
+		const r = await f.run("write", ref(ids.text), "agent words");
+		expect(r.json.error).toBe("CHANGED_SINCE_READ");
+		expect(r.json.message).toContain("Read it again");
+		expect(textOf(f, ids.text)).toBe("the user's own words");
+		expect(commits(f)).toEqual([]);
+		// Read again, it writes on what is there now.
+		await f.run("read", ref(ids.text));
+		expect((await f.run("write", ref(ids.text), "agent words")).code).toBe(0);
+		expect(textOf(f, ids.text)).toBe("agent words");
+	});
+	test("a change landing between the agent's check and its commit is refused by the folder", async () => {
+		const f = fake({ cardFolder: true });
+		await f.run("read", ref(ids.text));
+		const upload = f.hold((m, u) => m === "PUT" && u.pathname.includes("/blobs/"));
+		const run = f.run("write", ref(ids.text), "agent words");
+		await upload.arrived;
+		rowOf(f, ids.text).data.value = "typed meanwhile";
+		upload.release();
+		const r = await run;
+		expect(r.json.error).toBe("CHANGED_SINCE_READ");
+		expect(textOf(f, ids.text)).toBe("typed meanwhile");
+	});
+	test("rename is a move of the same card: its new name added, its old one deleted as it was", async () => {
+		const f = fake({ cardFolder: true });
+		const r = await f.run("rename", ref(ids.image), "Old card");
+		expect(r.json).toMatchObject({ renamed: ref(ids.image), path: "Old card.png" });
+		const cat = f.folder.sha256("https://cdn.test/a.png");
+		expect(commits(f)[0]).toMatchObject({
+			agent: "claude-code",
+			changes: [
+				{ path: "Old card.png", hash: cat, expect: null },
+				{ path: "Cat.png", delete: true, expect: cat },
+			],
+		});
+		const row = rowOf(f, ids.image);
+		expect(row.is_delete).toBeUndefined();
+		expect(row.data.title).toBe("Old card");
+	});
+	test("group and ungroup move the cards into a folder and out again, the same cards", async () => {
+		const f = fake({ cardFolder: true });
+		const grouped = await f.run("group", ref(ids.image), ref(ids.text), "--name", "文案");
+		expect(grouped.code).toBe(0);
+		expect(grouped.json.folder).toBe("文案/");
+		expect(commits(f)[0]!.changes.map((c: any) => ("delete" in c ? `-${c.path}` : `+${c.path}`))).toEqual([
+			"+文案/Cat.png",
+			"-Cat.png",
+			"+文案/Note.md",
+			"-Note.md",
+		]);
+		const group = f.rows.find((x) => x.data?.name === "文案" && !(x as Record<string, any>).is_delete)! as Record<
+			string,
+			any
+		>;
+		expect(grouped.json.group).toBe(ref(group.id));
+		for (const id of [ids.image, ids.text]) expect(rowOf(f, id).data.group_id).toBe(group.id);
+		const freed = await f.run("ungroup", ref(group.id));
+		expect(freed.code).toBe(0);
+		for (const id of [ids.image, ids.text]) expect(rowOf(f, id).data.group_id).toBeUndefined();
+		expect(group.is_delete).toBe(true);
+		expect(commits(f).map((c) => c.agent)).toEqual(["claude-code", "claude-code"]);
+	});
+	test("delete deletes the card's file as it is (or as read), in the agent's name", async () => {
+		const f = fake({ cardFolder: true });
+		const r = await f.run("delete", ref(ids.text));
+		expect(r.json.deleted).toEqual([ref(ids.text)]);
+		expect(commits(f)[0]).toMatchObject({
+			agent: "claude-code",
+			changes: [{ path: "Note.md", delete: true, expect: f.folder.sha256("hello there") }],
+		});
+		expect(rowOf(f, ids.text).is_delete).toBe(true);
+		// Read before someone changed it: the delete is refused, the change kept.
+		await f.run("read", ref(ids.video));
+		rowOf(f, ids.video).data.videoId = "https://cdn.test/recut.mp4";
+		const stale = await f.run("delete", ref(ids.video));
+		expect(stale.json.error).toBe("CHANGED_SINCE_READ");
+		expect(rowOf(f, ids.video).is_delete).toBeUndefined();
+	});
+	test("note makes a new text file in the agent's name, never over a file of that name", async () => {
+		const f = fake({ cardFolder: true });
+		const first = await f.run("note", "a plan", "--title", "Note");
+		expect(first.code).toBe(0);
+		expect(first.json.path).toBe("Note (2).md");
+		expect(commits(f)[0]).toMatchObject({
+			agent: "claude-code",
+			changes: [{ path: "Note (2).md", hash: f.folder.sha256("a plan"), expect: null }],
+		});
+		const made = rowOf(f, first.json.cards[0].id);
+		expect(made.data.value).toBe("a plan");
+		expect(textOf(f, ids.text)).toBe("hello there");
+		// What it wrote it may write again.
+		expect((await f.run("write", first.json.cards[0].ref, "a better plan")).code).toBe(0);
 	});
 });
 

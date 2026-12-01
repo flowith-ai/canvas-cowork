@@ -3,6 +3,27 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.0.12 — 2026-12-01
+
+The CLI and both plugins' skill. A local agent changing cards through the CLI is now as precise as one working in a
+synced directory, or as Flo and an MCP agent with the file tools: the canvas folder's history names it, a rename or
+regroup is a move of the same card, and nobody's change is written over.
+
+- **Changed:** `note`, `write`, `rename`, `group`, `ungroup` and `delete` change the cards' files in the canvas folder
+  (one commit each, under the agent's name, as `sync` does) instead of the cards directly. Before, the folder's history
+  credited these changes to Flo, a rename or regroup showed as a file deleted and another made, and `write` replaced a
+  card's text with whatever the agent had, even if someone had changed it since.
+- **Changed:** `write` writes a text card only after `read` (or the agent's own last write of it): `NOT_READ`
+  otherwise. Every change expects the card's file as the agent read it (or as it is now, for a rename, regroup or
+  delete of a card it didn't read): a card someone changed since is refused with `CHANGED_SINCE_READ`, and stays as
+  they left it. `read` and `save` note what the agent read (a day, per canvas and account, under `~/.flowith/seen/`).
+- **Changed:** `group` puts cards into the folder of that name (made if new, joined if there), cards already in
+  another group included; `note --into` writes into that group's folder. A card Flowith makes from its own state (a
+  run's record) is still renamed and deleted as a card. `move`, `arrange`, `link` and `copy` are unchanged.
+- **Changed:** the skill and `references/folder.md` recommend one-shot `sync <dir>` rounds for bulk work (bring the
+  folder down, edit, hand it back) over `--watch`, which the agent's session stops when it ends, so edits made after
+  that never reached the canvas. `--watch` stays for a long session someone watches over.
+
 ## 2.0.11 — 2026-11-30
 
 The CLI and both plugins' skill. The canvas folder is open on flowith.io too (creater-agent #346, flo-workers #503), and

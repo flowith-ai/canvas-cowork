@@ -5,6 +5,12 @@
  * picture both changed, a commit with `clash: "refuse"` is refused whole (409 `{ error: "clash", clashes }`, a text
  * file's merge between git-style markers); without it, or with `options.clash` off (the worker before it knew the
  * field), the head's copy stays at the path and the committer's is kept beside it as `<stem> (<Agent>).<ext>`.
+ *
+ * Given the canvas's cards (`cards`), it is also the canvas as a folder (flo-workers writes.ts): every card a file
+ * with its card's id, kept in step with the cards before each request (a cut), and a commit's changes made on them: a
+ * file deleted and the same content added is a move (the same card renamed or put in a group), content written over
+ * is a card's new text, a new text file a new card. A change with `expect` is a compare-and-swap: refused (409
+ * `{ error: "conflict", path, current }`) when the head's file there isn't the one expected.
  */
 import { createHash } from "node:crypto";
 
@@ -13,10 +19,34 @@ interface Version {
 	seq: number;
 	parents: number[];
 	files: Map<string, Ref>;
+	/** The card each card file is (path → id). */
+	ids: Map<string, string>;
 	agent: string | null;
 	createdAt: string;
 }
-type Change = { path: string; hash: string; size: number } | { path: string; delete: true };
+type Change =
+	| { path: string; hash: string; size: number; expect?: string | null }
+	| { path: string; delete: true; expect?: string | null };
+
+/** A card as a file of the folder. */
+export interface CardFile {
+	path: string;
+	bytes: Uint8Array;
+	id: string;
+}
+/** What a commit did to the cards. */
+export type CardOp =
+	| { op: "write"; id: string; path: string; bytes: Uint8Array }
+	| { op: "move"; id: string; from: string; to: string }
+	| { op: "delete"; id: string; path: string }
+	| { op: "add"; path: string; bytes: Uint8Array };
+/** The canvas's cards, as the folder sees and changes them. */
+export interface Cards {
+	files(): CardFile[];
+	/** Groups as folders: their path and id. */
+	dirs(): Array<{ path: string; id: string }>;
+	apply(ops: CardOp[], agent: string | null): void;
+}
 type Clash = { path: string; head: string | null; text?: string };
 
 const sha256 = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex");
@@ -87,7 +117,7 @@ const labelOf = (agent: string | null) =>
 				.join(" ")
 		: "copy";
 
-export function fakeFolder() {
+export function fakeFolder(cards?: Cards) {
 	const blobs = new Map<string, Uint8Array>();
 	const versions: Version[] = [];
 	/** Every commit asked for, as sent. */
@@ -157,10 +187,66 @@ export function fakeFolder() {
 			seq,
 			parents: !current ? [] : merged && input.base !== null ? [current.seq, input.base] : [current.seq],
 			files,
+			ids: new Map(current?.ids ?? []),
 			agent: input.agent ?? null,
 			createdAt: new Date().toISOString(),
 		});
 		return { seq, root: `root-${seq}`, merged, conflicts, unchanged: false };
+	}
+
+	/** The cards as they are now, as card files over the head's files kept only in the folder. */
+	function live(from: Version | undefined) {
+		const files = new Map<string, Ref>();
+		for (const [path, ref] of from?.files ?? []) if (!from?.ids.has(path)) files.set(path, ref);
+		const ids = new Map<string, string>();
+		for (const card of cards!.files()) {
+			files.set(card.path, store(card.bytes));
+			ids.set(card.path, card.id);
+		}
+		return { files, ids };
+	}
+	/** A cut: the cards changed since the head (made on the canvas) become a version of no agent. */
+	function cut() {
+		if (!cards) return;
+		const current = head();
+		const now = live(current);
+		const same =
+			current &&
+			now.files.size === current.files.size &&
+			[...now.files].every(([path, ref]) => current.files.get(path)?.hash === ref.hash) &&
+			[...now.ids].every(([path, id]) => current.ids.get(path) === id);
+		if (same || (!current && !now.files.size)) return;
+		versions.push({
+			seq: (current?.seq ?? 0) + 1,
+			parents: current ? [current.seq] : [],
+			...now,
+			agent: null,
+			createdAt: new Date().toISOString(),
+		});
+	}
+	/** What a commit's changes did to the cards (writes.ts): moves, new text, deletions and new cards. */
+	function cardOps(before: Version | undefined, changes: Change[]): CardOp[] {
+		const ops: CardOp[] = [];
+		const adds = changes.filter((c): c is Extract<Change, { hash: string }> => "hash" in c);
+		const paired = new Set<string>();
+		for (const change of changes) {
+			if (!("delete" in change)) continue;
+			const id = before?.ids.get(change.path);
+			const was = before?.files.get(change.path);
+			if (!id || !was) continue;
+			const to = adds.find((add) => !paired.has(add.path) && add.hash === was.hash && !before?.files.has(add.path));
+			if (to) {
+				paired.add(to.path);
+				ops.push({ op: "move", id, from: change.path, to: to.path });
+			} else ops.push({ op: "delete", id, path: change.path });
+		}
+		for (const add of adds) {
+			if (paired.has(add.path)) continue;
+			const id = before?.ids.get(add.path);
+			const bytes = blobs.get(add.hash)!;
+			ops.push(id ? { op: "write", id, path: add.path, bytes } : { op: "add", path: add.path, bytes });
+		}
+		return ops;
 	}
 
 	/** Another writer (Flo, a run, the browser) changes files on the head: text or bytes by path, null deletes. */
@@ -190,6 +276,7 @@ export function fakeFolder() {
 	function handle(req: Request, url: URL, body: unknown): Response {
 		const route = /^\/canvas-folder\/[^/]+(\/.*)?$/.exec(url.pathname)?.[1] ?? "";
 		const version = (seq: string | null) => (seq ? at(Number(seq)) : head());
+		if (!(req.method === "GET" && url.searchParams.get("seq"))) cut();
 		if (req.method === "GET" && route === "") {
 			const h = head();
 			return Response.json({
@@ -200,10 +287,15 @@ export function fakeFolder() {
 		}
 		if (req.method === "GET" && route === "/files") {
 			const v = version(url.searchParams.get("seq"));
+			if (!v && !url.searchParams.get("seq")) return Response.json({ seq: null, files: [], truncated: false });
 			if (!v) return Response.json({ error: "not_found" }, { status: 404 });
 			return Response.json({
 				seq: v.seq,
-				files: [...v.files].map(([path, ref]) => ({ path, ...ref })),
+				files: [...v.files].map(([path, ref]) => ({
+					path,
+					...ref,
+					...(v.ids.has(path) ? { id: v.ids.get(path) } : {}),
+				})),
 				truncated: false,
 			});
 		}
@@ -218,6 +310,14 @@ export function fakeFolder() {
 					"X-Folder-Seq": String(v.seq),
 				},
 			});
+		}
+		if (req.method === "GET" && route === "/query") {
+			const asked = new Set((url.searchParams.get("ids") ?? "").split(",").filter(Boolean));
+			const h = head();
+			const entries = [...[...(h?.ids ?? [])].map(([path, id]) => ({ id, path })), ...(cards?.dirs() ?? [])].filter(
+				(entry) => asked.has(entry.id),
+			);
+			return Response.json({ total: entries.length, entries, nextCursor: null });
 		}
 		const blob = /^\/blobs\/([0-9a-f]{64})$/.exec(route);
 		if (req.method === "PUT" && blob) {
@@ -243,9 +343,26 @@ export function fakeFolder() {
 					return Response.json({ error: `Upload content ${change.hash} first.`, hash: change.hash }, { status: 400 });
 			if (input.base !== null && !at(input.base))
 				return Response.json({ error: `Version ${input.base} isn't in this folder.` }, { status: 400 });
+			const before = head();
+			for (const change of input.changes) {
+				if (change.expect === undefined) continue;
+				const current = before?.files.get(change.path)?.hash ?? null;
+				if (current !== change.expect)
+					return Response.json({ error: "conflict", path: change.path, current }, { status: 409 });
+			}
 			const answer = commit(input);
 			if ("clashes" in answer) return Response.json({ error: "clash", clashes: answer.clashes }, { status: 409 });
-			return Response.json(answer);
+			if (!cards || answer.unchanged) return Response.json(answer);
+			// The cards take the commit; the version is then the cards as they are, with their ids.
+			cards.apply(cardOps(before, input.changes), input.agent ?? null);
+			const made = head()!;
+			Object.assign(made, live(made));
+			const ids = Object.fromEntries(
+				input.changes.flatMap((change) =>
+					"hash" in change && made.ids.has(change.path) ? [[change.path, made.ids.get(change.path)!]] : [],
+				),
+			);
+			return Response.json({ ...answer, ids });
 		}
 		return Response.json({ error: "not_found" }, { status: 404 });
 	}

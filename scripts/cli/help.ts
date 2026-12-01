@@ -24,6 +24,8 @@ ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <car
             arrange <cards…> --as row|column|grid  ·  arrange <group>  ·  group <cards…> --name "…" · ungroup <group>
             rename <card> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
             wait [card…]
+            (note, write, rename, group, ungroup and delete change the cards' files in the canvas folder under your
+            name: write a text card after reading it; a card changed since your read is refused, read it again)
 ON CANVAS   (run by the user's open canvas window, as Flo's operations are)
             selection (get refs selected in the browser) · focus <refs…> (show cards in the browser)
             tidy [refs…] [--as row|column|grid|left|top|hdistribute…] (no refs: Organize)
@@ -33,7 +35,7 @@ ON CANVAS   (run by the user's open canvas window, as Flo's operations are)
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <refs…>
             stage "scene idea" [--cast refs] · shoot <stage> [--shots all] · do <operation> --input '{…}'
 MODELS      models [image|video|text|audio] · models <id>
-FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   (Flowith Next) keep a directory in step with the
+FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
             canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
             here with <<<<<<< markers until resolved
 

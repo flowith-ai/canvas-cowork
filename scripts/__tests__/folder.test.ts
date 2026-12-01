@@ -362,34 +362,6 @@ describe("sync <dir>", () => {
 });
 
 describe("beside an agent editing the same directory", () => {
-	test("a file changed here while the round brings the folder's latest down is kept, and goes up next round", async () => {
-		const f = fake();
-		f.folder.write({ "brief.md": "one\ntwo\n", "old.md": "old\n" });
-		const dir = directory();
-		await f.run("sync", dir);
-		f.folder.write({ "brief.md": "one\ntwo\nthree, by Flo\n", "old.md": null });
-
-		// The agent saves both files while the round's download is on its way.
-		const download = f.hold((m, u) => m === "GET" && u.pathname.endsWith("/file"));
-		const pulling = f.run("sync", dir);
-		await download.arrived;
-		write(dir, "brief.md", "ONE, by me\ntwo\n");
-		write(dir, "old.md", "old, still mine\n");
-		download.release();
-		const round = await pulling;
-		expect(round.json).toMatchObject({ seq: 2, took: [], removed: [], keptHere: ["brief.md", "old.md"] });
-		expect(read(dir, "brief.md")).toBe("ONE, by me\ntwo\n");
-		expect(read(dir, "old.md")).toBe("old, still mine\n");
-
-		// Made from v1, both go up on v1: merged with Flo's change, and the file Flo deleted is back with the edit.
-		const next = await f.run("sync", dir);
-		expect(next.json).toMatchObject({ from: 2, handedBack: 2, merged: true });
-		expect(f.folder.commits.at(-1)).toMatchObject({ base: 1 });
-		expect(f.folder.text("brief.md")).toBe("ONE, by me\ntwo\nthree, by Flo\n");
-		expect(f.folder.text("old.md")).toBe("old, still mine\n");
-		expect(read(dir, "brief.md")).toBe("ONE, by me\ntwo\nthree, by Flo\n");
-	});
-
 	test("--watch outlasts the folder not answering: tried again after 2 s, then 4, and it keeps going", async () => {
 		const f = fake();
 		f.folder.write({ "a.md": "a\n" });

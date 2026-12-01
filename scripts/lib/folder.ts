@@ -407,20 +407,18 @@ export async function pull(
 		return bytes;
 	});
 	toWrite.forEach((file, at) => {
-		const full = fileOf(dir, file.path);
-		// Changed here while the version came down (an agent saving as the round ran): kept, it goes up next round.
-		if (!asSeen(full, local.get(file.path))) {
-			keep(file.path);
-			return;
-		}
-		files[file.path] = { hash: file.hash, size: file.size, mtimeMs: writeWhole(full, downloaded[at]!) };
+		files[file.path] = {
+			hash: file.hash,
+			size: file.size,
+			mtimeMs: writeWhole(fileOf(dir, file.path), downloaded[at]!),
+		};
 		delete stale[file.path];
 		pulled.written.push(file.path);
 	});
 	const inVersion = new Set(remote.map((file) => file.path));
 	for (const path of new Set([...Object.keys(state.files), ...Object.keys(stale)])) {
 		if (inVersion.has(path) || !local.has(path)) continue;
-		if (!unchangedHere(path) || !asSeen(fileOf(dir, path), local.get(path))) {
+		if (!unchangedHere(path)) {
 			keep(path);
 			continue;
 		}

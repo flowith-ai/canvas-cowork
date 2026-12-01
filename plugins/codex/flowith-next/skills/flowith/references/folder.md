@@ -37,7 +37,7 @@ takes the folder's latest. The answer says `from` (that version), `seq` (the one
 - A picture (or another file that isn't text) both sides changed: the canvas's stays at its path, yours moves to
   `.flowith-conflicts/<path>` (`held` with `yoursAt`). Keep one: move yours back over the path to hand it back, or
   delete it to keep the canvas's.
-- A file you change while a round is taking the folder's latest is never overwritten (`keptHere`): it goes back next
+- A file you changed since the last round is never overwritten by the folder's latest (`keptHere`): it goes back next
   round, merged with what changed meanwhile.
 
 ## What stays here

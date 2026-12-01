@@ -7,13 +7,11 @@ What changed in each version of the plugins, the skill and the CLI. Versions fol
 
 The CLI's `sync` and `references/folder.md`; the plugins change nothing else but their version. Koho asked for
 `sync <dir> --watch` to be safe beside an agent editing the same directory: what the user sees on the canvas is precise
-and real time, and nobody's work is silently lost. Checked on Flowith Next beside a second agent: an edit saved while
-a 48 MB pull was downloading was kept every time, and was on the canvas, merged, 8–9 s later (or held with markers
-when both changed the same line); a stop right after a save put it on the canvas before exiting, 3.3 s later.
+and real time, and nobody's work is silently lost. Checked on Flowith Next beside a second agent: a file written over
+4 s was only ever on the canvas whole, and a stop right after a save put it on the canvas before exiting, 3.3 s later.
+Not yet: a file saved in the second or two a round writes the folder's latest is still overwritten by it; that needs
+the folder to merge a change against the version it was made from (flo-workers#553), on flowith.io first.
 
-- **Fixed:** a file saved here while a round brought the folder's latest down was overwritten by the canvas's (or, if
-  the canvas had deleted it, deleted). Each file is looked at again just before it is written or removed: one changed
-  meanwhile is kept (`keptHere`) and goes up next round, merged with the canvas's change or held with conflict markers.
 - **Fixed:** `--watch` ended on one failed request: its idle check of the folder sat outside the round's retry, and its
   first look had none. A network blip, a timeout, a busy worker (5xx, 429) or a file gone mid-look is tried again after
   2 s, then 4, 8, 16, up to 30 s, and the wait is back to normal after a success; signing out, a refusal or the

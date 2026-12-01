@@ -12,6 +12,8 @@ what holds for it, and for the skill to teach craft, not a copy of the server's 
 - **Changed:** the skill no longer copies how a paid call is agreed (`needs_approval`, `quoted`, `approveCredits`,
   `confirm`): every such answer says in its `message` what to send, and the server's instructions teach budgets. Work
   of several paid steps is priced once with `quote_plan` and run under `open_budget`'s `budgetId`.
+- **Changed:** the folder reference says what `sync` lays in `.flowith/` (read only, never handed back): `formats/cut.md`,
+  how to read and edit a `.cut`, and `skills/video-editing/SKILL.md`, the editing craft.
 - **Changed:** one way to run the CLI in each package: a plugin, which carries no `scripts/`, runs the published
   package (`npx -y github:flowith-ai/canvas-cowork`); the skill runs its own `scripts/index.ts`.
 - **Changed:** cards are named by path on the MCP side (`near` its path, report titles or paths).

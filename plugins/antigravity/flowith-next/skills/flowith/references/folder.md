@@ -45,7 +45,9 @@ takes the folder's latest. The answer says `from` (that version), `seq` (the one
 `node_modules`, `.venv`, `.git`, `__pycache__`, `.cache` and `.DS_Store` never go back (as with the canvas's own
 runs), nor does `.flowith-conflicts/` (your copies of held pictures), nor editors' scratch files (Vim's `.swp` / `.swo`
 and `4913`, Emacs's `.#` locks and `~` backups) or downloads still in progress (`.crdownload`, `.part`). A file still
-being written goes back once it has stayed the same for 0.3 s. `.flowith-folder.json` is the directory's record
+being written goes back once it has stayed the same for 0.3 s. `.flowith/` is Flowith's, read only, and never goes
+back: `formats/cut.md` says how to read and edit a `.cut` (a cut card's file; read it before you change one), and
+`skills/video-editing/SKILL.md` is the editing craft. `.flowith-folder.json` is the directory's record
 of which canvas and version it is in step with, and of the files held: leave it. The folder holds at most 5,000 files
 and 500 MB.
 

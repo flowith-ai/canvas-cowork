@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { b64url, openWith, sealWith } from "../lib/realtime.ts";
-import { fakeFolder } from "./fake-folder.ts";
+import { type CardFile, type CardOp, fakeFolder } from "./fake-folder.ts";
 
 /**
  * The runtime the real CLI runs under in these tests: Bun by default, `CW_TEST_RUNTIME=node` for Node
@@ -301,6 +301,112 @@ export interface FakeOptions {
 	patchStatus?: number;
 	/** A PATCH of cards is made, but its answer never comes back (504). */
 	dropPatchReply?: boolean;
+	/** The canvas folder is the canvas's cards (flo-workers writes.ts): every card a file, a commit changes the cards. */
+	cardFolder?: boolean;
+}
+
+/** A card's data, also when an old row keeps it as a JSON string. */
+const dataOf = (r: { data?: unknown }): Record<string, any> =>
+	typeof r.data === "string" ? JSON.parse(r.data) : ((r.data as Record<string, any>) ?? {});
+
+/**
+ * The cards as the canvas folder names them (flo-workers content.ts, simplified): a group a folder, a card a file named
+ * by its title with its kind's extension; a text card's file its text, a picture's, clip's or sound's its address.
+ */
+function cardFolderOf(rows: Array<Record<string, any>>) {
+	const live = () => rows.filter((r) => !r.is_delete);
+	const groups = () => live().filter((r) => r.type === "11");
+	const stemOf = (name: string) => name.replace(/\.[^.]+$/u, "");
+	const extOf = (r: Record<string, any>) => {
+		const d = dataOf(r);
+		return r.type === "13" ? ".mp4" : r.type === "21" ? ".mp3" : d.isImage ? ".png" : ".md";
+	};
+	const files = (): CardFile[] => {
+		const taken = new Set<string>();
+		const out: CardFile[] = [];
+		for (const r of live()) {
+			if (r.type === "11") continue;
+			const d = dataOf(r);
+			const group = d.group_id ? groups().find((g) => g.id === d.group_id) : undefined;
+			const dir = group ? `${dataOf(group).name ?? "Group"}/` : "";
+			const stem = `${dir}${d.customTitle ?? d.title ?? d.name ?? "Untitled"}`;
+			let path = `${stem}${extOf(r)}`;
+			for (let n = 2; taken.has(path); n++) path = `${stem} (${n})${extOf(r)}`;
+			taken.add(path);
+			const content = extOf(r) === ".md" ? String(d.value ?? "") : String(d.value || d.videoId || d.audioUrl || "");
+			out.push({ path, bytes: new TextEncoder().encode(content), id: r.id });
+		}
+		return out;
+	};
+	const dirs = () =>
+		groups()
+			.map((g) => ({ path: String(dataOf(g).name ?? "Group"), id: g.id as string }))
+			.filter((dir) => files().some((file) => file.path.startsWith(`${dir.path}/`)));
+	/** The group a folder is: the one of that name, or a new one. */
+	const groupNamed = (name: string) => {
+		const found = groups().find((g) => dataOf(g).name === name);
+		if (found) return found.id as string;
+		const id = crypto.randomUUID();
+		rows.push({ ...canvasRows()[0]!, id, data: { name }, created_at: new Date().toISOString() });
+		return id;
+	};
+	const change = (id: string, fn: (d: Record<string, any>) => void) => {
+		const r = rows.find((x) => x.id === id)!;
+		const d = dataOf(r);
+		fn(d);
+		r.data = d;
+	};
+	const placeIn = (d: Record<string, any>, path: string) => {
+		const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+		if (dir) d.group_id = groupNamed(dir);
+		else delete d.group_id;
+	};
+	const holding = () =>
+		new Set(
+			groups()
+				.filter((g) => live().some((r) => r.type !== "11" && dataOf(r).group_id === g.id))
+				.map((g) => g.id),
+		);
+	const apply = (ops: CardOp[], agent: string | null) => {
+		const held = holding();
+		for (const op of ops) {
+			if (op.op === "write")
+				change(op.id, (d) => {
+					d.value = new TextDecoder().decode(op.bytes);
+				});
+			else if (op.op === "delete") rows.find((x) => x.id === op.id)!.is_delete = true;
+			else if (op.op === "move")
+				change(op.id, (d) => {
+					const stem = stemOf(op.to.slice(op.to.lastIndexOf("/") + 1));
+					d.title = stem;
+					d.customTitle = stem;
+					placeIn(d, op.to);
+				});
+			else {
+				const stem = stemOf(op.path.slice(op.path.lastIndexOf("/") + 1));
+				const d: Record<string, any> = {
+					value: new TextDecoder().decode(op.bytes),
+					mode: "text",
+					status: "finished",
+					title: stem,
+					customTitle: stem,
+					...(agent ? { madeBy: agent } : {}),
+				};
+				placeIn(d, op.path);
+				rows.push({
+					...canvasRows()[0]!,
+					id: crypto.randomUUID(),
+					type: "2",
+					data: d,
+					created_at: new Date().toISOString(),
+				});
+			}
+		}
+		// A group the commit left with nothing in it goes, as an empty folder does.
+		const still = holding();
+		for (const g of groups()) if (held.has(g.id) && !still.has(g.id)) g.is_delete = true;
+	};
+	return { files, dirs, apply };
 }
 
 /** A filter the stand-in doesn't know fails the test instead of passing every row. */
@@ -389,7 +495,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 	};
 	let title = "Test canvas";
 	/** The canvas's shared folder (Flowith Next's /canvas-folder). */
-	const folder = fakeFolder();
+	const folder = fakeFolder(opts.cardFolder ? cardFolderOf(rows) : undefined);
 	const server = Bun.serve<undefined>({
 		hostname: "localhost",
 		port: 0,

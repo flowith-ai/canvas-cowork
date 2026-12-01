@@ -51,12 +51,16 @@ but the account ones takes `canvasId`. The server's own list and descriptions wi
 | Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action` | [references/cli.md](references/cli.md) |
 | The user's own files | `write { path, upload: { fileName, contentType, sizeBytes } }` → run its `command` (an HTTP PUT of the file), then `write { path, uploadId }` | `cw upload <file>` |
 
-Work across many files, or with your own tools (a script, Python, your editor): `cw sync <dir> --watch` keeps the
-canvas's folder as a directory here, and what you change there goes back as versions under
-your name ([references/folder.md](references/folder.md)). When you and someone else changed the same lines, the file
-is held there with git-style `<<<<<<<` markers and nothing of it reaches the canvas until you resolve them. Keep the
-file tools for a few files and for what a directory doesn't hold: who made a card and from what, its conversation and
-history, links, colours, sizes, the Library.
+Work across many files, or with your own tools (a script, Python, your editor): `cw sync <dir>` brings the canvas's
+folder down as a directory here; edit there, then `cw sync <dir>` again hands what you changed back as a version under
+your name ([references/folder.md](references/folder.md)). Prefer these one-shot rounds to `--watch`: a watch is a
+long-running process your session stops when it ends, and edits made after it stops never reach the canvas, without a
+word. Keep `--watch` for a long session you watch over. When you and someone else changed the same lines, the file is
+held there with git-style `<<<<<<<` markers and nothing of it reaches the canvas until you resolve them. Keep the file
+tools for a few files and for what a directory doesn't hold: who made a card and from what, its conversation and
+history, links, colours, sizes, the Library. The CLI's card commands (`cw note`, `write`, `rename`, `group`,
+`ungroup`, `delete`) are as precise as sync: each changes the card's file under your name, writes a text card only
+after you `cw read` it, and refuses a card someone changed since your read (read it again, then redo the change).
 
 ## Templates: from what the user asked to the film on their computer
 

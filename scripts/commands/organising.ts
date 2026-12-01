@@ -2,27 +2,40 @@
 
 import { readFileSync } from "node:fs";
 import { type Args, flag, num } from "../cli/args.ts";
+import { anchorOf, canvasOf, claimedNotSent, context, finish, intoOf, waitAndReport } from "../cli/context.ts";
+import { agentName, log, mode, out } from "../cli/output.ts";
+import { type Card, cardsFrom, findCard, readCanvas } from "../lib/desk.ts";
+import { folderAgent } from "../lib/folder.ts";
 import {
-	anchorOf,
-	canvasOf,
-	claimedNotSent,
-	context,
-	finish,
-	intoOf,
-	noteData,
-	waitAndReport,
-} from "../cli/context.ts";
-import { log, mode, out } from "../cli/output.ts";
-import { cardsFrom, findCard, readCanvas } from "../lib/desk.ts";
+	commitChanges,
+	type FolderChange,
+	type FolderFile,
+	FolderRefusal,
+	fileOfCard,
+	filesUnder,
+	folderNow,
+	folderOfGroup,
+	freeName,
+	moveChanges,
+	nameFromTitle,
+	nameOf,
+	putContent,
+	remember,
+	renamed,
+	seenOf,
+	seenOr,
+	sha256,
+	taken,
+} from "../lib/folder-cards.ts";
 import { resultOf, titleFrom } from "../lib/generate.ts";
 import { CliError } from "../lib/http.ts";
 import { toUrl } from "../lib/media.ts";
 import { CANVAS_NODE_GAP, groupLayout, isClear, placeSingle } from "../lib/placement.ts";
 import {
+	anchorRect,
 	arrangePoints,
 	cardSize,
 	deleteCards,
-	groupCards,
 	type Layout,
 	link,
 	moveTo,
@@ -32,8 +45,22 @@ import {
 	patch,
 	placeCards,
 	rename,
-	ungroup,
+	settled,
 } from "../lib/write.ts";
+
+/** The name this agent writes under in the folder's history (as `sync` does): claude-code, codex… */
+const folderAgentOf = (a: Args) => folderAgent(agentName(a) === "other" ? "local" : agentName(a));
+
+/** A card's file in the folder, or why it has none. */
+function cardFile(now: Awaited<ReturnType<typeof folderNow>>, card: Card): FolderFile {
+	const file = fileOfCard(now, card.id);
+	if (!file)
+		throw new CliError(
+			`${card.ref} isn't a file in the canvas folder (yet): \`look\` and try again in a moment.`,
+			"NOT_FOUND",
+		);
+	return file;
+}
 
 export async function cmdAdd(a: Args) {
 	if (!a.pos.length) throw new CliError("add <file|url> […]", "INVALID_PARAM");
@@ -97,14 +124,40 @@ export async function cmdNote(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a, { create: titleFrom(text, 24) });
 	const cards = await readCanvas(ctx.api, canvas.id);
-	const placed = await placeCards(
-		ctx.api,
-		canvas.id,
-		cards,
-		[{ kind: "note", size: cardSize("note"), data: noteData(text, flag(a, "title")) }],
-		{ anchor: anchorOf(a, cards, []), into: intoOf(a, cards) },
-	);
-	await finish(ctx, canvas.id, cardsFrom(placed.rows).map(resultOf));
+	const into = intoOf(a, cards);
+	if (into && into.kind !== "group")
+		throw new CliError(`--into takes a group; ${into.ref} is a ${into.kind}.`, "INVALID_PARAM");
+	// A new text file in the folder, in this agent's name: the canvas makes it a text card (in the group --into names).
+	const now = await folderNow(ctx.api, canvas.id);
+	const dir = into ? await folderOfGroup(ctx.api, canvas.id, now, cards, into) : "";
+	if (dir === undefined)
+		throw new CliError(`${into!.ref} has nothing in it the folder knows yet: try again in a moment.`, "NOT_FOUND");
+	const path = freeName(now, dir, `${nameFromTitle(flag(a, "title") ?? titleFrom(text))}.md`);
+	const content = await putContent(ctx.api, canvas.id, new TextEncoder().encode(text));
+	const made = await commitChanges(ctx.api, canvas.id, {
+		seq: now.seq,
+		agent: folderAgentOf(a),
+		message: `Write ${path}`,
+		changes: [{ path, ...content, expect: null }],
+	});
+	const after = await readCanvas(ctx.api, canvas.id);
+	const card = after.find((c) => c.id === made.ids[path]);
+	if (!card)
+		throw new CliError(
+			`${path} was written (version ${made.seq}) but its card isn't on the canvas yet: \`look\`.`,
+			"NOT_FOUND",
+		);
+	remember(ctx.api, canvas.id, { [card.id]: content.hash });
+	// Beside the card --near names, when asked: where a card sits isn't the folder's, so it moves as a card does.
+	const anchor = anchorOf(a, after, []);
+	if (anchor && !card.groupId) {
+		const rect = placeSingle(
+			{ width: card.rect.width, height: card.rect.height },
+			{ obstacles: obstaclesOf(after, [card.id]), anchor: anchorRect(after, anchor) },
+		);
+		await moveTo(ctx.api, [{ card, x: Math.round(rect.x), y: Math.round(rect.y) }]);
+	}
+	await finish(ctx, canvas.id, [resultOf(card)], { path });
 }
 
 export async function cmdWrite(a: Args) {
@@ -116,8 +169,35 @@ export async function cmdWrite(a: Args) {
 	if (!text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
 	if (card.kind !== "text" || card.status === "running")
 		throw new CliError(`${card.ref} is not a finished text card.`, "INVALID_PARAM");
-	await patch(ctx.api, card, { data: { ...card.data, value: text } });
-	out({ written: card.ref, chars: text.length });
+	// Its file, written over only as this agent read it: never over a change made since, nor without a read.
+	const now = await folderNow(ctx.api, canvas.id);
+	const file = cardFile(now, card);
+	const read = seenOf(ctx.api, canvas.id)[card.id];
+	if (read === undefined)
+		throw new CliError(
+			`${card.ref} (${file.path}) is on the canvas and you have not read it. Read it first (\`read ${card.ref}\`), then write.`,
+			"NOT_READ",
+			{ path: file.path },
+		);
+	if (read !== file.hash)
+		throw new FolderRefusal(
+			`${file.path} changed on the canvas after you read it: someone else saved a newer version. Read it again (\`read ${card.ref}\`), then make your change on what it says now.`,
+			"CHANGED_SINCE_READ",
+			{ path: file.path },
+			409,
+		);
+	const bytes = new TextEncoder().encode(text);
+	if (sha256(bytes) === file.hash)
+		return out({ written: card.ref, path: file.path, chars: text.length, unchanged: true });
+	const content = await putContent(ctx.api, canvas.id, bytes);
+	const done = await commitChanges(ctx.api, canvas.id, {
+		seq: now.seq,
+		agent: folderAgentOf(a),
+		message: `Write ${file.path}`,
+		changes: [{ path: file.path, ...content, expect: read }],
+	});
+	remember(ctx.api, canvas.id, { [card.id]: content.hash });
+	out({ written: card.ref, path: file.path, chars: text.length, version: done.seq });
 }
 
 export async function cmdMove(a: Args) {
@@ -211,16 +291,84 @@ export async function cmdGroup(a: Args) {
 	const cards = await readCanvas(ctx.api, canvas.id);
 	const members = a.pos.map((r) => findCard(cards, r));
 	if (members.length < 1) throw new CliError('group <card> <card> … --name "name"', "INVALID_PARAM");
-	const id = await groupCards(ctx.api, canvas.id, cards, members, flag(a, "name") ?? "Group");
-	out({ group: id.slice(0, 8), cards: members.map((m) => m.ref) });
+	for (const c of members) {
+		settled(c, "group");
+		if (c.kind === "group") throw new CliError(`${c.ref} is a group; groups can't be nested.`, "INVALID_PARAM");
+	}
+	// Into the folder of that name (a group: made if new, joined if there): each card moves, the same card.
+	const now = await folderNow(ctx.api, canvas.id);
+	const dir = nameFromTitle(flag(a, "name") ?? "Group");
+	const seen = seenOf(ctx.api, canvas.id);
+	const pairs: Array<{ file: FolderFile; to: string }> = [];
+	for (const card of members) {
+		const file = cardFile(now, card);
+		const to = `${dir}/${nameOf(file.path)}`;
+		if (to === file.path) continue;
+		if (
+			taken(
+				now,
+				to,
+				pairs.map((p) => p.to),
+			)
+		)
+			throw new CliError(
+				`${to} is already in the canvas folder: rename ${card.ref} first, or leave it out.`,
+				"CONFLICT",
+				{
+					path: to,
+				},
+			);
+		pairs.push({ file, to });
+	}
+	if (pairs.length)
+		await commitChanges(ctx.api, canvas.id, {
+			seq: now.seq,
+			agent: folderAgentOf(a),
+			message: `Move ${pairs.length} into ${dir}/`,
+			changes: moveChanges(pairs, seen),
+		});
+	const after = await readCanvas(ctx.api, canvas.id);
+	const groupId = after.find((c) => c.id === members[0]!.id)?.groupId;
+	out({ group: groupId?.slice(0, 8) ?? null, folder: `${dir}/`, cards: members.map((m) => m.ref) });
 }
 
 export async function cmdUngroup(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a);
 	const cards = await readCanvas(ctx.api, canvas.id);
-	const freed = await ungroup(ctx.api, canvas.id, cards, findCard(cards, a.pos[0] ?? ""));
-	out({ ungrouped: freed.map((id) => id.slice(0, 8)) });
+	const group = findCard(cards, a.pos[0] ?? "");
+	if (group.kind !== "group") throw new CliError(`${group.ref} is not a group.`, "INVALID_PARAM");
+	const members = cards.filter((c) => c.groupId === group.id);
+	for (const c of members) settled(c, "ungroup");
+	const now = await folderNow(ctx.api, canvas.id);
+	const dir = await folderOfGroup(ctx.api, canvas.id, now, cards, group);
+	if (dir === undefined) {
+		// Nothing in it the folder holds: only its empty frame goes.
+		await deleteCards(ctx.api, canvas.id, [group.id]);
+		return out({ ungrouped: [] });
+	}
+	// Its files move up into the folder holding it, each the same card; the emptied group goes with its folder.
+	const up = dir.includes("/") ? dir.slice(0, dir.lastIndexOf("/")) : "";
+	const pairs: Array<{ file: FolderFile; to: string }> = [];
+	for (const file of filesUnder(now, dir)) {
+		const to = `${up ? `${up}/` : ""}${file.path.slice(dir.length + 1)}`;
+		if (
+			taken(
+				now,
+				to,
+				pairs.map((p) => p.to),
+			)
+		)
+			throw new CliError(`${to} is already in the canvas folder: rename one of them first.`, "CONFLICT", { path: to });
+		pairs.push({ file, to });
+	}
+	await commitChanges(ctx.api, canvas.id, {
+		seq: now.seq,
+		agent: folderAgentOf(a),
+		message: `Move ${dir}/ out of its group`,
+		changes: moveChanges(pairs, seenOf(ctx.api, canvas.id)),
+	});
+	out({ ungrouped: members.map((m) => m.id.slice(0, 8)) });
 }
 
 export async function cmdRename(a: Args) {
@@ -239,8 +387,45 @@ export async function cmdRename(a: Args) {
 	}
 	const cards = await readCanvas(ctx.api, canvas.id);
 	const card = findCard(cards, a.pos[0]);
-	await rename(ctx.api, card, title);
-	out({ renamed: card.ref, title });
+	settled(card, "rename");
+	// A card's title is its file's name, a group's its folder's: renamed by a move, the same card.
+	const now = await folderNow(ctx.api, canvas.id);
+	const from =
+		card.kind === "group" ? await folderOfGroup(ctx.api, canvas.id, now, cards, card) : cardFile(now, card).path;
+	if (from === undefined) {
+		// An empty group isn't in the folder: its frame is renamed.
+		await rename(ctx.api, card, title);
+		return out({ renamed: card.ref, title });
+	}
+	const up = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
+	const to = `${up ? `${up}/` : ""}${card.kind === "group" ? nameFromTitle(title) : renamed(nameOf(from), title)}`;
+	if (to === from) return out({ renamed: card.ref, title, path: to, unchanged: true });
+	if (to.toLowerCase() !== from.toLowerCase() && taken(now, to))
+		throw new CliError(
+			`${to} is already in the canvas folder: pick another title, or delete that one first.`,
+			"CONFLICT",
+			{
+				path: to,
+			},
+		);
+	const pairs =
+		card.kind === "group"
+			? filesUnder(now, from).map((file) => ({ file, to: `${to}${file.path.slice(from.length)}` }))
+			: [{ file: cardFile(now, card), to }];
+	try {
+		const done = await commitChanges(ctx.api, canvas.id, {
+			seq: now.seq,
+			agent: folderAgentOf(a),
+			message: `Move ${from} to ${to}`,
+			changes: moveChanges(pairs, seenOf(ctx.api, canvas.id)),
+		});
+		out({ renamed: card.ref, title, path: to, version: done.seq });
+	} catch (e) {
+		// A card Flowith makes from its own state (a run's record) isn't renamed through its file: its card is.
+		if (!(e instanceof FolderRefusal) || e.code !== "READ_ONLY") throw e;
+		await rename(ctx.api, card, title);
+		out({ renamed: card.ref, title });
+	}
 }
 
 export async function cmdLink(a: Args, remove: boolean) {
@@ -313,7 +498,51 @@ export async function cmdDelete(a: Args) {
 		const members = cards.filter((m) => m.groupId === g.id);
 		if (g.kind === "group" && !gone.has(g.id) && members.length && members.every((m) => gone.has(m.id))) ids.push(g.id);
 	}
-	await deleteCards(ctx.api, canvas.id, ids);
+	// Their files go from the folder, each as this agent read it (or as it is now), in its name; a group's folder with
+	// everything in it. Cards with no file of their own (a generating placeholder, a run's record) go as cards.
+	const now = await folderNow(ctx.api, canvas.id);
+	const seen = seenOf(ctx.api, canvas.id);
+	const files = new Map<string, FolderFile>();
+	const asCards: string[] = [];
+	for (const id of ids) {
+		const card = cards.find((c) => c.id === id)!;
+		if (card.kind === "group") {
+			const dir = await folderOfGroup(ctx.api, canvas.id, now, cards, card);
+			if (dir === undefined) asCards.push(id);
+			else for (const file of filesUnder(now, dir)) files.set(file.path, file);
+			continue;
+		}
+		const file = fileOfCard(now, id);
+		if (file) files.set(file.path, file);
+		else asCards.push(id);
+	}
+	let pending = [...files.values()];
+	while (pending.length) {
+		const changes: FolderChange[] = pending.map((file) => ({
+			path: file.path,
+			delete: true,
+			expect: seenOr(seen, file),
+		}));
+		try {
+			await commitChanges(ctx.api, canvas.id, {
+				seq: now.seq,
+				agent: folderAgentOf(a),
+				message: `Delete ${pending.length === 1 ? pending[0]!.path : `${pending.length} files`}`,
+				changes,
+			});
+			break;
+		} catch (e) {
+			// A file Flowith makes from its card can't be deleted as a file: that card goes as a card, the rest as files.
+			const path =
+				e instanceof FolderRefusal && e.code === "READ_ONLY" ? (e.data as { path?: string }).path : undefined;
+			const refused = pending.find((file) => file.path === path);
+			if (!refused?.id) throw e;
+			asCards.push(refused.id);
+			pending = pending.filter((file) => file !== refused);
+		}
+	}
+	if (asCards.length) await deleteCards(ctx.api, canvas.id, asCards);
+	remember(ctx.api, canvas.id, Object.fromEntries(ids.map((id) => [id, null])));
 	out({ deleted: ids.map((id) => id.slice(0, 8)) });
 }
 

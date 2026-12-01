@@ -85,6 +85,11 @@ exact title also works. Commands print JSON (`--json` for one line). Errors exit
 | Account | `credits` · `spent [--since 30m]` · `models [image\|video\|text\|audio]` · `models <id>` · `whoami` · `open` · `logout` · `<command> --help` |
 | The canvas's files | `sync <dir> [--watch] [--dry-run]`: a directory here in step with the canvas's shared folder ([folder](folder.md)) |
 
+`note`, `write`, `rename`, `group`, `ungroup` and `delete` change the cards' files in the canvas folder, as `sync` does:
+each is a version under your name, a text card is written only after `read` (or your own last write of it), and a
+card someone changed since you read it is refused (`CHANGED_SINCE_READ`: read it again, redo the change). `move`,
+`arrange`, `link` and `copy` change the cards themselves.
+
 **Run by the open canvas**: the canvas's own tools, exactly as Flo uses them. They need the target canvas
 open in the browser profile that approved `login`. See
 [canvas controls](live-browser.md#sign-in-and-canvas-controls).

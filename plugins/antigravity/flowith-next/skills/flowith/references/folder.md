@@ -12,9 +12,13 @@ Sign in once (`cw login`) and pick the canvas (`cw use <canvas>`, or `--canvas` 
 | Need | Command |
 |---|---|
 | Bring the folder here, or hand back what you changed and take others' | `sync <dir>` (one round; `<dir>` is made when missing) |
-| Keep it in step while you work | `sync <dir> --watch [--every 2]`: what changes here goes back about a second later, others' versions come down within `--every` seconds (2 by default, so you edit what the canvas has). Ctrl-C stops |
+| Keep it in step through a long session you watch over | `sync <dir> --watch [--every 2]`: what changes here goes back about a second later, others' versions come down within `--every` seconds (2 by default, so you edit what the canvas has). Ctrl-C stops |
 | See what a round would do | `sync <dir> --dry-run`: what would go back, whether there is a newer version; sends nothing |
 | Say why, on the version | `--message "…"` (the folder's history shows it) |
+
+For bulk work, run one-shot rounds: `sync <dir>` to bring the folder down, edit, then `sync <dir>` again to hand it
+back (and once more after resolving anything held). `--watch` is a long-running process: the session that started it
+stops it when it ends, and edits made after that never reach the canvas, without a word.
 
 A round hands what changed here back as one version, made on the version the directory was last in step with, then
 takes the folder's latest. The answer says `from` (that version), `seq` (the one it is in step with now),

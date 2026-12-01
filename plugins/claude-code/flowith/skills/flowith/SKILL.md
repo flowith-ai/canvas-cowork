@@ -25,9 +25,8 @@ with the canvas link. Never just "go check the canvas".
 1. **Flowith's MCP tools** (server `flowith`; `flowith-next` when testing next-gen): use them whenever
    they are connected. They are Flo's own tools, with Flo's placement, prices and credits.
 2. **The CLI**, where the host can't add Flowith's MCP server or it isn't live for the user's site yet:
-   `node scripts/index.ts <command>` in the canvas-cowork skill's folder (Node 22.18+, or `bun`), or
-   `npx -y github:flowith-ai/canvas-cowork <command>` from anywhere. Below, `cw` stands for it. Sign-in,
-   every command and its output: [references/cli.md](references/cli.md).
+   `npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`
+   stands for it. Sign-in, every command and its output: [references/cli.md](references/cli.md).
 3. **Neither is set up**: set Flowith up for this host first, following
    https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md, then carry on with the user's task.
 
@@ -40,7 +39,9 @@ for a password, key or token.
 
 The hosted tools are Flo's own, by Flo's schemas. The canvas is a folder: every card is a file, its title
 the name, its group the folder; cards are named by path, as `list` and `read` give them, and every tool
-but the account ones takes `canvasId`. The server's own list and descriptions win over this summary.
+but the account ones takes `canvasId`. The server's own list and descriptions win over this summary. A cut
+card is its `.cut` file: meeting one, read `.flowith/formats/cut.md` first (its format), and for the craft of
+editing, `.flowith/skills/video-editing/SKILL.md`; `timeline_action` keeps what a text can't do.
 
 | Need | MCP tools | CLI |
 |---|---|---|
@@ -149,26 +150,16 @@ Don't ask the user to open it and report back. `status: "running"` with a `taskI
 
 ## How a generation answers
 
-A generation answers at once; it never blocks until the picture exists.
+A generation answers at once; it never blocks until the picture exists. `status: "generating"` comes with
+`taskId` and `card` (the card already on the canvas, showing it generating). Start every independent
+generation of the request first, then wait: call `get_task { taskId, waitSeconds: 50 }` and call it again
+while it says `generating`. A picture is usually done within a call or two; a clip takes 1 to 8 minutes.
+`done` gives `results` (kind, title, url); `cancelled` means the user stopped it. The work runs on Flowith
+whatever happens to your call: never send it again because it is slow; keep the `taskId` and check it.
 
-- `status: "generating"` with `taskId` and `card` (the ref of the card already on the canvas, showing
-  it generating). Start every independent generation of the request first, then wait: call
-  `get_task { taskId, waitSeconds: 50 }` and call it again while it says `generating`. A picture is
-  usually done within a call or two; a clip takes 1 to 8 minutes. `done` gives `results` (kind, title,
-  url) and a `message`; `failed` gives a `message` (and `topUpUrl` when it was credits); `cancelled`
-  means the user stopped it. The work runs on Flowith whatever happens to your call: never send it again
-  because it is slow; keep the `taskId` and check it.
-- `status: "needs_approval"` with `credits`, `askAboveCredits` and a `message`: it costs more than the
-  user's ask-above limit. Ask the user, with the price in their words; only on a yes, send the same call
-  again with `approveCredits: <credits>` (it is then capped at that price). Nothing was placed or charged.
-- `status: "quoted"` with `quoteId` and `credits` (a paid canvas step: card tools, image and video actions,
-  storyboard retries, director stage, characters, code runs): its price; nothing was made. Tell the user the
-  price and run it only on their yes: call the same tool again with `confirm: { quoteId, credits }` (above
-  their limit that answers `needs_approval`: send `approveCredits` too). A yes the user gave for this
-  price earlier in the request counts.
-- `status: "not_started"` with a `message` and `topUpUrl` (or `claimUrl`): their credits can't pay for it.
-  Nothing was placed or charged. Tell the user in Flowith's words with the link; don't switch to a cheaper
-  model unless they ask.
+Any other answer (`needs_approval`, `quoted`, `over_budget`, `needs_top_up`, `not_started`, `failed`) says
+in its `message` what it costs or lacks and what to send or open next: do that, asking the user where it
+says to, with the price in their words. Nothing was placed or charged before their yes.
 
 ## Show the canvas while you work
 
@@ -198,10 +189,10 @@ there live as you make them. Sign-in prompts and hosts without a browser:
    the cards they described (`list` with `match`, then `read`). Read the canvas before building on it;
    keep its `canvasId` for every later call of a multi-step task.
 2. **Make it**: start every generation the request needs, each with a short `title`, beside its source
-   (`near: <ref>`), then wait on their tasks with `get_task`.
+   (`near` its path), then wait on their tasks with `get_task`.
 3. **Look at every result**: open each result's `url` (download the picture and view it; a clip: its
    frames) and say what you actually see. Redo or edit what misses the brief before you report.
-4. **Report** the cards you made (titles or refs) with the canvas `url`.
+4. **Report** the cards you made (titles or paths) with the canvas `url`.
 
 ## Rules
 
@@ -217,11 +208,12 @@ there live as you make them. Sign-in prompts and hosts without a browser:
    every card a short title (≤ 12 字 / 5 words): it is what the user reads on the canvas. For
    multi-stage work, put a short plan on the canvas as a note card. Never delete or rewrite the user's
    own cards unless asked.
-5. **Mind credits** (1 credit = $0.001). The hosted tools stop at the user's ask-above limit with
-   `needs_approval`: ask, and resend with `approveCredits` only on a yes. Out of credits (`not_started`)
-   or a model above their plan: stop and pass on what it says with its `topUpUrl`; don't silently switch
-   models. `credits` shows the balance and the limit. Ask before anything large even under the limit: a
-   batch of clips, 1080p or long clips, Kling 4.0, Wan. The CLI shows a price with `--dry-run`.
+5. **Mind credits** (1 credit = $0.001). Work of several paid steps: price it with `quote_plan`, say the
+   total in one line and ask once; on a yes, `open_budget` and pass its `budgetId` to each paid call. A
+   step the user must agree to says so itself. Out of credits or a model above their plan: pass on what
+   Flowith says, with its link; don't silently switch models. `credits` shows the balance and the limit.
+   Ask before anything large even under the limit: a batch of clips, 1080p or long clips, Kling 4.0, Wan.
+   The CLI shows a price with `--dry-run`.
 6. **Clips take 1 to 8 minutes.** Wait with `get_task { taskId, waitSeconds: 50 }` (CLI: a long shell
    timeout, or `--no-wait` and `cw wait`). A generation keeps running on Flowith even if your call
    stops: check its task or the canvas before sending anything again.

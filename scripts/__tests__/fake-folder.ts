@@ -118,6 +118,8 @@ const labelOf = (agent: string | null) =>
 		: "copy";
 
 export function fakeFolder(cards?: Cards) {
+	/** `.flowith/`'s shared files, as the folder gives a sync directory (GET /canvas-folder/:id/flowith). */
+	const flowith: Record<string, string> = {};
 	const blobs = new Map<string, Uint8Array>();
 	const versions: Version[] = [];
 	/** Every commit asked for, as sent. */
@@ -311,6 +313,7 @@ export function fakeFolder(cards?: Cards) {
 				},
 			});
 		}
+		if (req.method === "GET" && route === "/flowith") return Response.json({ files: flowith });
 		if (req.method === "GET" && route === "/query") {
 			const asked = new Set((url.searchParams.get("ids") ?? "").split(",").filter(Boolean));
 			const h = head();
@@ -367,5 +370,5 @@ export function fakeFolder(cards?: Cards) {
 		return Response.json({ error: "not_found" }, { status: 404 });
 	}
 
-	return { handle, write, text, bytes, commits, versions, head, options, sha256 };
+	return { handle, write, text, bytes, commits, versions, head, options, sha256, flowith };
 }

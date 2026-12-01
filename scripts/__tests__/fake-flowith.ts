@@ -493,6 +493,9 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		holds.push({ match, arrive, gate: new Promise<void>((r) => (release = r)) });
 		return { arrived, release };
 	};
+	const failing: Array<{ match: (method: string, url: URL) => boolean; times: number }> = [];
+	/** Answers the next `times` requests that match with a 503, as a worker that is down for a moment. */
+	const fail = (match: (method: string, url: URL) => boolean, times = 1) => void failing.push({ match, times });
 	let title = "Test canvas";
 	/** The canvas's shared folder (Flowith Next's /canvas-folder). */
 	const folder = fakeFolder(opts.cardFolder ? cardFolderOf(rows) : undefined);
@@ -517,6 +520,11 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 								}
 							});
 			requests.push({ method: req.method, path: url.pathname + url.search, body });
+			const down = failing.find((f) => f.times > 0 && f.match(req.method, url));
+			if (down) {
+				down.times--;
+				return Response.json({ error: "Service unavailable" }, { status: 503 });
+			}
 			const answer = await handle(req, url, body);
 			const held = holds.find((h) => !h.taken && h.match(req.method, url));
 			if (held) {
@@ -724,6 +732,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		runFrom,
 		newHome,
 		hold,
+		fail,
 		stop: () => {
 			server.stop(true);
 			hangUp.stop(true);

@@ -3,7 +3,7 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
-## 2.0.13 — 2026-12-01
+## 2.0.14 — 2026-12-01
 
 The `flowith` plugins (flowith.io). The work templates are on flowith.io's server (creater-agent #370, hypergpt-frontend
 #1336), so its Claude Code, Codex and Antigravity plugins get what `flowith-next` has had since 2.0.2.
@@ -16,6 +16,31 @@ The `flowith` plugins (flowith.io). The work templates are on flowith.io's serve
 - **Changed:** the `flowith` onboarding lists the server's starters and offers the whole gallery (`open_templates`).
 - The repo's own `SKILL.md`, which the skills CLI installs, is unchanged: the server's instructions name the template
   tools wherever it has them.
+
+## 2.0.13 — 2026-12-01
+
+The CLI's `sync` and `references/folder.md`; the plugins change nothing else but their version. Koho asked for
+`sync <dir> --watch` to be safe beside an agent editing the same directory: what the user sees on the canvas is precise
+and real time, and nobody's work is silently lost. Checked on Flowith Next beside a second agent: a file written over
+4 s was only ever on the canvas whole, and a stop right after a save put it on the canvas before exiting, 3.3 s later.
+Not yet: a file saved in the second or two a round writes the folder's latest is still overwritten by it; that needs
+the folder to merge a change against the version it was made from (flo-workers#553), on flowith.io first.
+
+- **Fixed:** `--watch` ended on one failed request: its idle check of the folder sat outside the round's retry, and its
+  first look had none. A network blip, a timeout, a busy worker (5xx, 429) or a file gone mid-look is tried again after
+  2 s, then 4, 8, 16, up to 30 s, and the wait is back to normal after a success; signing out, a refusal or the
+  folder's limits still end it. A one-off `sync` still fails at once.
+- **Fixed:** a file deleted while a round listed the directory (an editor's temp file) failed the round. It is simply
+  not there this time.
+- **Fixed:** stopping `--watch` (Ctrl-C, or SIGTERM when the agent's session ends) dropped what was saved since the
+  last round. The running round now finishes, one last round hands back what changed here, and it prints
+  `{"stopped": true, …}` (with `--json` too) and exits 0. A second signal stops at once.
+- **Fixed:** editors' scratch files went to the canvas as cards: Vim's swap files (`.x.swp`, `.x.swo`, `x.swp`) and
+  its `4913` probe, Emacs's `.#` locks and `~` backups, and downloads in progress (`.crdownload`, `.part`). They stay
+  here.
+- **Fixed:** a file went up the moment a round saw it, even half written. A changed file now goes up once it has
+  stayed the same for 0.3 s: by its modification time, or, when written just then, by a second look 0.3 s later. One
+  still being written waits for a later round; the rest of the round goes now.
 
 ## 2.0.12 — 2026-12-01
 

@@ -51,7 +51,7 @@ click **Allow** once on flowith.io.
 |---|---|
 | Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith`<br>then `/reload-plugins`: your agent opens the sign-in page |
 | Codex | `codex plugin marketplace add flowith-ai/canvas-cowork`<br>`codex plugin add flowith@flowith`<br>`codex mcp login flowith` |
-| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4xMyIsIngtZmxvd2l0aC1pbnN0YWxsLXNvdXJjZSI6ImN1cnNvci1kZWVwbGluayJ9fQ%3D%3D) |
+| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMC4xNCIsIngtZmxvd2l0aC1pbnN0YWxsLXNvdXJjZSI6ImN1cnNvci1kZWVwbGluayJ9fQ%3D%3D) |
 | Antigravity | `agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith` |
 | WorkBuddy | add the `flowith` entry to `~/.workbuddy/mcp.json` (INSTALL.md) |
 | DeepSeek Harness | the skill + CLI below |

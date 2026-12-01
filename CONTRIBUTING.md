@@ -44,7 +44,7 @@ environment, with its hosted MCP at `https://flowith-creator-agent-preview.fly.d
 manifest; the public README names only `flowith`.
 
 A channel with `"templates": true` gets the work-template flow (`hosts/skill-templates.md`) in its skill: both
-channels since 2.0.13, when the templates shipped to flowith.io. The repo's own `SKILL.md` (what the skills CLI
+channels since 2.0.14, when the templates shipped to flowith.io. The repo's own `SKILL.md` (what the skills CLI
 installs, CLI-only agents included) doesn't carry it, since the CLI has no template tools; folding it in, with the
 flag dropped, waits until the CLI has them or the section says it needs the MCP tools.
 

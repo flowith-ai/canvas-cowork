@@ -30,8 +30,10 @@ export const STATE_FILE = ".flowith-folder.json";
 /** Where this computer's copy of a held file that can't take conflict markers (a picture) waits. It never goes back. */
 export const CONFLICTS_DIR = ".flowith-conflicts";
 
+/** Flowith's own files in the directory, read only: the formats and the Skills an agent through the MCP reads too. */
+export const FLOWITH_DIR = ".flowith";
 /** What a hand-back leaves out, as runs' deliveries do (flo-workers src/helpers/canvas-folder/paths.ts). */
-const SKIP_DIRS = new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache"]);
+const SKIP_DIRS = new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache", FLOWITH_DIR]);
 const SKIP_FILES = new Set([".DS_Store", STATE_FILE]);
 /**
  * Scratch files an editor or a browser keeps beside the real one, never a card: Vim's swap files and its `4913` write
@@ -332,6 +334,30 @@ async function folderFile(api: Api, canvasId: string, seq: number, path: string)
 		timeoutMs: 300_000,
 	});
 	return new Uint8Array(await resp.arrayBuffer());
+}
+
+/**
+ * `.flowith/`'s files that are the same on every canvas (how to read and edit a `.cut`, the video-editing Skill), as a
+ * cloud run's canvas/ has them and the MCP's read gives them: written where they differ, never handed back. The paths it
+ * wrote; none when the folder doesn't give them (a backend before it did).
+ */
+export async function layFlowith(api: Api, dir: string, canvasId: string): Promise<string[]> {
+	let files: Record<string, unknown>;
+	try {
+		files = (await worker<{ files?: Record<string, unknown> }>(api, `${base(canvasId)}/flowith`)).files ?? {};
+	} catch {
+		return [];
+	}
+	const laid: string[] = [];
+	for (const [path, text] of Object.entries(files)) {
+		const file = join(dir, ...path.split("/"));
+		if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir, file) !== path) continue;
+		const bytes = new TextEncoder().encode(text);
+		if (existsSync(file) && sha256(readFileSync(file)) === sha256(bytes)) continue;
+		writeWhole(file, bytes);
+		laid.push(path);
+	}
+	return laid;
 }
 
 /** Writes a file whole, its directories made first: a reader never sees half of it. Returns its modification time. */

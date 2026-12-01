@@ -89,6 +89,28 @@ async function clashed() {
 }
 
 describe("sync <dir>", () => {
+	test("lays .flowith's shared files beside the canvas's, rewrites them when they differ, and never hands them back", async () => {
+		const f = fake();
+		f.folder.write({ "brief.md": "Lemon soda\n" });
+		Object.assign(f.folder.flowith, {
+			".flowith/formats/cut.md": "# The .cut file\n",
+			".flowith/skills/video-editing/SKILL.md": "---\nname: video-editing\n---\n",
+			"../outside.md": "never written",
+		});
+		const dir = directory();
+		await f.run("sync", dir);
+		expect(readFileSync(join(dir, ".flowith/formats/cut.md"), "utf8")).toBe("# The .cut file\n");
+		expect(readFileSync(join(dir, ".flowith/skills/video-editing/SKILL.md"), "utf8")).toBe(
+			"---\nname: video-editing\n---\n",
+		);
+		expect(existsSync(join(dir, "..", "outside.md"))).toBe(false);
+		write(dir, ".flowith/formats/cut.md", "mine\n");
+		const commits = f.folder.commits.length;
+		await f.run("sync", dir);
+		expect(f.folder.commits.length).toBe(commits);
+		expect(readFileSync(join(dir, ".flowith/formats/cut.md"), "utf8")).toBe("# The .cut file\n");
+	});
+
 	test("takes the folder's files, hands back what changed here as a version of its own, and takes others' versions", async () => {
 		const f = fake();
 		f.folder.write({ "brief.md": "Lemon soda\n", "shots/1.md": "Dawn\n" });

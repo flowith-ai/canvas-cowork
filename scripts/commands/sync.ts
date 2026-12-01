@@ -9,6 +9,7 @@ import { agentName, log, mode, out } from "../cli/output.ts";
 import { canvasUrl } from "../lib/desk.ts";
 import {
 	dueHere,
+	FLOWITH_DIR,
 	folderAgent,
 	folderHead,
 	type FolderState,
@@ -17,6 +18,7 @@ import {
 	type HeldReport,
 	heldReport,
 	isEmptyDirectory,
+	layFlowith,
 	leftHere,
 	readState,
 	type Round,
@@ -151,6 +153,8 @@ export async function cmdSync(a: Args) {
 		});
 	}
 	mkdirSync(dir, { recursive: true });
+	// Flowith's read-only files beside the canvas's (.flowith/): how to read a .cut, the video-editing Skill.
+	await layFlowith(ctx.api, dir, canvas.id);
 	if (!has(a, "watch")) {
 		const { round } = await syncRound(ctx.api, dir, state, { agent, message });
 		const line = heldLine(round.held);
@@ -169,7 +173,12 @@ export async function cmdSync(a: Args) {
 		const path = String(name ?? "")
 			.split("\\")
 			.join("/");
-		if (path === STATE_FILE || path.startsWith(`${STATE_FILE}.`) || leftHere(path.slice(path.lastIndexOf("/") + 1)))
+		if (
+			path === STATE_FILE ||
+			path.startsWith(`${STATE_FILE}.`) ||
+			path.startsWith(`${FLOWITH_DIR}/`) ||
+			leftHere(path.slice(path.lastIndexOf("/") + 1))
+		)
 			return;
 		changedHere = true;
 		if (!failures) wake?.();

@@ -12,7 +12,7 @@ Sign in once (`cw login`) and pick the canvas (`cw use <canvas>`, or `--canvas` 
 | Need | Command |
 |---|---|
 | Bring the folder here, or hand back what you changed and take others' | `sync <dir>` (one round; `<dir>` is made when missing) |
-| Keep it in step through a long session you watch over | `sync <dir> --watch [--every 2]`: what changes here goes back about a second later, others' versions come down within `--every` seconds (2 by default, so you edit what the canvas has). Ctrl-C stops |
+| Keep it in step through a long session you watch over | `sync <dir> --watch [--every 2]`: what changes here goes back about a second later, others' versions come down within `--every` seconds (2 by default, so you edit what the canvas has). A network blip doesn't end it: it tries again after 2 s, then 4, 8… up to 30. Ctrl-C (or SIGTERM) hands back what changed here, then stops; a second one stops at once |
 | See what a round would do | `sync <dir> --dry-run`: what would go back, whether there is a newer version; sends nothing |
 | Say why, on the version | `--message "…"` (the folder's history shows it) |
 
@@ -43,7 +43,9 @@ takes the folder's latest. The answer says `from` (that version), `seq` (the one
 ## What stays here
 
 `node_modules`, `.venv`, `.git`, `__pycache__`, `.cache` and `.DS_Store` never go back (as with the canvas's own
-runs), nor does `.flowith-conflicts/` (your copies of held pictures). `.flowith-folder.json` is the directory's record
+runs), nor does `.flowith-conflicts/` (your copies of held pictures), nor editors' scratch files (Vim's `.swp` / `.swo`
+and `4913`, Emacs's `.#` locks and `~` backups) or downloads still in progress (`.crdownload`, `.part`). A file still
+being written goes back once it has stayed the same for 0.3 s. `.flowith-folder.json` is the directory's record
 of which canvas and version it is in step with, and of the files held: leave it. The folder holds at most 5,000 files
 and 500 MB.
 

@@ -3,6 +3,22 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.1.2 — 2026-12-02
+
+Claude Code's plugin and its install steps. Outside auto mode, Claude Code asks before each Flowith tool the first time,
+and its "don't ask again" holds only in one folder: a template run asked 27 times (11-28), and the first install on
+flowith.io with a real Claude Code asked again in each new folder (the three-agent review, item 19, 2026-12-02).
+Claude Code has no command that adds a permission rule, and a plugin can't carry one (a skill's `allowed-tools` lasts
+one turn).
+
+- **Added:** once, with the connection check's starters (or the first result), the agent offers to stop Claude Code
+  asking for the tools that only look: canvases and files, prices, waiting for work. On a yes it adds their rules to
+  `permissions.allow` in the user's Claude Code settings with one Read and one Edit the user approves, and they hold
+  from the next call (Claude Code 2.1.334: `list_canvases`, `list` and `read` then ran without asking). What spends,
+  changes or deletes keeps asking, and the whole server is never allowed. The list is `readOnlyTools` in
+  `hosts/manifest.json`: the tools Flowith's server marks read-only. In auto mode (the default Claude Code 2.1.318
+  announced on a Team plan) nothing asks, so nothing is offered.
+
 ## 2.1.1 — 2026-12-02
 
 The skill's words only. Koho asked for make-the-same from a work page to take one sign-in: in the next-gen test, an

@@ -31,5 +31,19 @@ welcome: check the connection as in step 1, then do that task with the `flowith`
 3. When they answer, do it with the `flowith` skill: a number is that project (its `project`, made the
    same way as the skill says); words are `get_started { locale, request }` with them. A fixed starter from the list
    above: its `prompt`, asking first for a file it needs (a product photo).
+4. In Claude Code outside auto mode (it tells you when auto mode is active), end that first message with one more
+   line, in the user's language: "Claude Code asks before each Flowith tool the first time. Want me to stop it asking
+   for the ones that only look (your canvases and files, prices, waiting for work)? Anything that spends, changes or
+   deletes still asks." On their yes, add these rules to `permissions.allow` in their user settings, `settings.json`
+   in Claude Code's own folder: `~/.claude/`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is
+   shown from. Read it with the Read tool and add the rules with one Edit that keeps everything else as it is, with no
+   shell command: two approvals, and the rules hold from the next call. The rules:
+   `mcp__plugin_flowith-next_flowith__get_started`, `mcp__plugin_flowith-next_flowith__list_canvases`,
+   `mcp__plugin_flowith-next_flowith__brand`, `mcp__plugin_flowith-next_flowith__credits`,
+   `mcp__plugin_flowith-next_flowith__get_task`, `mcp__plugin_flowith-next_flowith__quote_plan`,
+   `mcp__plugin_flowith-next_flowith__view_canvas`, `mcp__plugin_flowith-next_flowith__read_selection`,
+   `mcp__plugin_flowith-next_flowith__open_gallery`, `mcp__plugin_flowith-next_flowith__list`,
+   `mcp__plugin_flowith-next_flowith__read`. Never the whole server (`mcp__plugin_flowith-next_flowith`) or any other
+   tool. Rules already there: say so.
 
 Never explain how Flowith was installed or configured, and don't mention models, plans or credits here.

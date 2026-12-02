@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+	CLAUDE_CODE_OFFER,
 	ROOT,
 	copyPrompt,
 	cursorInstallLink,
@@ -215,6 +216,30 @@ describe("host packages", () => {
 		// The sign-in step never tells the user to click Allow before the page asks: a fresh copy needs no click.
 		expect(install).not.toContain("click Allow there (sign up first");
 		expect(install).toContain("If it asks, sign in and click Allow");
+	});
+
+	// The first install on flowith.io (2026-12-02): outside auto mode Claude Code asks before each tool the first time.
+	test("Claude Code alone offers, once, to stop asking before the read-only tools: their rules, never another", () => {
+		for (const tool of ["create_canvas", "write", "edit", "delete", "generate_image", "show_user", "open_budget"])
+			expect(m.readOnlyTools).not.toContain(tool);
+		for (const channel of m.channels) {
+			const prefix = `mcp__plugin_${channel.id}_flowith__`;
+			const named = (text: string) =>
+				[...text.matchAll(/`(mcp__plugin_[\w-]+?__\w+)`/g)].map(([, rule]) => rule!.slice(prefix.length));
+			const craft = files.get(`plugins/claude-code/${channel.id}/skills/flowith/SKILL.md`)!;
+			const start = files.get(`plugins/claude-code/${channel.id}/skills/get-started/SKILL.md`)!;
+			for (const text of [craft, start]) {
+				expect(named(text)).toEqual(m.readOnlyTools);
+				expect(text.replace(/\s+/g, " ")).toContain(`Never the whole server (\`mcp__plugin_${channel.id}_flowith\`)`);
+			}
+			expect(start.replace(/\s+/g, " ")).toContain(CLAUDE_CODE_OFFER);
+			expect(craft.indexOf("**Claude Code's approvals.**")).toBeLessThan(craft.indexOf("## What to call"));
+			for (const host of ["codex", "antigravity"])
+				expect(files.get(`plugins/${host}/${channel.id}/skills/flowith/SKILL.md`)).not.toContain("permissions.allow");
+		}
+		const install = files.get("INSTALL.md")!;
+		expect(install).toContain(`6. Approvals, once:`);
+		for (const tool of m.readOnlyTools) expect(install).toContain(`\`mcp__plugin_flowith_flowith__${tool}\``);
 	});
 
 	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill + CLI", () => {

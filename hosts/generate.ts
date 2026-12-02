@@ -65,6 +65,8 @@ export interface Manifest {
 	channels: Channel[];
 	hosts: Host[];
 	starters: { en: string[]; zh: string[] };
+	/** The tools the server marks read-only: what a Claude Code user can let run without asking, once. */
+	readOnlyTools: string[];
 	/** INSTALL.md's own address (raw GitHub): what each channel's installUrl passes on. */
 	installGuide: string;
 	copyPrompt: { template: string; anyHost: string; defaultTask: string };
@@ -246,6 +248,64 @@ ${answer}
 
 Never explain how ${m.displayName} was installed or configured, and don't mention models, plans or credits here.
 `;
+}
+
+// ---------- Claude Code's approvals ----------
+
+/**
+ * Outside auto mode, Claude Code asks before each of a server's tools the first time, and its "don't ask again" holds
+ * for one folder (2.1.318 to 2.1.334): a template run asked 27 times (作品模板闭环 戊, 11-28), and the first install on flowith.io
+ * asked again in a new folder (2026-12-02). It has no command that adds a permission rule, and a plugin can't carry one
+ * (a skill's allowed-tools lasts one turn), so the agent offers it once and, on a yes, adds the read-only tools' rules to
+ * the user's settings in one edit they approve. What spends, changes or deletes keeps asking.
+ */
+const claudeCodeTool = (channel: Channel, name?: string) =>
+	`mcp__plugin_${channel.id}_${CLAUDE_CODE_SERVER}${name ? `__${name}` : ""}`;
+
+export const CLAUDE_CODE_OFFER =
+	'"Claude Code asks before each Flowith tool the first time. Want me to stop it asking for the ones that only look (your canvases and files, prices, waiting for work)? Anything that spends, changes or deletes still asks."';
+
+/** What the agent does on the user's yes: the rules, where they go, and what never goes there. */
+export function claudeCodeAllow(m: Manifest, channel: Channel): string {
+	const rules = m.readOnlyTools.map((name) => `\`${claudeCodeTool(channel, name)}\``).join(", ");
+	return `add these rules to \`permissions.allow\` in their user settings, \`settings.json\` in Claude Code's own folder: \`~/.claude/\`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is shown from. Read it with the Read tool and add the rules with one Edit that keeps everything else as it is, with no shell command: two approvals, and the rules hold from the next call. The rules: ${rules}. Never the whole server (\`${claudeCodeTool(channel)}\`) or any other tool. Rules already there: say so.`;
+}
+
+/** Markdown wrapped at the skill's width, each line after the first indented by `indent`. */
+function wrap(text: string, indent = "", width = 118): string {
+	const lines: string[] = [];
+	for (const word of text.split(" ")) {
+		const last = lines.at(-1);
+		if (last !== undefined && `${last} ${word}`.length <= width) lines[lines.length - 1] = `${last} ${word}`;
+		else lines.push(lines.length ? `${indent}${word}` : word);
+	}
+	return lines.join("\n");
+}
+
+/** The Claude Code package's skills: the craft skill and the onboarding skill say how to ask less, once. */
+function claudeCodeSkills(m: Manifest, channel: Channel, skills: Record<string, string>): Record<string, string> {
+	const craft = `skills/${m.skill.name}/SKILL.md`;
+	const start = "skills/get-started/SKILL.md";
+	const craftBefore = "## What to call\n";
+	const startBefore = `\nNever explain how ${m.displayName} was installed`;
+	if (skills[craft]?.split(craftBefore).length !== 2)
+		throw new Error(
+			`${m.skill.source} must have one "${craftBefore.trim()}" heading: Claude Code's approvals go before it.`,
+		);
+	if (skills[start]?.split(startBefore).length !== 2)
+		throw new Error("get-started must end with its never-explain line.");
+	const craftNote = wrap(
+		`**Claude Code's approvals.** Outside auto mode (Claude Code tells you when auto mode is active), it asks the user before each ${m.displayName} tool the first time, and its "don't ask again" holds only in the folder they are in. When they want it to ask less, ${claudeCodeAllow(m, channel)}`,
+	);
+	const offer = wrap(
+		`4. In Claude Code outside auto mode (it tells you when auto mode is active), end that first message with one more line, in the user's language: ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
+		"   ",
+	);
+	return {
+		...skills,
+		[craft]: skills[craft]!.replace(craftBefore, `${craftNote}\n\n${craftBefore}`),
+		[start]: skills[start]!.replace(startBefore, `${offer}\n${startBefore}`),
+	};
 }
 
 const assets = (root: string) => ({
@@ -507,8 +567,8 @@ function installJson(m: Manifest): string {
 const fence = (lines: string[]) => ["```bash", ...lines, "```"].join("\n");
 
 /** Claude Code's sign-in steps for a hosted channel (INSTALL.md). */
-function claudeCodeSteps(channel: Channel): string[] {
-	const tool = (name: string) => `mcp__plugin_${channel.id}_${CLAUDE_CODE_SERVER}__${name}`;
+function claudeCodeSteps(m: Manifest, channel: Channel): string[] {
+	const tool = (name: string) => claudeCodeTool(channel, name);
 	return [
 		"Then sign in and work in this same session, in exactly this order. Don't run `claude mcp login`: from your shell it stops at once (it needs a terminal). A plugin's server loads only after `/reload-plugins`, which only the user can type, and your background wait is what wakes you up after each thing the user does:",
 		"",
@@ -520,6 +580,7 @@ function claudeCodeSteps(channel: Channel): string[] {
 		`3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:${channel.id}:${CLAUDE_CODE_SERVER}.*Connected"; do sleep 5; done`,
 		"4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).",
 		"5. A task: call list_canvases, then do it right here (no new session is needed). No task (\"tell me when it's ready to use\" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.",
+		`6. Approvals, once: unless Claude Code tells you auto mode is active (or it bypasses permissions), it asks the user before each Flowith tool the first time, and its "don't ask again" holds only in this folder. End the message that hands over get_started's starters (or, with a task, the first result) with one line, in the user's language: ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
 		'Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.',
 		`Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to ${tool("complete_authentication")}. Don't tell them about this beforehand.`,
 		"```",
@@ -538,7 +599,7 @@ function mcpSection(m: Manifest, channel: Channel): string {
 				"",
 				`Run it as one Bash call: one approval. The plugin holds only the address of Flowith's remote MCP server (\`.mcp.json\`) and two skills (\`flowith\`, \`get-started\`): no hooks, commands or code that runs on this computer. It is at ${treeUrl(m, `plugins/claude-code/${channel.id}`)}.`,
 				"",
-				...claudeCodeSteps(channel),
+				...claudeCodeSteps(m, channel),
 			);
 		} else if (host.id === "codex")
 			parts.push(
@@ -754,7 +815,7 @@ export function generate(m: Manifest = loadManifest(), root = ROOT): Map<string,
 	};
 	for (const channel of m.channels) {
 		const skills = skillFiles(m, root, channel);
-		add(packageDir("claude-code", channel), claudeCodePackage(m, channel, skills));
+		add(packageDir("claude-code", channel), claudeCodePackage(m, channel, claudeCodeSkills(m, channel, skills)));
 		add(packageDir("codex", channel), codexPackage(m, channel, skills, root));
 		add(packageDir("antigravity", channel), antigravityPackage(m, channel, skills, root));
 		add(packageDir("cursor", channel), cursorPackage(m, channel));

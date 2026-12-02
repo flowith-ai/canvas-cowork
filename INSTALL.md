@@ -66,6 +66,7 @@ Then sign in and work in this same session, in exactly this order. Don't run `cl
 3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:flowith:flowith.*Connected"; do sleep 5; done
 4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).
 5. A task: call list_canvases, then do it right here (no new session is needed). No task ("tell me when it's ready to use" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.
+6. Approvals, once: unless Claude Code tells you auto mode is active (or it bypasses permissions), it asks the user before each Flowith tool the first time, and its "don't ask again" holds only in this folder. End the message that hands over get_started's starters (or, with a task, the first result) with one line, in the user's language: "Claude Code asks before each Flowith tool the first time. Want me to stop it asking for the ones that only look (your canvases and files, prices, waiting for work)? Anything that spends, changes or deletes still asks." On their yes, add these rules to `permissions.allow` in their user settings, `settings.json` in Claude Code's own folder: `~/.claude/`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is shown from. Read it with the Read tool and add the rules with one Edit that keeps everything else as it is, with no shell command: two approvals, and the rules hold from the next call. The rules: `mcp__plugin_flowith_flowith__get_started`, `mcp__plugin_flowith_flowith__list_canvases`, `mcp__plugin_flowith_flowith__brand`, `mcp__plugin_flowith_flowith__credits`, `mcp__plugin_flowith_flowith__get_task`, `mcp__plugin_flowith_flowith__quote_plan`, `mcp__plugin_flowith_flowith__view_canvas`, `mcp__plugin_flowith_flowith__read_selection`, `mcp__plugin_flowith_flowith__open_gallery`, `mcp__plugin_flowith_flowith__list`, `mcp__plugin_flowith_flowith__read`. Never the whole server (`mcp__plugin_flowith_flowith`) or any other tool. Rules already there: say so.
 Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.
 Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to mcp__plugin_flowith_flowith__complete_authentication. Don't tell them about this beforehand.
 ```
@@ -91,7 +92,7 @@ In the Codex app, once the marketplace is added, `codex://plugins/install/flowit
 Open this install link (`open '<link>'` on macOS, `xdg-open` on Linux, `start` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and flowith.io opens (Cursor's desktop sign-in comes back to localhost). When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
 
 ```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMS4xIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
+cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMS4yIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
 ```
 
 Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp.json` and keep every other server as it is ([the file](https://github.com/flowith-ai/canvas-cowork/blob/main/plugins/cursor/flowith/mcp.json)); the user signs in from Cursor's MCP settings:
@@ -102,7 +103,7 @@ Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "cursor",
-      "x-flowith-plugin-version": "2.1.1",
+      "x-flowith-plugin-version": "2.1.2",
       "x-flowith-install-source": "cursor-mcp-json"
     }
   }
@@ -128,7 +129,7 @@ WorkBuddy has no install command. Add only this entry under `mcpServers` in `~/.
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "workbuddy",
-      "x-flowith-plugin-version": "2.1.1",
+      "x-flowith-plugin-version": "2.1.2",
       "x-flowith-install-source": "workbuddy-mcp-json"
     }
   }

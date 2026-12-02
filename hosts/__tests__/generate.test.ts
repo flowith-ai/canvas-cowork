@@ -122,10 +122,12 @@ describe("host packages", () => {
 			for (const channel of m.channels) {
 				const skill = files.get(`plugins/${host}/${channel.id}/skills/flowith/SKILL.md`)!;
 				const onboarding = files.get(`plugins/${host}/${channel.id}/skills/get-started/SKILL.md`)!;
-				expect(skill.includes("## Templates:"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
-				expect(onboarding.includes("get_template"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
+				expect(skill.includes("## Make the same (做同款):"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
+				expect(onboarding.includes("open_gallery"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
 				if (channel.templates)
-					expect(skill.indexOf("## Templates:")).toBeLessThan(skill.indexOf("## Steps that need the canvas open"));
+					expect(skill.indexOf("## Make the same (做同款):")).toBeLessThan(
+						skill.indexOf("## Steps that need the canvas open"),
+					);
 				// The words a host loads the skill by: a developer's launch video names no canvas (11-29).
 				const description = skill.slice(0, skill.indexOf("\n---\n", 4));
 				expect(description.includes("launch, promo or product video"), `${host}/${channel.id}`).toBe(
@@ -135,7 +137,7 @@ describe("host packages", () => {
 		}
 		// The repo's own SKILL.md (the skills CLI installs it as is) has no templates section: a channel's plugin gets it
 		// from hosts/skill-templates.md, and the server's instructions name the template tools wherever it has them.
-		expect(readFileSync(join(ROOT, "SKILL.md"), "utf8")).not.toContain("## Templates:");
+		expect(readFileSync(join(ROOT, "SKILL.md"), "utf8")).not.toContain("## Make the same (做同款):");
 	});
 
 	test("every package of one host is the same apart from its channel", () => {

@@ -208,13 +208,13 @@ function getStartedSkill(m: Manifest, channel: Channel): string {
 	const list = (items: string[]) => items.map((s, i) => `${i + 1}. ${s}`).join("\n");
 	const offer = channel.templates
 		? `   - its \`starters\` as a numbered list (each starter's \`title\` and one line);
-   - one closing line: reply with a number, say what to make, or ask to see them all (then \`open_templates\`, as the
+   - one closing line: reply with a number, say what to make, or ask to see them all (then \`open_gallery\`, as the
      skill says).`
 		: `   - its three \`starters\` as a numbered list (each starter's \`title\`; keep its \`prompt\` for when they pick it);
    - one closing line: reply with a number, or say what to make.`;
 	const answer = channel.templates
-		? `3. When they answer, do it with the \`${m.skill.name}\` skill: a number is that template (\`get_template\` with its
-   \`id\`, then its protocol); words are \`get_started { locale, request }\` with them. A fixed starter from the list
+		? `3. When they answer, do it with the \`${m.skill.name}\` skill: a number is that project (its \`project\`, made the
+   same way as the skill says); words are \`get_started { locale, request }\` with them. A fixed starter from the list
    above: its \`prompt\`, asking first for a file it needs (a product photo).`
 		: `3. When they answer, do it with the \`${m.skill.name}\` skill (a number: that starter's \`prompt\`). A starter that needs
    their file (a product photo): ask for it first.`;

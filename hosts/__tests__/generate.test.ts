@@ -242,6 +242,33 @@ describe("host packages", () => {
 		for (const tool of m.readOnlyTools) expect(install).toContain(`\`mcp__plugin_flowith_flowith__${tool}\``);
 	});
 
+	// The three-agent review (2026-12-01): Cursor and WorkBuddy installed only the MCP server, never the skill.
+	test("Cursor and WorkBuddy, which have no plugin, get the craft skill in one shell call", () => {
+		const install = files.get("INSTALL.md")!;
+		for (const channel of m.channels) {
+			for (const host of ["cursor", "workbuddy"] as const) {
+				const dir = `plugins/${host}/${channel.id}`;
+				const skill = [...files.keys()].filter((path) => path.startsWith(`${dir}/skills/`));
+				expect(skill).toContain(`${dir}/skills/flowith/SKILL.md`);
+				for (const path of skill) {
+					// The craft skill alone, the same as the plugins' (no get-started: its name would clash in a shared folder).
+					expect(path).toStartWith(`${dir}/skills/flowith/`);
+					expect(files.get(path)).toBe(files.get(path.replace(dir, `plugins/codex/${channel.id}`))!);
+				}
+				const folder = host === "cursor" ? "~/.cursor/skills" : "~/.workbuddy/skills";
+				const { skill: call } = mcpInstall(m, host, channel);
+				expect(call).toEqual({
+					dir: `${folder}/flowith`,
+					command: `mkdir -p ${folder} && curl -fsSL https://codeload.github.com/flowith-ai/canvas-cowork/tar.gz/main | tar -xzf - -C ${folder} --strip-components=5 canvas-cowork-main/${dir}/skills/flowith`,
+				});
+				if (!channel.internal) expect(install).toContain(call!.command);
+			}
+			expect(parse(`plugins/workbuddy/${channel.id}/mcp.json`).mcpServers[channel.id]).toEqual(
+				mcpInstall(m, "workbuddy", channel).config!.entry,
+			);
+		}
+	});
+
 	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill + CLI", () => {
 		expect(m.hosts.map((host) => host.id)).toEqual([
 			"claude-code",

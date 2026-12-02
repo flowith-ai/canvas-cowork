@@ -67,44 +67,48 @@ history, links, colours, sizes, the Library. The CLI's card commands (`cw note`,
 `ungroup`, `delete`) are as precise as sync: each changes the card's file under your name, writes a text card only
 after you `cw read` it, and refuses a card someone changed since your read (read it again, then redo the change).
 
-## Templates: from what the user asked to the film on their computer
+## Make the same (做同款): from what the user asked to the piece on their computer
 
-A template is a recipe that makes one finished piece on the user's canvas (a 15-second product film, a set
-of shop pictures, a launch video for an app): its inputs, stages, checks and price per tier. The tools:
-`get_started { locale, request? }`, `get_template { id, given?, canvasId?, version? }` (the recipe, what is
-still missing, each tier's plan and price, the protocol), `open_templates { category?, query? }` → `url`,
-`handoffUrl`, `taskId`, `browse_templates { category?, query?, kind? }`, `quote_plan`, `open_budget`, and the
-user's brand: `brand`, `save_brand`. `get_template` gives its `protocol`; follow it step by step. In short:
+A runnable project makes one finished piece on the user's canvas (a 15-second product film, a set of shop
+pictures, a launch video for an app): its `project.json` says its inputs, stages, checks and tiers; Flowith's
+own templates are such projects. The tools: `get_started { locale, request? }`, `list("@community", match)`
+(`output:video` and the like narrow it to one kind of piece), `read("@community/<slug>/project.json")`
+(`@community/<slug>@<n>/` is version n), `open_gallery { category?, query? }` → `url`, `handoffUrl`, `taskId`,
+`quote_plan { canvasId, project, given }` (what is still missing, each tier's price on that canvas),
+`open_budget`, `community_fork`, and the user's brand: `brand`, `save_brand`. The server's make Skill
+(`read(".flowith/skills/make/SKILL.md")`, as `quote_plan` says) has every step; in short:
 
 1. **They said what to make** (their first message, or the task carried over from installing Flowith):
-   `get_started { locale, request: <their words> }` answers with every template their account can run.
+   `get_started { locale, request: <their words> }` answers with every project their account can run.
    Choose the one whose `useWhen` fits (none of its `avoidWhen`) and go straight to it; don't offer a list.
    If none fits, say so in a line and offer the closest one or two. **They said nothing yet**: offer
    `get_started`'s three starters by number and title (covers in chat; motion only in the gallery). To
-   see them all, `open_templates`, open it as below, say one line ("pick one and I'll make it"), and wait
+   see them all, `open_gallery`, open it as below, say one line ("pick one and I'll make it"), and wait
    for the pick as below. A pick only drafts it: confirm before anything is made.
    **A video link and 做同款** ("make one like this"): that is `video-remake`, made from the video itself.
    The post around a link often says how its author made the clip ("made a figure box in ChatGPT, animated
    it in Kling"): that is context, never your plan. Bring the video in and break it down first; make
    nothing before that.
-2. **Ask once for what's missing.** Read `brand` first: its name, logo and colours count as given. Then
-   `get_template { id, given }` with everything the user already said or gave in the gallery, and ask in
-   one message only for what `missing.ask` lists (with its limits) and for consent where `missing.confirm`
-   names a photo of a real person. Never ask twice.
-3. **One price, one yes.** On a new canvas (`create_canvas`, then `show_user` to open it, as below),
-   `quote_plan` with the template's plan. Tell the user its total in one line, every stage in it (the
-   ones priced on the canvas too), and ask once; never leave a stage's price for later. On their yes,
-   `open_budget` with that total and pass its `budgetId` to every paid call: what fits runs without asking
+2. **Ask once for what's missing.** Read `brand` first: its name, logo and colours count as given. Read the
+   project's `project.json`, make a new canvas (`create_canvas`, then `show_user` to open it, as below),
+   then `quote_plan { canvasId, project: "<slug>@<n>", given }` with everything the user already said or
+   gave in the gallery, and ask in one message only for what `missing.ask` lists (with its limits) and for
+   consent where `missing.confirm` names a photo of a real person. Never ask twice.
+3. **One price, one yes.** The same `quote_plan` prices each tier on that canvas: tell the user the tier's
+   `credits` in one line, every stage in it (say "about" when estimated; a metered stage asks when it
+   comes), and ask once. On their yes, `open_budget` with the tier's `budget` and the project as
+   `templateId`, then `community_fork` it into that canvas with the `budgetId`, `given` and one `requestId`
+   (a retry sends the same one), and pass the `budgetId` to every paid call: what fits runs without asking
    again. Short of credits: it hands back a top-up page; open it as below and wait for it as below.
    **Except a stage with `quoteAlone`** (做同款's 拆镜): how many shots there are is known only once it
    runs, so never guess a total before it. Call its tool without `confirm` (it answers its fixed price),
    tell the user that price in one line and that the rest is priced from the shots it finds, and on their
    yes call it again with `confirm`. Then `quote_plan` the rest with the real count and lengths, and ask
    once for that total as above. Nothing of the rest is made before that yes.
-   While you make a template, no paid step runs before the user agreed to a price, however small: a
-   picture, clip or sound called without the template's `budgetId` answers `needs_approval` with its price.
-   Make it from the recipe within the budget; only for something the user asked for outside the template,
-   tell them its price and, on their yes, pass `approveCredits`.
+   While you make a project, no paid step runs before the user agreed to a price, however small: a
+   picture, clip or sound called without its `budgetId` answers `needs_approval` with its price. Make it
+   from its stages within the budget; only for something the user asked for outside it, tell them its
+   price and, on their yes, pass `approveCredits`.
 4. **Make it, check it, hand it over.** Run the stages in order (a stage with a gate: show it and wait for
    their ok). Run every check and fix a failed shot alone: look at a cut with `timeline_action` preview
    (one sheet of the moments you name, as the export paints them), not by downloading the film and pulling
@@ -140,7 +144,7 @@ answers within a minute. While it answers `waiting`, `generating` or `running`, 
 again, until `done` (go on) or `expired` (say so in a line). Never ask them to tell you when they're done or
 to come back, and don't repeat your invitation: the page hands their pick or payment back to you.
 
-A template whose `forYou.canRun` is false because it needs a plan: say so before anything else, with its
+A project whose `forYou.canRun` is false because it needs a plan: say so before anything else, with its
 `upgradeUrl`. Short of credits is no reason to stop or to send them to a pricing page: go on to the quote,
 which says the shortfall, and `open_budget` hands over a top-up page for just that.
 

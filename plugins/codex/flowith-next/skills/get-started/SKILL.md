@@ -15,7 +15,7 @@ welcome: check the connection as in step 1, then do that task with the `flowith`
    translate faithfully). Write one short message from it, and call no other tools for it:
    - its `welcome`, in one or two sentences;
    - its `starters` as a numbered list (each starter's `title` and one line);
-   - one closing line: reply with a number, say what to make, or ask to see them all (then `open_templates`, as the
+   - one closing line: reply with a number, say what to make, or ask to see them all (then `open_gallery`, as the
      skill says).
 
    If `get_started` isn't in your tools, say in one or two sentences that Flowith makes pictures, clips,
@@ -28,8 +28,8 @@ welcome: check the connection as in step 1, then do that task with the `flowith`
    1. 为一款秋季拿铁做三张海报，每张风格不同
    2. 给一个咖啡品牌做 15 秒广告分镜：四个画面，再把最好的一张做成视频
    3. 把我的产品图做成一段 5 秒、带声音的短视频
-3. When they answer, do it with the `flowith` skill: a number is that template (`get_template` with its
-   `id`, then its protocol); words are `get_started { locale, request }` with them. A fixed starter from the list
+3. When they answer, do it with the `flowith` skill: a number is that project (its `project`, made the
+   same way as the skill says); words are `get_started { locale, request }` with them. A fixed starter from the list
    above: its `prompt`, asking first for a file it needs (a product photo).
 
 Never explain how Flowith was installed or configured, and don't mention models, plans or credits here.

@@ -3,7 +3,7 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
-## 2.0.16 — 2026-12-02
+## 2.1.1 — 2026-12-02
 
 The skill's words only. Koho asked for make-the-same from a work page to take one sign-in: in the next-gen test, an
 agent with the hosted tools forked a project to render it on the user's computer and, with no way to get its files,
@@ -13,6 +13,22 @@ signed the CLI in to sync them, a second sign-in with a code (2026-12-01).
   brings it down with `list`'s `links` (every file with an address that downloads it for a day, creater-agent#425) and
   hands back only what it changed with `write` (content, or `upload` for media). It doesn't sign the CLI in only to sync;
   `cw sync` stays the CLI's way.
+
+## 2.1.0 — 2026-12-02
+
+Making something the same way (做同款) now goes through the community's projects; Flowith's own templates are such
+projects (the unified base, P6, `docs/specs/projects.md` §7). Tool names changed, so the minor version moves: a plugin
+before 2.1.0 is told by `get_started` to update.
+
+- **Changed:** `get_template` and `browse_templates` are gone from Flowith's server. Find a project with
+  `list("@community", match)` (`output:video` and the like for one kind of piece), read it with
+  `read("@community/<slug>/project.json")`, and get what is missing and each tier's price on the canvas with
+  `quote_plan { canvasId, project, given }`.
+- **Changed:** `open_templates` is `open_gallery`; picking in it and waiting with `get_task` work as before.
+- **Changed:** `community_fork` brings the project into the canvas under the user's budget, with `given` (written to
+  its `inputs.json`) and a `requestId` (a retry makes no second copy).
+- **Changed:** the skill's templates section is now "Make the same (做同款)", and the get-started skill names
+  `open_gallery` and a starter's `project`.
 
 ## 2.0.15 — 2026-12-01
 

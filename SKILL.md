@@ -49,9 +49,13 @@ editing, `.flowith/skills/video-editing/SKILL.md`; `timeline_action` keeps what 
 | Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action` | [references/cli.md](references/cli.md) |
 | The user's own files | `write { path, upload: { fileName, contentType, sizeBytes } }` → run its `command` (an HTTP PUT of the file), then `write { path, uploadId }` | `cw upload <file>` |
 
-Work across many files, or with your own tools (a script, Python, your editor): `cw sync <dir>` brings the canvas's
-folder down as a directory here; edit there, then `cw sync <dir>` again hands what you changed back as a version under
-your name ([references/folder.md](references/folder.md)). Prefer these one-shot rounds to `--watch`: a watch is a
+Work on a folder with your own tools (render it, run its scripts, Python, your editor). With the hosted tools:
+`list { canvasId, path, links: true }` gives every file under the folder with an address that downloads it for a day;
+fetch each into a directory here (`curl -fsSL --create-dirs -o '<path>' '<address>'`), work there, then hand back only
+what you changed: text with `write` (content) or `edit`, a picture, clip or sound you made with `write { upload }`. That
+needs no other sign-in: don't sign the CLI in only to sync. With the CLI: `cw sync <dir>` brings the canvas's folder
+down as a directory here; edit there, then `cw sync <dir>` again hands what you changed back as a version under your
+name ([references/folder.md](references/folder.md)). Prefer these one-shot rounds to `--watch`: a watch is a
 long-running process your session stops when it ends, and edits made after it stops never reach the canvas, without a
 word. Keep `--watch` for a long session you watch over. When you and someone else changed the same lines, the file is
 held there with git-style `<<<<<<<` markers and nothing of it reaches the canvas until you resolve them. Keep the file

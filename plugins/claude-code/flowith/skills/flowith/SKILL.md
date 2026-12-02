@@ -37,6 +37,19 @@ once when they copied the install line there in the last 10 minutes, and otherwi
 **Allow** once. CLI: `cw login` prints a code they type on the Flowith page before **Allow**. Never ask
 for a password, key or token.
 
+**Claude Code's approvals.** Outside auto mode (Claude Code tells you when auto mode is active), it asks the user
+before each Flowith tool the first time, and its "don't ask again" holds only in the folder they are in. When they
+want it to ask less, add these rules to `permissions.allow` in their user settings, `settings.json` in Claude Code's
+own folder: `~/.claude/`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is shown from. Read it
+with the Read tool and add the rules with one Edit that keeps everything else as it is, with no shell command: two
+approvals, and the rules hold from the next call. The rules: `mcp__plugin_flowith_flowith__get_started`,
+`mcp__plugin_flowith_flowith__list_canvases`, `mcp__plugin_flowith_flowith__brand`,
+`mcp__plugin_flowith_flowith__credits`, `mcp__plugin_flowith_flowith__get_task`,
+`mcp__plugin_flowith_flowith__quote_plan`, `mcp__plugin_flowith_flowith__view_canvas`,
+`mcp__plugin_flowith_flowith__read_selection`, `mcp__plugin_flowith_flowith__open_gallery`,
+`mcp__plugin_flowith_flowith__list`, `mcp__plugin_flowith_flowith__read`. Never the whole server
+(`mcp__plugin_flowith_flowith`) or any other tool. Rules already there: say so.
+
 ## What to call
 
 The hosted tools are Flo's own, by Flo's schemas. The canvas is a folder: every card is a file, its title

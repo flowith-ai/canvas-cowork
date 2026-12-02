@@ -3,6 +3,20 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.1.1 — 2026-12-02
+
+The skill's words only. Koho asked for make-the-same from a work page to take one sign-in: in the next-gen test, an
+agent with the hosted tools forked a project to render it on the user's computer and, with no way to get its files,
+signed the CLI in to sync them, a second sign-in with a code (2026-12-01).
+
+- **Changed:** to work on a folder with its own tools (render it, run its scripts), an agent with the hosted tools
+  brings it down with `list`'s `links` (every file with an address that downloads it for a day, creater-agent#425) and
+  hands back only what it changed with `write` (content, or `upload` for media). It doesn't sign the CLI in only to sync;
+  `cw sync` stays the CLI's way.
+- **Changed:** the agent writes to the user in the language they wrote in, the short lines while it works included. In
+  the same test, a request written in Chinese got its progress lines and its summary in English, the language of the
+  skill, the project's README and the tools' answers.
+
 ## 2.1.0 — 2026-12-02
 
 Making something the same way (做同款) now goes through the community's projects; Flowith's own templates are such

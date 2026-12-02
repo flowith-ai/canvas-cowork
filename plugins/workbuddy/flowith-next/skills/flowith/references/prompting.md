@@ -46,6 +46,30 @@ yours. Commands below are the CLI's (`cw`, see [cli](cli.md)); the hosted tools 
 - Real people: Seedance refuses some realistic faces as references; use the canvas's character tools or
   stylised references if a request fails with a content error.
 
+## Sound (Seed Audio 1.5)
+
+`generate_audio`'s prompt is the whole sound, said plainly.
+
+- **Write every line out in quotes, with its speaker.** "Speech here" without the words is refused (and not
+  charged): `老人低声说：「回家吧。」` / `A tired man says: "Let's go home."`.
+- **Timing**: `[0.0s:2.0s]` puts a sound in that range; on a clip, take the ranges from its frames (the lips
+  moving, the door slamming). Without ranges the model places lines where the picture suggests.
+- **Longer pieces** read best as a short script:
+
+  ```text
+  [Overall] Follow the picture and rhythm of the clip. A quiet night market, warm and nostalgic.
+  [Speakers] Old man: low, slow, raspy. Girl (@audio1): bright, quick.
+  [Timeline]
+  [0.0s:3.0s] Sizzling woks, distant chatter. Soft erhu enters.
+  [3.0s:6.5s] Girl: "爷爷，这家还开着！"
+  [6.5s:9.0s] Old man: "开了四十年了。"
+  ```
+
+- **Voices** (`voices`, in order @audio1, @audio2…): say whose each one is; one character per voice.
+- **One track per call**: ask for the mix, not separate tracks (the card holds one).
+- A clip's own sound is ignored: everything heard comes from the prompt, so describe the room and the
+  music too, not only the lines.
+
 ## Text cards
 
 `cw text` sends your prompt plus the text of every `--ref` text card (and pictures as images) to each

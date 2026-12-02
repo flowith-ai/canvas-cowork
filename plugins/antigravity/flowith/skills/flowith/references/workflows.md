@@ -24,12 +24,33 @@ Use `cw new "Working title" --json` for a fresh canvas, or take the user's canva
    `cw video "镜头1 的动作和声音…" --first <frame1> --duration 5 --title "镜头1"` …
    For a short preview, price `--model muse-video --resolution 720p` or `--model seedance-2.5-flash --resolution 480p` with
    `--dry-run`. Use `--model seedance-2.5 --draft` to test Seedance's draft mode.
-6. Continue a shot: `cw video "接着…" --extend <clip>`. Voice-over / music for the cut:
-   `cw speech "旁白…" --for <clip>` · `cw music "warm acoustic, 90 bpm" --for <clip> --duration 30`.
+6. Continue a shot: `cw video "接着…" --extend <clip>`. Sound that follows a finished clip (its lines,
+   effects and music): `generate_audio` with `video`, as in [Dub or score a clip](#dub-or-score-a-clip-配音).
+   Voice-over / music from words: `cw speech "旁白…" --for <clip>` · `cw music "warm acoustic, 90 bpm" --for <clip> --duration 30`.
 7. Put the clips in order *(CLI)*: `cw group <clip refs…> --name "成片"` then `cw arrange <group>`; with
    the canvas open, `cw cut <clip refs…>` lays them on a track in the canvas's editor (加入剪辑).
 8. Learning from a reference film *(CLI)*: `cw add ref.mp4` then `cw breakdown <clip>` (拉片) lays out its
    shots, frames and prompts as cards you can reuse.
+
+## Dub or score a clip (配音)
+
+With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It works on a clip of 4 s to
+6 minutes, a silent one or one whose sound you want replaced, in one call.
+
+1. Find the clip and read it (`read`): its length and what happens when. Look at its frames, and note the
+   times of what must be heard: who speaks when, the hits, the cuts.
+2. Write the sound as a script ([prompting](prompting.md#sound-seed-audio-15)): every line in quotes
+   with its speaker and a `[start:end]` range, then effects and music. Put it on the canvas as a note card
+   beside the clip when the user will want to edit it.
+3. Voices to keep: the characters' audio cards (2–30 s each) as `voices`, in the order the script names
+   them (@audio1…).
+4. Price: about 23 credits a second of clip (a 2-minute clip ~2,750). Say it and ask before a long one.
+5. `generate_audio { canvasId, title: "配音", prompt: <script>, video: <clip path>, voices: [<voice paths>], near: <clip path> }`,
+   then `get_task`.
+6. Check the result: its length against the clip's (`get_task` gives the seconds made), and, where you can
+   transcribe audio, every line said as written and near its range. Redo what drifts with a tighter range.
+7. Tell the user it is a separate track beside the clip, not mixed in: they lay it under the clip in the
+   editor (剪辑).
 
 ## Product shots for every channel
 

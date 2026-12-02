@@ -44,6 +44,23 @@ use `cw text "…" --model a,b,c`: one card per model, one group, each card titl
 
 ## Sound
 
+Flowith's MCP `generate_audio` makes sound with **Seed Audio 1.5** (ByteDance, December 2026): speech,
+effects and music in one take, up to about 6 minutes a call, billed for the seconds it makes (Atlas list
+price; the call's answer gives its own estimate).
+
+| Job | Call | Notes |
+|---|---|---|
+| Sound for a clip: lines, effects and music on its picture and timing (配音, 配乐) | `generate_audio` with `video` (~23 / s: a 1-minute clip ~1,370) | Clips of 4 s to 6 min, up to 1080p. The track follows the clip, so a long clip is dubbed in one call instead of line by line. Ask before a long one |
+| Keep characters' voices | add `voices`: up to 6 audio cards, 2–30 s each (~23 / s with a clip, ~3.8 / s without) | Say which voice is whose (@audio1 is the girl). Use voices the user owns or made here: real public figures' voices are refused |
+| Voice-over, a radio ad, a scene from words alone | `generate_audio` (~3.8 / s, ~230 a minute) | Set `durationSeconds` so the estimate is right |
+
+Every spoken line is written out in quotes, or the call is refused; how to write the rest:
+[prompting](prompting.md#sound-seed-audio-15). One call gives one audio card beside its source. It isn't
+mixed into the clip: say so, and the user lays it under the clip in the editor (剪辑).
+(A server whose `generate_audio` has no `video` yet makes sound from words only.)
+
+The CLI's `cw speech` and `cw music` run the canvas's own voice and music models (no Seed Audio yet):
+
 | Job | Model | Notes |
 |---|---|---|
 | Expressive voice-over | `elevenlabs-v3` (100 / 1k chars) | Default voice is multilingual Bella; `--language zh` for Mandarin |

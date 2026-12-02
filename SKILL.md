@@ -4,9 +4,9 @@ description: >
   Work directly on the user's Flowith 3.0 canvas (画布): generate and edit images, videos, text, speech
   and music as cards, extend and vary them, upscale / cut out / expand, place uploads, and organise the
   canvas, the same way Flo, Flowith's in-app agent, does. Use for any Flowith / canvas / 画布 request,
-  and whenever the user wants pictures, clips, storyboards, voice-over or music made (Seedream, Nano
-  Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, ElevenLabs, Suno). Uses Flowith's MCP tools
-  when they are connected, else the canvas-cowork CLI.
+  and whenever the user wants pictures, clips, storyboards, voice-over or music made, or a clip scored
+  or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Seed Audio,
+  ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the canvas-cowork CLI.
 ---
 
 # Flowith: work on the user's canvas
@@ -157,6 +157,11 @@ there live as you make them. Sign-in prompts and hosts without a browser:
 - **Lettering**: put exact text in quotes「今日特调」; Seedream 5.5 renders it verbatim.
 - **Video sound**: describe the sounds you want heard; writing "no music" tends to *add* music. For
   speech in a clip, quote the line and who says it.
+- **Sound for a clip you have** (配音, 配乐): `generate_audio` with `video` (the clip card, 4 s to 6 min)
+  makes one track, Seed Audio 1.5, that follows the clip's picture and timing: lines on the lips, effects
+  on the hits, music on the cuts. Write every spoken line out in quotes with who says it, or it is
+  refused; `[0.0s:2.0s]` pins a sound to a moment. `voices` (up to 6 audio cards, 2–30 s each) keeps
+  each character's voice; say which is whose. The track lands beside the clip, not mixed into it.
 - **Frames vs references**: first / last frames pin the opening and closing picture; references give
   subjects, style, motion or sound to follow. Only Kling 4.0 takes both at once.
 

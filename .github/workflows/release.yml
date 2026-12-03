@@ -1,7 +1,8 @@
 # Each version that reaches main is released on GitHub as `v<version>`, with the CLI packed as one npm tarball under a
 # fixed name, so https://github.com/flowith-ai/canvas-cowork/releases/latest/download/canvas-cowork.tgz is always the
-# newest (`npx -y <that URL> <command>`; Flowith's edge serves the same file). A version already released with its
-# tarball is left as it is: running again does nothing.
+# newest (`npx -y <that URL> <command>`; Flowith's edge serves the same file). A new release's words are its CHANGELOG
+# section; a release made by hand only gets the tarball. A version already released with its tarball is left as it is:
+# running again does nothing.
 name: release
 
 on:
@@ -32,11 +33,19 @@ jobs:
       - name: Is this version released?
         id: version
         run: |
-          version=$(node -p 'require("./package.json").version')
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          assets=$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          tag="v$(node -p 'require("./package.json").version')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # Latest only when it is the newest: a rerun of an older commit's release never takes Latest back.
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.tag_name // ""' 2>/dev/null || true)
+          # No Latest yet: gh prints the 404's body instead of a tag.
+          case "$latest" in v[0-9]*) ;; *) latest="" ;; esac
+          newest=false
+          if [ -z "$latest" ] || [ "$(printf '%s\n%s\n' "$latest" "$tag" | sort -V | tail -1)" = "$tag" ]; then newest=true; fi
+          echo "newest=$newest" >> "$GITHUB_OUTPUT"
+          assets=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' 2>/dev/null || true)
           if grep -qx "$ASSET" <<< "$assets"; then
-            echo "v$version is released with $ASSET: nothing to do."
+            if [ "$newest" = true ] && [ "$latest" != "$tag" ]; then gh release edit "$tag" --latest --repo "$GITHUB_REPOSITORY"; fi
+            echo "$tag is released with $ASSET: nothing to do."
             echo "done=true" >> "$GITHUB_OUTPUT"
           else
             echo "done=false" >> "$GITHUB_OUTPUT"
@@ -65,12 +74,15 @@ jobs:
         if: steps.version.outputs.done == 'false'
         env:
           TAG: ${{ steps.version.outputs.tag }}
+          NEWEST: ${{ steps.version.outputs.newest }}
         run: |
-          awk -v head="## ${TAG#v} " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            # Made by hand: only the tarball is added (or replaced); its words stay as they are.
             gh release upload "$TAG" "$ASSET" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"
+            if [ "$NEWEST" = true ]; then gh release edit "$TAG" --latest --repo "$GITHUB_REPOSITORY"; fi
           else
+            # The words are that version's CHANGELOG.md section, as the releases made by hand have.
+            awk -v head="## ${TAG#v} " 'index($0, head) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > notes.md
             gh release create "$TAG" "$ASSET" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" \
-              --notes-file notes.md --latest
+              --notes-file notes.md --latest="$NEWEST"
           fi

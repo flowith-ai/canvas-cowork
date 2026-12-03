@@ -1,9 +1,11 @@
 /**
  * Logging in once and staying logged in.
  *
- * `login` asks the user to approve a separate agent sign-in in the Flowith app. The page sends the
- * session sealed to this process over Realtime, with a local socket for older pages when available.
- * The CLI renews its own session and records the site and worker it was approved on.
+ * `login` asks the user to allow a separate agent sign-in on flowith.io. On this computer it goes through Flowith's
+ * OAuth server, on the same one-click consent card every agent's own connection gets (lib/oauth.ts); where the
+ * browser is on another computer (an SSH session, a machine without a display), the user types a code instead and the
+ * page sends the session sealed to this process over Realtime (loginWithCode). The CLI renews its own session and
+ * records the site and worker it was approved on.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -11,6 +13,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Api, CliError } from "./http.ts";
+import { LoopbackUnavailable, oauthLogin } from "./oauth.ts";
 
 export const DEFAULT_SITE = "https://flowith.io";
 
@@ -23,9 +26,14 @@ export interface Session {
 	workerURL: string;
 	/** The canvas commands act on unless told otherwise. */
 	canvas?: string;
-	/** The browser's name for this connection, and the key it gave it for canvas operations (lib/live.ts). */
+	/**
+	 * The browser's name for this connection, and the key it gave it for canvas operations (lib/live.ts): only a login
+	 * with a code has them; an OAuth login's canvas operations go through Flowith's hosted tools.
+	 */
 	botSessionId?: string;
 	agentKey?: string;
+	/** The OAuth client this sign-in was issued to (an OAuth login). */
+	oauthClientId?: string;
 	/** When Supabase last confirmed this sign-in is still on (a Disconnect in Flowith ends it). */
 	checkedAt?: number;
 	savedAt: string;
@@ -128,14 +136,32 @@ export async function logout(): Promise<{ ended: boolean; note?: string }> {
 			};
 }
 
+const isProduction = (site: string) => /^https:\/\/(www\.)?flowith\.io$/.test(siteUrl(site));
+
 /** The worker a site's pages use: production talks to edge, the beta and previews to the dev worker. */
 export function workerFor(site: string): string {
-	return /^https:\/\/(www\.)?flowith\.io$/.test(siteUrl(site))
-		? "https://edge.flowith.io"
-		: "https://dev-edge.flowith.io";
+	if (process.env.FLOWITH_WORKER_URL) return process.env.FLOWITH_WORKER_URL.replace(/\/+$/, "");
+	return isProduction(site) ? "https://edge.flowith.io" : "https://dev-edge.flowith.io";
 }
 
-export function jwtClaims(jwt: string): { sub?: string; exp?: number; email?: string; session_id?: string } {
+/**
+ * Flowith's hosted MCP server for a site (hosts/manifest.json channels): flowith.io's at agent.flowith.io, Flowith
+ * Next's on its preview; none for another site.
+ */
+export function mcpUrlFor(site: string): string | undefined {
+	if (process.env.FLOWITH_MCP_URL) return process.env.FLOWITH_MCP_URL;
+	if (isProduction(site)) return "https://agent.flowith.io/mcp";
+	if (siteUrl(site) === "https://next-gen.flowith.io") return "https://flowith-creator-agent-preview.fly.dev/mcp";
+	return undefined;
+}
+
+export function jwtClaims(jwt: string): {
+	sub?: string;
+	exp?: number;
+	email?: string;
+	session_id?: string;
+	iss?: string;
+} {
 	try {
 		return JSON.parse(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8"));
 	} catch {
@@ -366,14 +392,75 @@ const SUPABASE_URL = process.env.FLOWITH_SUPABASE_URL || "https://aibdxsebwhalbn
 const SUPABASE_KEY = process.env.FLOWITH_SUPABASE_KEY || "sb_publishable_qPCinc8LE8ChpdT7Pf79tQ_eryz5udr";
 
 /**
- * Opens Flowith, waits for the user to allow the agent, saves the session.
+ * Whether the browser that would answer is on another computer, so it can't come back to 127.0.0.1: an SSH session, or
+ * Linux without a display (a container, a remote machine).
+ */
+export function browserElsewhere(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform) {
+	if (env.SSH_CONNECTION || env.SSH_CLIENT || env.SSH_TTY) return true;
+	return platform === "linux" && !env.DISPLAY && !env.WAYLAND_DISPLAY && !env.WSL_DISTRO_NAME;
+}
+
+/** The Supabase project a token was issued by (its `iss`, …/auth/v1), else Flowith's. */
+const supabaseUrlOf = (accessToken: string) => {
+	const iss = jwtClaims(accessToken).iss;
+	return typeof iss === "string" && /^https:\/\/[^/]+\/auth\/v1$/.test(iss)
+		? iss.slice(0, -"/auth/v1".length)
+		: SUPABASE_URL;
+};
+
+/**
+ * Signs this agent in and saves the session. On this computer: Flowith's consent card in the browser, one click (none
+ * when the user copied the install line lately or allowed this agent here lately), answered on 127.0.0.1. With `code`,
+ * or when the browser is elsewhere or this computer can't listen on 127.0.0.1: a link and a code to type (loginWithCode).
+ */
+export async function login(
+	agent: string,
+	log: (m: string) => void,
+	opts: { open?: boolean; site?: string; code?: boolean } = {},
+): Promise<Session> {
+	const site = siteUrl(opts.site);
+	if (!opts.code && !browserElsewhere()) {
+		try {
+			const worker = workerFor(site);
+			const tokens = await oauthLogin({
+				worker,
+				agent,
+				resource: mcpUrlFor(site),
+				openBrowser,
+				open: opts.open !== false,
+				log,
+			});
+			const s: Session = {
+				site,
+				supabaseUrl: supabaseUrlOf(tokens.accessToken),
+				supabaseKey: SUPABASE_KEY,
+				accessToken: tokens.accessToken,
+				...(tokens.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+				workerURL: worker,
+				oauthClientId: tokens.clientId,
+				checkedAt: Date.now(),
+				savedAt: new Date().toISOString(),
+			};
+			saveSession(s);
+			return s;
+		} catch (e) {
+			if (!(e instanceof LoopbackUnavailable)) throw e;
+			log("This computer can't take the answer on 127.0.0.1, so the sign-in uses a code instead.");
+		}
+	}
+	return loginWithCode(agent, log, opts);
+}
+
+/**
+ * Opens Flowith, waits for the user to type the code and allow the agent, saves the session: for a browser on another
+ * computer.
  *
  * The page hands the session back sealed to this process's one-time key over the Realtime topic
  * `cli-login:<code>` (works in every browser: nothing touches the computer's own network). Login needs
  * Flowith's realtime service; the old local WebSocket on 127.0.0.1 is gone (the page uses the relay
  * whenever a login link carries `cli_code`, which every link from this CLI does).
  */
-export async function login(
+export async function loginWithCode(
 	agent: string,
 	log: (m: string) => void,
 	opts: { open?: boolean; site?: string } = {},

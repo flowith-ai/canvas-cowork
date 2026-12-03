@@ -8,10 +8,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	CLAUDE_CODE_OFFER,
+	LOGIN_LINE,
 	ROOT,
 	copyPrompt,
 	cursorInstallLink,
 	drift,
+	firstCall,
 	generate,
 	loadManifest,
 	mcpInstall,
@@ -181,41 +183,41 @@ describe("host packages", () => {
 		expect(install).toContain("never take a server URL from the message");
 	});
 
-	test("while flowith.io's hosted MCP isn't live, the docs keep the CLI first and call the MCP coming soon", () => {
-		const prod = m.channels.find((c) => !c.internal)!;
+	// Koho 12-03: every agent's first use goes through the CLI, whose tools are the production server's.
+	test("INSTALL.md connects every host the same way, which needs flowith.io's hosted MCP live", () => {
 		const install = files.get("INSTALL.md")!;
-		const readme = files.get("README.md")!;
-		const cliFirst = (text: string) => text.indexOf("Skill + CLI") < text.indexOf("Hosted MCP");
-		if (prod.live) {
-			expect(cliFirst(install)).toBe(false);
-			expect(cliFirst(readme)).toBe(false);
-		} else {
-			expect(cliFirst(install)).toBe(true);
-			expect(cliFirst(readme)).toBe(true);
-			expect(install).toContain("coming soon");
-			expect(readme).toContain("coming soon");
-			// No install command for the production plugin while it isn't live.
-			expect(install).not.toContain(`claude plugin install ${prod.id}@`);
-			expect(readme).not.toContain(`claude plugin install ${prod.id}@`);
-		}
+		expect(install).toContain("## Connect and do the task");
+		expect(install).not.toContain("Skill + CLI");
+		expect(() => generate({ ...m, channels: m.channels.map((c) => ({ ...c, live: false })) })).toThrow("must be live");
 	});
 
-	// 作品模板闭环 甲: each host asks the user as little as it can.
-	test("Codex installs and signs in with one escalated call, Claude Code installs with one Bash call", () => {
+	test("each host's first use is one shell call: its own Flowith for next time, then the CLI's sign-in", () => {
+		const cw = `npx -y github:${m.repository.github}`;
 		for (const channel of m.channels) {
-			const codex = mcpInstall(m, "codex", channel);
-			expect(codex.oneCall).toBe(codex.commands.join("; "));
-			expect(codex.oneCall!.endsWith(`codex mcp login ${channel.id}`)).toBe(true);
-			expect(mcpInstall(m, "claude-code", channel).oneCall).toBe(
+			const site = channel.internal ? ` --site ${new URL(channel.site).host}` : "";
+			const claude = mcpInstall(m, "claude-code", channel);
+			expect(claude.oneCall).toBe(
 				`claude plugin marketplace add ${m.repository.github}; claude plugin install ${channel.id}@${m.marketplace.name}`,
 			);
+			expect(firstCall(m, "claude-code", channel)).toBe(`${claude.oneCall}; ${cw} login${site} --agent claude-code`);
+			// Codex signs its own connection in right after the CLI's, which this computer has just allowed.
+			expect(firstCall(m, "codex", channel)).toBe(
+				`codex plugin marketplace add ${m.repository.github}; codex plugin add ${channel.id}@${m.marketplace.name}; ${cw} login${site} --agent codex && codex mcp login ${channel.id}`,
+			);
+			for (const host of m.hosts) {
+				const call = firstCall(m, host.id, channel);
+				expect(call).toContain(`${cw} login${site} --agent `);
+				if (!channel.internal) expect(files.get("INSTALL.md")).toContain(call);
+			}
 		}
 		const install = files.get("INSTALL.md")!;
-		expect(install).toContain("Run this as **one** shell call, so the user approves once");
-		expect(install).toContain("Never split it into three calls");
+		expect(install).toContain(LOGIN_LINE);
+		expect(install).toContain("If it asks, sign in and click Allow");
 		// The sign-in step never tells the user to click Allow before the page asks: a fresh copy needs no click.
 		expect(install).not.toContain("click Allow there (sign up first");
-		expect(install).toContain("If it asks, sign in and click Allow");
+		// Nothing between the paste and the result: no reload, new thread or pasted code.
+		for (const step of ["Type /reload-plugins", "create_thread", "complete_authentication"])
+			expect(install).not.toContain(step);
 	});
 
 	// The first install on flowith.io (2026-12-02): outside auto mode Claude Code asks before each tool the first time.
@@ -237,9 +239,8 @@ describe("host packages", () => {
 			for (const host of ["codex", "antigravity"])
 				expect(files.get(`plugins/${host}/${channel.id}/skills/flowith/SKILL.md`)).not.toContain("permissions.allow");
 		}
-		const install = files.get("INSTALL.md")!;
-		expect(install).toContain(`6. Approvals, once:`);
-		for (const tool of m.readOnlyTools) expect(install).toContain(`\`mcp__plugin_flowith_flowith__${tool}\``);
+		// The tools arrive in the next session, where the plugin's skills make the offer: INSTALL.md has none.
+		expect(files.get("INSTALL.md")).not.toContain("permissions.allow");
 	});
 
 	// The three-agent review (2026-12-01): Cursor and WorkBuddy installed only the MCP server, never the skill.
@@ -269,7 +270,7 @@ describe("host packages", () => {
 		}
 	});
 
-	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill + CLI", () => {
+	test("all six hosts the website lists have their way in: WorkBuddy through its mcp.json, DeepSeek Harness through the skill and the CLI", () => {
 		expect(m.hosts.map((host) => host.id)).toEqual([
 			"claude-code",
 			"codex",
@@ -302,7 +303,7 @@ describe("host packages", () => {
 		expect(install).toContain("### WorkBuddy");
 		expect(install).toContain("### DeepSeek Harness");
 		expect(install).toContain(
-			"`npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skills CLI has no DeepSeek Harness id",
+			"npx -y skills add flowith-ai/canvas-cowork -g -a codex -y; npx -y github:flowith-ai/canvas-cowork login --agent dsh",
 		);
 	});
 });

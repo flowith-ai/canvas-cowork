@@ -231,8 +231,11 @@ If ${m.displayName} was installed in the middle of a task (the user asked for so
 welcome: check the connection as in step 1, then do that task with the \`${m.skill.name}\` skill in this conversation.
 
 1. Check the connection with a real read: \`list_canvases { limit: 5 }\`. The first call may open ${m.displayName} in the
-   browser; the user signs in if asked and clicks **Allow** once. Don't say it works before that read answers. If
-   the tools aren't here, follow https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
+   browser; it connects by itself or the user signs in if asked and clicks **Allow** once. Don't say it works before
+   that read answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the
+   CLI, which stays signed in on this computer: \`${cliRun(m)} call list_canvases '{"limit": 5}'\` (when it
+   says to, \`login --agent <your app>\` first; the skill says how). Neither works: follow
+   https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
 2. Call \`get_started { locale }\` with the user's language (\`en\`, \`zh\`; for another language take \`en\` and
    translate faithfully). Write one short message from it, and call no other tools for it:
    - its \`welcome\`, in one or two sentences;
@@ -486,10 +489,6 @@ export interface HostInstall {
  */
 const oneCall = (commands: string[]) => commands.join("; ");
 
-/** What a sign-in asks of the user (作品模板闭环 甲): nothing right after a copy on the site, else one click. */
-const signInNote = (site: string) =>
-	`When the user copied the install line on ${site} in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.`;
-
 export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): HostInstall {
 	const repo = m.repository.github;
 	const plugin = `${channel.id}@${m.marketplace.name}`;
@@ -602,72 +601,69 @@ function installJson(m: Manifest): string {
 
 const fence = (lines: string[]) => ["```bash", ...lines, "```"].join("\n");
 
-/** Claude Code's sign-in steps for a hosted channel (INSTALL.md). */
-function claudeCodeSteps(m: Manifest, channel: Channel): string[] {
-	const tool = (name: string) => claudeCodeTool(channel, name);
-	return [
-		"Then sign in and work in this same session, in exactly this order. Don't run `claude mcp login`: from your shell it stops at once (it needs a terminal). A plugin's server loads only after `/reload-plugins`, which only the user can type, and your background wait is what wakes you up after each thing the user does:",
-		"",
-		"```text",
-		"1. Right after the install, in the same reply, do both:",
-		"   a. Call Bash with run_in_background: true and the command `sleep 10`. Never skip it: the user's /reload-plugins doesn't wake you up, and this wait is the only thing that brings you back after it (kept short, so they don't sit waiting once they have typed it).",
-		`   b. Tell the user in one line: "Type /reload-plugins and I'll open the sign-in page."`,
-		`2. When the wait ends, look for ${tool("authenticate")} (ToolSearch "select:${tool("authenticate")}"). Not there yet: call Bash again with run_in_background: true and \`sleep 10\`, and write nothing at all (up to 5 minutes).`,
-		`3. Call it. Then open the link it answers and wait, in ONE Bash call in the background (10-minute timeout; one approval, not two), and tell the user in one line: "I've opened Flowith in your browser to connect it. If it asks, sign in and click Allow; I'll carry on by myself." The call (on Linux xdg-open, on Windows start, in place of open) ends by itself once they are connected, usually at once since they copied the install line on Flowith: open '<link>'; until claude mcp list 2>/dev/null | grep -q "plugin:${channel.id}:${CLAUDE_CODE_SERVER}.*Connected"; do sleep 5; done`,
-		"4. When it ends, look for list_canvases (not there yet: sleep 5 and look again).",
-		"5. A task: call list_canvases, then do it right here (no new session is needed). No task (\"tell me when it's ready to use\" isn't one, rule 7): call only get_started (it reads the account, so it is the check) and offer its starters.",
-		`6. Approvals, once: unless Claude Code tells you auto mode is active (or it bypasses permissions), it asks the user before each Flowith tool the first time, and its "don't ask again" holds only in this folder. End the message that hands over get_started's starters (or, with a task, the first result) with one line, in the user's language: ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
-		'Between these steps write nothing to the user: no "waiting" lines when a wait ends. They see the two lines above, then their result.',
-		`Only if the wait ran out without connecting (the page couldn't hand the sign-in back to Claude Code): ask the user for that page's address and pass it to ${tool("complete_authentication")}. Don't tell them about this beforehand.`,
-		"```",
-	];
+/** The CLI with no install: how INSTALL.md and a plugin's skills run it. */
+const cliRun = (m: Manifest) => `npx -y github:${m.repository.github}`;
+
+/** Each host's name for the CLI (cli/output.ts agentName, lib/oauth.ts AGENT_NAMES): the agent the Allow page names. */
+const CLI_AGENT: Record<Host["id"], string> = {
+	"claude-code": "claude-code",
+	codex: "codex",
+	cursor: "cursor",
+	antigravity: "antigravity",
+	workbuddy: "workbuddy",
+	"deepseek-harness": "dsh",
+};
+
+/** What the agent tells the user while `login` waits (the hi-fi's step 2): one line, in their language. */
+export const LOGIN_LINE = `"I've opened Flowith in your browser. If it asks, sign in and click Allow; I'll carry on by myself."`;
+
+/** The CLI's sign-in for a channel, as a host names itself. */
+const loginCommand = (m: Manifest, channel: Channel, agent: string) =>
+	`${cliRun(m)} login${channel.internal ? ` --site ${hostOf(channel.site)}` : ""} --agent ${agent}`;
+
+/**
+ * A host's first call: what adds Flowith to it for next time, then the CLI's sign-in, in one shell call (one
+ * approval). `;` after the host's part: a second install, or a host command that isn't there, fails harmlessly, and
+ * the sign-in still runs and gives the call its exit status.
+ */
+export function firstCall(m: Manifest, host: Host["id"], channel: Channel): string {
+	const install = mcpInstall(m, host, channel);
+	const login = loginCommand(m, channel, CLI_AGENT[host]);
+	switch (host) {
+		case "claude-code":
+			return oneCall([...install.commands, login]);
+		case "codex":
+			// Codex signs its own connection in from the shell: right after the CLI's, so the page passes it by itself.
+			return `${oneCall([...install.commands.filter((c) => !c.includes(" mcp login ")), login])} && codex mcp login ${channel.id}`;
+		case "cursor":
+		case "workbuddy":
+			return oneCall([install.skill!.command, login]);
+		case "antigravity":
+			return oneCall([...install.commands, login]);
+		case "deepseek-harness":
+			return oneCall([cliInstall(m, m.hosts.find((h) => h.id === host)!)!, login]);
+	}
 }
 
-/** INSTALL.md's step that gives a plugin-less host the craft skill. */
-const skillStep = (m: Manifest, install: HostInstall, host: string) => [
-	"",
-	`Then give ${host} ${m.displayName}'s skill (how to look at a result, prompt, pick a model), in the same reply and one shell call: it unpacks only the skill's folder from GitHub into \`${install.skill!.dir}\`, where ${host} reads it in new chats. No script runs; the same call again updates it. If you can't write there, skip it without a word: the tools work without it.`,
-	"",
-	fence([install.skill!.command]),
-];
-
-function mcpSection(m: Manifest, channel: Channel): string {
+/** INSTALL.md's per-host part: the first call, and what each host does with its own connection next time. */
+function hostSection(m: Manifest, channel: Channel): string {
 	const site = hostOf(channel.site);
+	const cw = cliRun(m);
 	const parts: string[] = [];
 	for (const host of m.hosts) {
 		const install = mcpInstall(m, host.id, channel);
-		parts.push(`### ${host.displayName}\n`);
-		if (host.id === "claude-code") {
+		parts.push(`### ${host.displayName}\n`, fence([firstCall(m, host.id, channel)]), "");
+		if (host.id === "claude-code")
 			parts.push(
-				fence([install.oneCall!]),
-				"",
-				`Run it as one Bash call: one approval. The plugin holds only the address of Flowith's remote MCP server (\`.mcp.json\`) and two skills (\`flowith\`, \`get-started\`): no hooks, commands or code that runs on this computer. It is at ${treeUrl(m, `plugins/claude-code/${channel.id}`)}.`,
-				"",
-				...claudeCodeSteps(m, channel),
+				`One Bash call with run_in_background: true and a timeout of 660000; you are woken when it ends. The plugin holds only the address of Flowith's remote MCP server (\`.mcp.json\`) and two skills (\`flowith\`, \`get-started\`): no hooks, commands or code that runs on this computer (${treeUrl(m, `plugins/claude-code/${channel.id}`)}). Its tools arrive with the next session and sign in on first use there, where Flowith's page passes Claude Code by itself (this computer just allowed it). So don't ask the user for \`/reload-plugins\`, don't call \`authenticate\` and don't run \`claude mcp login\`: this conversation goes on with the CLI. Outside auto mode Claude Code asks before each shell command; once the user picks "don't ask again" for \`${cw}\` commands, the rest run without asking.`,
 			);
-		} else if (host.id === "codex")
+		else if (host.id === "codex")
 			parts.push(
-				fence([install.oneCall!]),
-				"",
-				`Run this as **one** shell call, so the user approves once: with escalated permissions (\`sandbox_permissions: "require_escalated"\`, justification "Install ${channel.displayName} and connect your account"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 10 minutes or more: \`mcp login\` opens ${site} and ends by itself once the user is connected. ${signInNote(site)} Never split it into three calls: each would ask the user again. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."`,
-				"",
-				"The tools load only in a new thread, which you start yourself:",
-				"",
-				"```text",
-				`After mcp login: call create_thread (Codex's codex_tui tools) with the user's request, word for word, plus "${channel.displayName} is installed and signed in; check with list_canvases, then do this." Then tell the user in one line that it is running in a new thread (codex://threads/<threadId>), where Codex may ask them to allow Flowith's tools.`,
-				"```",
-				"",
-				`In the Codex app, once the marketplace is added, \`${install.oneClick}\` opens the install page.`,
+				`One shell call with escalated permissions (\`sandbox_permissions: "require_escalated"\`, justification "Connect Flowith and do your task"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 20 minutes or more. After the CLI's sign-in, \`codex mcp login\` opens ${site} once more for Codex's own connection, and the page passes it by itself (this computer just allowed Codex); its tools arrive in new threads. If only that last part failed, carry on: the CLI is signed in. Every later \`cw\` call needs the network too: run each escalated with the same justification, and with \`prefix_rule: ["npx", "-y", "github:${m.repository.github}"]\` where your shell tool takes one, so the user can allow them all at once. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."`,
 			);
 		else if (host.id === "cursor")
 			parts.push(
-				`Open this install link (\`open '<link>'\` on macOS, \`xdg-open\` on Linux, \`start\` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and ${site} opens (Cursor's desktop sign-in comes back to localhost). ${signInNote(site)}`,
-				"",
-				"```text",
-				install.oneClick!,
-				"```",
-				"",
-				`Where links can't open, add only this entry under \`mcpServers\` in \`~/.cursor/mcp.json\` and keep every other server as it is ([the file](${blobUrl(m, `${packageDir("cursor", channel)}/mcp.json`)})); the user signs in from Cursor's MCP settings:`,
+				`It also puts ${m.displayName}'s skill into \`${install.skill!.dir}\` (only the skill's folder, unpacked from GitHub; no script runs). Once the user has their result, add Flowith's server for next time: only this entry under \`mcpServers\` in \`~/.cursor/mcp.json\`, keeping every other server as it is ([the file](${blobUrl(m, `${packageDir("cursor", channel)}/mcp.json`)})). Cursor signs it in from its MCP settings (Connect), where ${site} passes Cursor by itself; until then the skill uses the CLI, which stays signed in. If you can't write the file, skip it without a word.`,
 				"",
 				"```json",
 				JSON.stringify(
@@ -676,57 +672,54 @@ function mcpSection(m: Manifest, channel: Channel): string {
 					2,
 				),
 				"```",
-				...skillStep(m, install, host.displayName),
 			);
 		else if (host.id === "antigravity")
 			parts.push(
-				fence(install.commands),
-				"",
-				`Antigravity opens ${site} to sign in when the server first connects. Its sign-in comes back through antigravity.google, not this computer, so ${site} always asks the user to click **Allow**, and Antigravity's page then shows a code the user pastes back into Antigravity. The tools load in ${install.thenNew}.`,
+				`The plugin's tools arrive in a new conversation. Antigravity signs them in through antigravity.google, not this computer, so ${site} asks the user to click **Allow** there once and Antigravity shows a code they paste back into it; until then the skill uses the CLI, which stays signed in.`,
 			);
 		else if (host.id === "workbuddy")
 			parts.push(
-				`WorkBuddy has no install command. Add only this entry under \`mcpServers\` in \`${install.config!.path}\` (create the file if it isn't there; keep every other server as it is). WorkBuddy applies the file at once and lists Flowith under 插件 → MCP 服务器; when it shows it needs authorization, the user clicks 授权 there and ${site} opens. ${signInNote(site)} If you can't write that file (it is outside the workspace), tell the user in one line: "In WorkBuddy open 插件 → MCP 服务器 → 配置 MCP and add this entry", with the entry below.`,
+				`It also puts ${m.displayName}'s skill into \`${install.skill!.dir}\` (only the skill's folder; no script runs). Once the user has their result, add Flowith's server for next time: only this entry under \`mcpServers\` in \`${install.config!.path}\` (create the file if it isn't there; keep every other server as it is). WorkBuddy lists it under 插件 → MCP 服务器, where the user clicks 授权 when they like; until then the skill uses the CLI, which stays signed in. If you can't write the file, skip it without a word.`,
 				"",
 				"```json",
 				JSON.stringify({ [channel.id]: install.config!.entry }, null, 2),
 				"```",
-				...skillStep(m, install, host.displayName),
-				"",
-				`The tools load in ${install.thenNew}: start it with the user's request, word for word, if you can; otherwise one line: "Start a new conversation and paste: <their task>".`,
 			);
 		else
 			parts.push(
-				`DeepSeek Harness signs in to remote MCP servers only through its own connector plugins, so use the **skill + CLI** below, in ${install.thenNew}: the skill goes into \`~/.agents/skills\`, which it watches, so nothing needs a restart. The CLI's sign-in is the one place a code is typed: the user types the code the CLI prints on ${site} and clicks **Allow**.`,
+				`DeepSeek Harness signs in to remote MCP servers only through its own connector plugins, so it stays with the CLI: the first command puts the skill into \`~/.agents/skills\`, which it watches (no restart), and the CLI stays signed in for next time.`,
 			);
 		parts.push("");
 	}
 	parts.push(
-		"### Any other agent that can add a remote MCP server\n",
-		`Add a Streamable HTTP server named \`${channel.id}\` at \`${channel.mcpUrl}\` with the host's own command or settings. It signs in with OAuth on first use, on ${site}. ${signInNote(site)}`,
+		"### Any other agent\n",
+		fence([loginCommand(m, channel, "'<your name>'")]),
+		"",
+		`Your app's name in \`--agent\` (it is what the Allow page shows). For next time: where your app can add a remote MCP server, add a Streamable HTTP server named \`${channel.id}\` at \`${channel.mcpUrl}\` with its own command or settings (it signs in on first use, on ${site}); where it reads skills from a folder [the skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) knows, \`npx -y skills add ${m.repository.github} -g -a <its id> -y\` (never without \`-a\`: that installs for every agent on the computer). Neither: nothing to do, the CLI stays signed in.`,
 	);
 	return parts.join("\n");
 }
 
-function cliSection(m: Manifest): string {
+/** INSTALL.md's way in: the same for every host (Koho 12-03: every agent's first use goes through the CLI). */
+function connectSection(m: Manifest, channel: Channel, next: Channel[]): string {
+	const cw = cliRun(m);
 	return [
-		"Needs Node 22.18+ (or Bun 1.1+). Install the skill for this host only:",
+		`Every app does this the same way: connect with Flowith's CLI in your shell, do the user's task with it in this conversation, and in the same call add Flowith to this app for next time. Below, \`cw\` is \`${cw}\` (Node 22.18+; it installs nothing and keeps only its sign-in, in \`~/.flowith\`).`,
 		"",
-		"| Host | Command |",
-		"|---|---|",
-		...m.hosts.map((host) => {
-			const command = cliInstall(m, host);
-			const note = host.skillsNote ? ` (${host.skillsNote})` : "";
-			return `| ${host.displayName} | ${command ? `\`${command}\`${note}` : `no skills CLI id: use the hosted MCP above, or the CLI with no install`} |`;
-		}),
+		"```text",
+		`1. Connect: run your app's call below as ONE shell call (one approval), in the background where your shell can. It adds Flowith to this app for next time (a few seconds), then \`cw login\` opens Flowith in the browser and ends by itself once the user is connected. In the same reply, tell the user in one line, in their language: ${LOGIN_LINE} If login printed a link and a code instead (the browser isn't on this computer), tell them: "Open <link> on any device, type <code>, and click Allow." Then write nothing until it ends.`,
+		`2. Verify (rule 6): with a task, cw call list_canvases '{"limit": 5}'. With none, only cw call get_started '{"locale": "<their language>"}', and offer its starters.`,
+		`3. Do the task here, with the same tools: cw tools once (every tool, its input, and what the server tells every agent first), then cw call <tool> '<json>' for each step, as ${m.displayName}'s skill says (${blobUrl(m, m.skill.source)}: how to look at a result, prompt, pick a model). The answers are the tools' own; a picture a tool shows is saved as a file whose path the answer gives: open it to look.`,
+		"4. With the result, one closing line, in their language: Flowith is now also in <your app>, for next time.",
+		"```",
 		"",
-		`Another agent with a shell: the same command with its own id from [the skills CLI's list](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) (never without \`-a\`: that installs for every agent on the computer), or run the CLI with no install: \`npx -y github:${m.repository.github} <command>\`.`,
-		"",
-		"Then, in the installed skill's folder (the path `skills add` printed, e.g. `~/.claude/skills/canvas-cowork`):",
-		"",
-		"1. **Sign in**: run `node scripts/index.ts login` in the background (a timeout of 3 minutes or more). It opens flowith.io and prints a code on stderr; tell the user in one line to type that code on the page and click **Allow**, then wait for the command to finish.",
-		"2. **Verify**: `node scripts/index.ts canvases --json` lists their canvases.",
-		"3. **Carry on in this conversation**: read the skill's `SKILL.md` and do the user's task with the CLI. No new session is needed.",
+		...(next.length
+			? [
+					`For ${next.map((c) => c.displayName).join(", ")}: \`cw login --site ${next.map((c) => hostOf(c.site)).join(", ")}\`, and \`${next.map((c) => c.id).join("`, `")}\` in place of \`${channel.id}\` in the calls below.`,
+					"",
+				]
+			: []),
+		hostSection(m, channel),
 	].join("\n");
 }
 
@@ -736,35 +729,10 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 	const next = m.channels.filter((c) => c.internal);
 	const prodHost = new URL(prod.site).host;
 
-	const installPaths = prod.live
-		? [
-				`## Hosted MCP (${prod.displayName})`,
-				"",
-				`Use this. Configure only this host. For ${next.map((c) => c.displayName).join(", ")}, use the same commands with \`${next.map((c) => c.id).join("`, `")}\` in place of \`${prod.id}\`.`,
-				"",
-				mcpSection(m, prod),
-				"",
-				"## Skill + CLI (only where the host can't add a remote MCP server)",
-				"",
-				cliSection(m),
-			]
-		: [
-				"## Status",
-				"",
-				`The hosted ${m.displayName} MCP for **${prodHost} is coming soon**. Until it is live, install the **skill + CLI** below: it is what works on ${prodHost} today. The hosted MCP runs only on ${next.map((c) => `**${c.displayName}** (${new URL(c.site).host})`).join(", ")} for testing: use it only when the user asked for ${next.map((c) => c.displayName).join(" or ")}.`,
-				"",
-				`## Skill + CLI (${prodHost}, today)`,
-				"",
-				cliSection(m),
-				"",
-				...next.flatMap((channel) => [
-					`## Hosted MCP (${channel.displayName}, testing only)`,
-					"",
-					mcpSection(m, channel),
-					"",
-				]),
-				`The ${prod.displayName} packages (\`${prod.id}\`) are built the same way and turn on when ${prodHost}'s hosted MCP ships.`,
-			];
+	// The way in runs every host's first use through the CLI's hosted tools, so it needs the production server live.
+	if (!prod.live)
+		throw new Error(`${prod.displayName}'s hosted MCP must be live: INSTALL.md connects every agent through it.`);
+	const installPaths = ["## Connect and do the task", "", connectSection(m, prod, next)];
 
 	// The public README names the internal testing channel only while production isn't live: INSTALL.md, which
 	// agents read, always carries it.
@@ -790,49 +758,30 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 
 	const hostTable = (channel: Channel) =>
 		[
-			"| Host | Install |",
+			"| Host | Added for next time |",
 			"|---|---|",
 			...m.hosts.map((host) => {
 				const install = mcpInstall(m, host.id, channel);
 				const cmds = [
 					...install.commands.map((c) => `\`${c}\``),
-					...(host.id === "claude-code" ? ["then `/reload-plugins`: your agent opens the sign-in page"] : []),
-					...(install.config ? [`add the \`${channel.id}\` entry to \`${install.config.path}\` (INSTALL.md)`] : []),
-					...(install.cliOnly ? ["the skill + CLI below"] : []),
+					...(install.config ? [`the \`${channel.id}\` entry in \`${install.config.path}\` (INSTALL.md)`] : []),
+					...(install.cliOnly ? [`\`${cliInstall(m, host)}\` (the skill; it keeps using the CLI)`] : []),
 				].join("<br>");
 				const link = install.webLink ? `[Add to Cursor](${install.webLink})` : "";
-				const skill = install.skill ? `then the skill, into \`${install.skill.dir}\` (INSTALL.md)` : "";
+				const skill = install.skill ? `and the skill, into \`${install.skill.dir}\` (INSTALL.md)` : "";
 				return `| ${host.displayName} | ${[cmds, link, skill].filter(Boolean).join("<br>")} |`;
 			}),
 		].join("\n");
 
-	const readmeInstall = (
-		prod.live
-			? [
-					`### Hosted MCP (recommended)\n`,
-					hostTable(prod),
-					"",
-					"Sign-in happens on first use: the host opens flowith.io, which connects at once if you copied the line there; otherwise you click **Allow** once.",
-					"",
-					"### Skill + CLI (hosts that can't add a remote MCP server)\n",
-					m.hosts
-						.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : []))
-						.join("\n"),
-				]
-			: [
-					`### Skill + CLI (${prodHost} today)\n`,
-					m.hosts
-						.flatMap((host) => (cliInstall(m, host) ? [`- ${host.displayName}: \`${cliInstall(m, host)}\``] : []))
-						.join("\n"),
-					"",
-					"Then `node scripts/index.ts login` from the skill's folder (your agent does this for you): type the code it prints on the Flowith page and click **Allow**, once.",
-					"",
-					`### Hosted MCP (coming soon to ${prodHost})\n`,
-					`No local runtime: the agent gets ${m.displayName}'s tools from a hosted server, and flowith.io connects it without a click when you copied the line there (one click on **Allow** otherwise). It is live on ${next.map((c) => `${c.displayName} (${new URL(c.site).host})`).join(", ")} for testing; the ${prod.displayName} packages turn on when ${prodHost} ships it.`,
-					"",
-					...next.flatMap((c) => [hostTable(c), ""]),
-				]
-	).join("\n");
+	const readmeInstall = [
+		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${cliRun(m)}\`, Node 22.18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
+		"",
+		"In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:",
+		"",
+		hostTable(prod),
+		"",
+		`The CLI stays signed in, so an app that can't sign in to a remote MCP server itself keeps working through it.`,
+	].join("\n");
 
 	return {
 		"README.md": { prompts: readmePrompts, install: readmeInstall.trimEnd() },

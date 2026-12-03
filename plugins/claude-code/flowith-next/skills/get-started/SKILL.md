@@ -9,8 +9,11 @@ If Flowith was installed in the middle of a task (the user asked for something b
 welcome: check the connection as in step 1, then do that task with the `flowith` skill in this conversation.
 
 1. Check the connection with a real read: `list_canvases { limit: 5 }`. The first call may open Flowith in the
-   browser; the user signs in if asked and clicks **Allow** once. Don't say it works before that read answers. If
-   the tools aren't here, follow https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md.
+   browser; it connects by itself or the user signs in if asked and clicks **Allow** once. Don't say it works before
+   that read answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the
+   CLI, which stays signed in on this computer: `npx -y github:flowith-ai/canvas-cowork call list_canvases '{"limit": 5}'` (when it
+   says to, `login --agent <your app>` first; the skill says how). Neither works: follow
+   https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md.
 2. Call `get_started { locale }` with the user's language (`en`, `zh`; for another language take `en` and
    translate faithfully). Write one short message from it, and call no other tools for it:
    - its `welcome`, in one or two sentences;

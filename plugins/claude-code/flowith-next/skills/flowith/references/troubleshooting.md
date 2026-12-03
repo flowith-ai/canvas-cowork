@@ -5,7 +5,7 @@
 | What happens | What to do |
 |---|---|
 | The tools aren't there right after installing | A host loads a new server only in a new session or after a reload: Claude Code after the user types `/reload-plugins` (then sign in with the server's `authenticate` tool), Codex in a new thread (start it with `create_thread`), Antigravity / Cursor in a new conversation. Carry the user's task into it |
-| Sign-in didn't happen, or the server says it isn't authorised | Sign in again the host's own way: Claude Code, the server's `authenticate` tool (or `/mcp` → Authenticate; `claude mcp login` can't finish from an agent's shell), Codex `codex mcp login flowith` (escalated), Cursor / Antigravity the server's Authenticate button. The user clicks **Allow** on flowith.io |
+| Sign-in didn't happen, or the server says it isn't authorised | Where your app gives you a tool that signs it in (Claude Code's `authenticate`, Codex `codex mcp login flowith` escalated), use it once. Where it doesn't (an app that runs Claude Code without a terminal, a reload it needs), don't wait for it: do the work with the CLI, `cw call <tool> '<json>'` (`cw login --agent <your app>` first if it says so). The user clicks **Allow** on flowith.io at most once |
 | It worked, then every call is refused | The user disconnected this agent in Flowith (Connections), or the sign-in expired: sign in again as above |
 | `status: "needs_approval"` | Above the user's ask-above limit; nothing was placed. Ask the user with the price; on a yes, send the same call with `approveCredits: <credits>` |
 | `status: "not_started"` | Their credits can't pay for it; nothing was placed or charged. Pass on the `message` with its `topUpUrl`; don't switch models silently |
@@ -20,9 +20,9 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 
 | Code | Meaning | What to do |
 |---|---|---|
-| `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login` (the user types the code and clicks Allow in the browser) |
-| `LOGIN_TIMEOUT` | Nobody allowed the connection within 2.5 minutes | Run `login` again; the user opens the link, types the printed code and clicks Allow |
-| `LOGIN_UNAVAILABLE` | Flowith's realtime service, which carries the sign-in back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
+| `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login --agent <your app>` (it opens Flowith; the user clicks Allow if asked) |
+| `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes; 2.5 with a code) | Run `login` again and send your one line again |
+| `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's realtime service, which carries it back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
 | `CANVAS_NOT_OPEN` | No browser acknowledged the operation | Open the reported canvas in the browser that approved `login`. Inspect the canvas before resending an operation that could create cards or spend credits |
 | `REALTIME_UNAVAILABLE` | The CLI could not connect to the browser's relay | Check network access to Flowith Realtime. `cw look` and other direct commands can still work |
 | `CANVAS_ERROR` | The canvas refused the operation (wrong card kind, still generating…) | Read the message; `cw look` |

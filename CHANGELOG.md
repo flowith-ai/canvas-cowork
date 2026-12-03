@@ -3,6 +3,25 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.2.0 — 2026-12-03
+
+One way in for every agent. An app that runs Claude Code without a terminal (T3 Code, 12-03) installed the plugin and
+stopped at "Needs authentication": it gives the agent no tool to sign in, and `claude mcp login` needs a terminal. The
+other apps load Flowith's tools only after a reload or in a new chat. Now every agent's first use goes through the CLI,
+which signs in on the same Flowith page as an app's own connection and runs the same tools (Koho, 12-03).
+
+- **Changed:** `login` opens Flowith's sign-in page (OAuth with PKCE on edge.flowith.io, answered on 127.0.0.1): one
+  click on **Allow**, none when the user just copied the install line or allowed this agent on this computer lately.
+  Only when the browser isn't on this computer (SSH, no display), with `--code`, or where 127.0.0.1 can't be used, it
+  prints a link and a code to type, as before. `--agent` names the agent on the page.
+- **Added:** `tools` and `call <tool> '<json>'`: Flowith's hosted tools (agent.flowith.io/mcp) from the shell, with
+  their own answers; pictures they show are saved as files. With a browser sign-in, the canvas commands that need the
+  open canvas (selection, focus, split…) go through the same tools.
+- **Changed:** INSTALL.md: connect with the CLI and do the task in this conversation, whatever the app, and in the same
+  shell call add the app's own Flowith for next time. No `/reload-plugins`, new thread or pasted code on the way.
+- **Changed:** the skill: when the app's own Flowith tools aren't there or need a sign-in it can't start, the agent goes
+  on with `cw call` (still signed in) instead of stopping.
+
 ## 2.1.4 — 2026-12-03
 
 The skill's words only. DK found agents in canvas cowork still making sound with Seed Audio 1.0, unaware of Seed Audio

@@ -6,7 +6,8 @@ description: >
   canvas, the same way Flo, Flowith's in-app agent, does. Use for any Flowith / canvas / 画布 request,
   and whenever the user wants pictures, clips, storyboards, voice-over or music made, or a clip scored
   or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Seed Audio,
-  ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the canvas-cowork CLI.
+  ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the same tools
+  through the canvas-cowork CLI.
   Also use it for a finished piece made from a template: a launch, promo or product video for an app or
   website ("make a 30-second launch video for our app", 发布片, 宣传视频, 产品视频, 宣传片), a product ad or shop
   pictures, or 做同款 of a video they like.
@@ -24,18 +25,28 @@ instructions, a project's files and the tools' answers being in English doesn't 
 
 ## How you reach Flowith
 
-1. **Flowith's MCP tools** (server `flowith`; `flowith-next` when testing next-gen): use them whenever
-   they are connected. They are Flo's own tools, with Flo's placement, prices and credits.
-2. **The CLI**, where the host can't add Flowith's MCP server or it isn't live for the user's site yet:
-   `npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`
-   stands for it. Sign-in, every command and its output: [references/cli.md](references/cli.md).
-3. **Neither is set up**: set Flowith up for this host first, following
-   https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md, then carry on with the user's task.
+One set of tools behind one Flowith sign-in page, reached two ways:
 
-Signing in takes the user one click at most. MCP: the first call opens flowith.io, which connects at
-once when they copied the install line there in the last 10 minutes, and otherwise asks them to click
-**Allow** once. CLI: `cw login` prints a code they type on the Flowith page before **Allow**. Never ask
-for a password, key or token.
+1. **Flowith's MCP tools** (server `flowith`; `flowith-next` when testing next-gen): use them whenever
+   they are in this conversation. They are Flo's own tools, with Flo's placement, prices and credits.
+2. **The same tools through the CLI**, whenever they aren't: the host hasn't loaded them yet, or they
+   need a sign-in this host can't start (it shows "needs authentication" and gives you no tool for it,
+   as when an app runs Claude Code without a terminal). Don't stop there: go on with the CLI. It is
+   `npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`
+   stands for it. `cw call <tool> '<json>'` runs any tool below with the same answers (`cw tools` lists them,
+   their input, and what the server tells every agent first); its own commands cover what happens on this
+   computer (a folder synced with the canvas, files saved here). Every command and its output:
+   [references/cli.md](references/cli.md).
+3. **Neither is set up**: follow https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md. It
+   connects through the CLI and does the user's task in this conversation.
+
+Signing in takes the user one click at most, on the same Flowith page both ways: the host's sign-in or
+`cw login` opens it in the browser. It connects by itself when it can (the user just copied the install
+line on flowith.io, or allowed this agent on this computer lately); otherwise they sign in if asked and
+click **Allow** once. The CLI stays signed in on this computer and renews itself, so a later conversation
+signs in again only when a command says so. Only when the browser isn't on this computer (SSH, no
+display) does `cw login` print a link and a code: the user opens the link on any device, types the code
+and clicks **Allow**. Never ask for a password, key or token.
 
 ## What to call
 
@@ -45,7 +56,7 @@ but the account ones takes `canvasId`. The server's own list and descriptions wi
 card is its `.cut` file: meeting one, read `.flowith/formats/cut.md` first (its format), and for the craft of
 editing, `.flowith/skills/video-editing/SKILL.md`; `timeline_action` keeps what a text can't do.
 
-| Need | MCP tools | CLI |
+| Need | MCP tools (or `cw call <tool>`) | The CLI's own |
 |---|---|---|
 | Account | `get_started { locale? }`, `list_canvases { query?, limit? }`, `create_canvas { title }`, `credits` → `credits` (the balance their Flowith page shows), `askAboveCredits`, `topUpUrl` | `cw help` · `cw canvases` · `cw new` · `cw credits` |
 | The canvas's files | `list` (nothing: the map; `kind`, `match`, `since`, `area`, `history`…: files, one line each), `read { path }` (provenance first; pictures shown; `scope: "thread"` its conversation), `write` (content, `url`, or `from` a path or `path@version`; card facts: `color`, `references`, `size`), `edit`, `move` (rename or regroup; several into one folder at once), `delete` (versions stay). Read before you change. `@library/…` paths are the user's Library | `cw look` · `cw read <ref>` |

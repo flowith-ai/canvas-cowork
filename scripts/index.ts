@@ -15,6 +15,7 @@ import { HELP } from "./cli/help.ts";
 import { mode, out } from "./cli/output.ts";
 import { cmdCanvases, cmdNew, cmdOpen, cmdUse } from "./commands/canvases.ts";
 import { cmdEdit, cmdImage, cmdSound, cmdText, cmdTool, cmdVary, cmdVideo } from "./commands/making.ts";
+import { cmdCall, cmdTools } from "./commands/hosted.ts";
 import { cmdModels } from "./commands/models.ts";
 import { ON_CANVAS } from "./commands/on-canvas.ts";
 import {
@@ -43,6 +44,8 @@ const COMMANDS: Record<string, (a: Args) => Promise<unknown>> = {
 	whoami: cmdWhoami,
 	status: cmdWhoami,
 	credits: cmdCredits,
+	tools: cmdTools,
+	call: cmdCall,
 	logout: async () => {
 		const { ended, note } = await logout();
 		const oldLogin = forgetOldLogin();
@@ -111,7 +114,8 @@ const PLACEMENT = "title near group into";
 const IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
 
 const COMMAND_FLAGS: Record<string, string> = {
-	login: "site no-open",
+	login: "site no-open code",
+	call: "input-file",
 	canvases: "limit",
 	list: "limit",
 	new: "open",
@@ -205,7 +209,19 @@ const PREVIEWS = new Set([
 ]);
 
 /** Commands that only read Flowith: --dry-run leaves them as they are. */
-const READS = new Set(["whoami", "status", "credits", "canvases", "list", "look", "read", "models", "spent", "wait"]);
+const READS = new Set([
+	"whoami",
+	"status",
+	"credits",
+	"tools",
+	"canvases",
+	"list",
+	"look",
+	"read",
+	"models",
+	"spent",
+	"wait",
+]);
 
 async function main() {
 	const a = parseArgs(process.argv.slice(2));

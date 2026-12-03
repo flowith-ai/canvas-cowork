@@ -1,6 +1,7 @@
 /**
- * Canvas tools that live in the page: handed to the user's open canvas, sealed with the key it gave the agent at
- * login.
+ * Canvas tools that live in the page: handed to the user's open canvas. A login with a code has a key the browser gave
+ * it, and its operations go sealed to that browser; an OAuth login's go through Flowith's hosted tools (the same
+ * operation by its MCP name, relayed to whichever tab has the canvas open), and their answers are the tools' own.
  */
 
 import { type Args, flag, flags, has, num } from "../cli/args.ts";
@@ -9,6 +10,7 @@ import { log, out } from "../cli/output.ts";
 import { canvasUrl, type Card, cardsFrom, fetchRowsById, findCard, isUuid, readCanvas } from "../lib/desk.ts";
 import { resultOf } from "../lib/generate.ts";
 import { CliError } from "../lib/http.ts";
+import { callHosted } from "./hosted.ts";
 import {
 	type CanvasResult,
 	operationWaitSec,
@@ -25,6 +27,43 @@ import {
  */
 const askOlderPage = (error: unknown) =>
 	error instanceof CliError && error.code === "CANVAS_ERROR" && !/\bis busy\b/.test(error.message);
+
+/** The hosted tool that runs each canvas operation (creater-agent creator-mcp-canvas.ts MCP_NAMES). */
+const HOSTED_OPERATIONS: Record<string, string> = {
+	focusCanvasNodes: "show_user",
+	layoutCanvas: "layout_canvas",
+	cardTool: "card_tool",
+	breakdownVideo: "break_down_video",
+	makeCharacter: "make_character",
+	addToCut: "add_to_cut",
+	buildDirectorStage: "build_director_stage",
+	shootDirectorShot: "shoot_director_shot",
+	imageAction: "image_action",
+	videoAction: "video_action",
+	characterAction: "character_action",
+	storyboardAction: "storyboard_action",
+	directorAction: "director_action",
+	canvasComment: "canvas_comment",
+	configureCanvas: "configure_canvas",
+	makeTransparentImage: "make_transparent_image",
+	makeBoardFilm: "make_board_film",
+};
+
+/** Whether this login's canvas operations go through the hosted tools: it has no key from a browser. */
+const viaHostedTools = (ctx: Ctx) => !ctx.session.agentKey || !ctx.session.botSessionId;
+
+/** A canvas operation as the hosted tool of the same name runs it; its answer as the tool gives it. */
+async function hostedOperation(ctx: Ctx, a: Args, convId: string, operation: string, input: Record<string, unknown>) {
+	const tool = HOSTED_OPERATIONS[operation];
+	if (!tool)
+		throw new CliError(
+			`${operation} has no hosted tool: \`tools\` lists what this login can run on the canvas (\`call <tool> '{…}'\`).`,
+			"INVALID_PARAM",
+		);
+	const url = canvasUrl(ctx.site, convId);
+	const answer = await callHosted(a, tool, { canvasId: convId, ...input });
+	out({ canvas: convId, url, tool, ...answer });
+}
 
 /** Hands an operation to the browser window that has this canvas open (see lib/live.ts). */
 async function browserOperation(
@@ -62,6 +101,10 @@ async function browserOperation(
 async function cmdSelection(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a);
+	if (viaHostedTools(ctx)) {
+		const answer = await callHosted(a, "read_selection", { canvasId: canvas.id });
+		return out({ canvas: canvas.id, url: canvasUrl(ctx.site, canvas.id), tool: "read_selection", ...answer });
+	}
 	// layoutCanvas is no viewport operation on the page: queued behind another canvas operation, it is answered "busy"
 	// within 8 minutes, so the read waits as long as the other layout commands do.
 	let result: CanvasResult;
@@ -128,6 +171,7 @@ async function onCanvas(
 	const canvas = await canvasOf(ctx, a);
 	const cards = await readCanvas(ctx.api, canvas.id);
 	const input = build(cards);
+	if (viaHostedTools(ctx)) return hostedOperation(ctx, a, canvas.id, operation, input);
 	let res: CanvasResult;
 	try {
 		res = await browserOperation(ctx, a, canvas.id, operation, input, operationWaitSec(operation, waitSec));

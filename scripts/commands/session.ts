@@ -11,6 +11,7 @@ export async function cmdLogin(a: Args) {
 	const s = await login(agentName(a), (message) => process.stderr.write(`${message}\n`), {
 		open: !has(a, "no-open"),
 		site: flag(a, "site"),
+		code: has(a, "code"),
 	});
 	const claims = jwtClaims(s.accessToken);
 	// The previous canvas-cowork's login (a copy of the browser's sign-in) is no longer used.
@@ -21,6 +22,7 @@ export async function cmdLogin(a: Args) {
 		site: s.site,
 		worker: s.workerURL,
 		canvas: s.canvas ?? null,
+		signedInWith: s.oauthClientId ? "browser" : "code",
 		...(oldLogin ? { removedOldLogin: "~/.flowith/bot-session.json" } : {}),
 	});
 }

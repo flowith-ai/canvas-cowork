@@ -106,6 +106,219 @@ describe("a multi-stage canvas workflow", () => {
 	});
 });
 
+/** The environment of an agent on a computer with a browser of its own (no SSH, a display). */
+const desktop = (f: ReturnType<typeof fake>, extra: Record<string, string> = {}) => {
+	const env: Record<string, string | undefined> = {
+		...process.env,
+		FLOWITH_HOME: f.home,
+		FLOWITH_SUPABASE_URL: f.origin,
+		FLOWITH_SUPABASE_KEY: "k",
+		FLOWITH_WORKER_URL: f.origin,
+		FLOWITH_MCP_URL: `${f.origin}/mcp`,
+		FLOWITH_AGENT: "claude-code",
+		DISPLAY: ":0",
+		...extra,
+	};
+	for (const name of ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "FLOWITH_URL"]) if (!(name in extra)) delete env[name];
+	return env as Record<string, string>;
+};
+
+/** Starts `login` and reads its instructions until the consent link: the link and the running process. */
+async function startLogin(f: ReturnType<typeof fake>, env: Record<string, string>, ...args: string[]) {
+	const proc = Bun.spawn(cliCommand("login", "--site", f.origin, "--no-open", "--json", "--quiet", ...args), {
+		env,
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const reader = proc.stderr.pipeThrough(new TextDecoderStream()).getReader();
+	let instructions = "";
+	for (;;) {
+		const next = await reader.read();
+		if (next.done) throw new Error(`Login exited before showing a link: ${instructions}`);
+		instructions += next.value;
+		const link = instructions
+			.split("\n")
+			.slice(0, -1)
+			.map((line) => line.slice(line.indexOf("http")))
+			.find((line) => line.startsWith(`${f.origin}/`));
+		if (link) return { proc, link: new URL(link), instructions };
+	}
+}
+
+describe("signing in through the consent card (OAuth)", () => {
+	test("opens the consent card, comes back on 127.0.0.1 and keeps the agent's own sign-in", async () => {
+		const f = fake();
+		const { proc, link, instructions } = await startLogin(f, desktop(f));
+		try {
+			expect(link.pathname).toBe("/oauth/authorize");
+			expect(instructions).toContain("click Allow");
+			expect(instructions).not.toContain("type this code");
+			const q = link.searchParams;
+			expect(q.get("client_id")).toBe("flc_test");
+			expect(q.get("response_type")).toBe("code");
+			expect(q.get("code_challenge_method")).toBe("S256");
+			expect(q.get("resource")).toBe(`${f.origin}/mcp`);
+			const redirect = new URL(q.get("redirect_uri")!);
+			expect(redirect.hostname).toBe("127.0.0.1");
+			expect(redirect.pathname).toBe("/callback");
+			// Registered under the agent's own name, for any port on loopback.
+			const registered = f.requests.find((r) => r.path === "/oauth/register")!.body as Record<string, unknown>;
+			expect(registered).toMatchObject({ client_name: "Claude Code", redirect_uris: ["http://127.0.0.1/callback"] });
+			// What the consent page does on Allow: the browser goes to the redirect URI with the code.
+			redirect.search = new URLSearchParams({ code: "good-code", state: q.get("state")!, iss: f.origin }).toString();
+			const landing = await fetch(redirect, { headers: { "Accept-Language": "zh-CN,zh;q=0.9" } });
+			expect(landing.status).toBe(200);
+			expect(await landing.text()).toContain("Claude Code 已连接");
+			const result = JSON.parse(await new Response(proc.stdout).text());
+			expect(result).toMatchObject({ loggedIn: true, site: f.origin, signedInWith: "browser" });
+			expect(await proc.exited).toBe(0);
+			// PKCE: the verifier sent with the code is the one the challenge was made from.
+			const token = new URLSearchParams(String(f.requests.find((r) => r.path === "/oauth/token")!.body));
+			const challenge = new Bun.CryptoHasher("sha256").update(token.get("code_verifier")!).digest("base64url");
+			expect(challenge).toBe(q.get("code_challenge")!);
+			expect(token.get("redirect_uri")).toBe(q.get("redirect_uri"));
+			const session = JSON.parse(readFileSync(join(f.home, "canvas-session.json"), "utf8"));
+			expect(session).toMatchObject({ refreshToken: "r-oauth", oauthClientId: "flc_test", workerURL: f.origin });
+			expect(session.agentKey).toBeUndefined();
+		} finally {
+			if (proc.exitCode === null) proc.kill();
+		}
+	});
+
+	test("an answer for another request, or a declined card, signs nothing in", async () => {
+		for (const [answer, code] of [
+			[{ code: "good-code", state: "not-this-one" }, "LOGIN_DENIED"],
+			[{ error: "access_denied" }, "LOGIN_DENIED"],
+		] as const) {
+			const f = fake();
+			const before = readFileSync(join(f.home, "canvas-session.json"), "utf8");
+			const { proc, link } = await startLogin(f, desktop(f));
+			try {
+				const redirect = new URL(link.searchParams.get("redirect_uri")!);
+				const params: Record<string, string> = { ...answer };
+				if (!("state" in answer)) params.state = link.searchParams.get("state")!;
+				redirect.search = new URLSearchParams(params).toString();
+				const landing = await (await fetch(redirect)).text();
+				if ("error" in answer) expect(landing).toContain("Not connected");
+				expect(JSON.parse(await new Response(proc.stdout).text())).toMatchObject({ error: code });
+				expect(await proc.exited).toBe(1);
+				expect(f.requests.some((r) => r.path === "/oauth/token")).toBe(false);
+				expect(readFileSync(join(f.home, "canvas-session.json"), "utf8")).toBe(before);
+			} finally {
+				if (proc.exitCode === null) proc.kill();
+			}
+		}
+	});
+
+	test("a browser on another computer (SSH) gets the link and the code instead", async () => {
+		const f = fake();
+		const { proc, link, instructions } = await startLogin(
+			f,
+			desktop(f, { SSH_CONNECTION: "10.0.0.2 50000 10.0.0.1 22" }),
+		);
+		proc.kill();
+		expect(link.pathname).toBe("/blank");
+		expect(link.searchParams.get("cli_code")).toMatch(/^[A-Z2-9]{24}$/);
+		expect(instructions).toContain("type this code");
+		expect(f.requests.some((r) => r.path.startsWith("/oauth/"))).toBe(false);
+	});
+});
+
+describe("Flowith's hosted tools from the shell", () => {
+	const hosted = (f: ReturnType<typeof fake>) => ({ FLOWITH_MCP_URL: `${f.origin}/mcp` });
+
+	test("tools lists what the server tells every agent first, and each tool's input", async () => {
+		const f = fake();
+		const listed = await f.runWith({ env: hosted(f) }, "tools");
+		expect(listed.code).toBe(0);
+		expect(listed.json.instructions).toBe("Flowith is the user's canvas (stand-in).");
+		expect(listed.json.tools.map((t: { name: string }) => t.name)).toEqual([
+			"list_canvases",
+			"generate_image",
+			"card_tool",
+		]);
+		expect(listed.json.tools[0]).toMatchObject({ readOnly: true });
+		const one = await f.runWith({ env: hosted(f) }, "tools", "generate_image");
+		expect(one.json.tools).toHaveLength(1);
+		expect(one.json.instructions).toBeUndefined();
+		expect((await f.runWith({ env: hosted(f) }, "tools", "nope")).json.error).toBe("NOT_FOUND");
+		// Sent as this agent, from the CLI.
+		const init = f.requests.find((r) => r.path === "/mcp" && (r.body as any)?.method === "initialize")!.body as any;
+		expect(init.params.clientInfo.name).toBe("Claude Code");
+	});
+
+	test("call runs one tool with its JSON arguments and answers as the tool answers", async () => {
+		const f = fake({
+			mcpCall: (name, args) => ({
+				sse: true,
+				content: [{ type: "text", text: JSON.stringify({ status: "done", name, args }) }],
+			}),
+		});
+		const called = await f.runWith({ env: hosted(f) }, "call", "generate_image", '{"prompt":"an autumn latte"}');
+		expect(called.code).toBe(0);
+		expect(called.json).toEqual({
+			tool: "generate_image",
+			answer: { status: "done", name: "generate_image", args: { prompt: "an autumn latte" } },
+		});
+		expect((await f.runWith({ env: hosted(f) }, "call", "generate_image", "not json")).json.error).toBe(
+			"INVALID_PARAM",
+		);
+	});
+
+	test("an access token that expired meanwhile is renewed once and the call sent again", async () => {
+		const f = fake({ mcpExpired: 1 });
+		const called = await f.runWith({ env: hosted(f) }, "call", "list_canvases");
+		expect(called.json.answer).toMatchObject({ status: "done", tool: "list_canvases" });
+		expect(f.requests.filter((r) => r.path.startsWith("/auth/v1/token"))).toHaveLength(1);
+	});
+
+	test("a tool's refusal exits 1 with its words; pictures it shows are saved as files", async () => {
+		const f = fake({
+			mcpCall: (name) =>
+				name === "list_canvases"
+					? { content: [{ type: "text", text: "Out of credits." }], isError: true }
+					: {
+							content: [
+								{ type: "text", text: "{}" },
+								{ type: "image", data: Buffer.from("png").toString("base64"), mimeType: "image/png" },
+							],
+						},
+		});
+		const refused = await f.runWith({ env: hosted(f) }, "call", "list_canvases");
+		expect(refused.code).toBe(1);
+		expect(refused.json).toMatchObject({ isError: true, answer: "Out of credits." });
+		const seen = await f.runWith({ env: hosted(f) }, "call", "generate_image", "{}");
+		expect(readFileSync(seen.json.pictures[0], "utf8")).toBe("png");
+	});
+
+	test("an OAuth login's canvas operations go through the hosted tool of the same name", async () => {
+		const f = fake();
+		const sessionPath = join(f.home, "canvas-session.json");
+		const session = JSON.parse(readFileSync(sessionPath, "utf8"));
+		delete session.agentKey;
+		delete session.botSessionId;
+		session.oauthClientId = "flc_test";
+		writeFileSync(sessionPath, JSON.stringify(session));
+		const split = await f.runWith({ env: hosted(f) }, "split", ref(ids.image), "--rows", "2", "--cols", "2");
+		expect(split.code).toBe(0);
+		expect(split.json).toMatchObject({
+			canvas: CONV,
+			tool: "card_tool",
+			answer: { status: "done", tool: "card_tool" },
+		});
+		expect(split.json.answer.arguments).toMatchObject({ canvasId: CONV, tool: "split", rows: 2, cols: 2 });
+		const focus = await f.runWith({ env: hosted(f) }, "focus", ref(ids.image));
+		expect(focus.json).toMatchObject({
+			tool: "show_user",
+			answer: { arguments: { canvasId: CONV, nodeIds: [ids.image] } },
+		});
+		const selection = await f.runWith({ env: hosted(f) }, "selection");
+		expect(selection.json).toMatchObject({ tool: "read_selection", answer: { arguments: { canvasId: CONV } } });
+		// Nothing went to the browser's sealed channel.
+		expect(f.requests.some((r) => r.path.startsWith("/realtime"))).toBe(false);
+	});
+});
+
 describe("working with the open canvas", () => {
 	test("hands off the exact canvas URL without changing the active canvas", async () => {
 		const f = fake();
@@ -128,9 +341,9 @@ describe("working with the open canvas", () => {
 		expect(f.writes()).toEqual([]);
 	});
 
-	test("login opens the canvas app and keeps consent instructions visible in JSON mode", async () => {
+	test("login with a code opens the canvas app and keeps consent instructions visible in JSON mode", async () => {
 		const f = fake();
-		const proc = Bun.spawn(cliCommand("login", "--site", f.origin, "--no-open", "--json", "--quiet"), {
+		const proc = Bun.spawn(cliCommand("login", "--code", "--site", f.origin, "--no-open", "--json", "--quiet"), {
 			env: { ...process.env, FLOWITH_HOME: f.home, FLOWITH_SUPABASE_URL: f.origin, FLOWITH_SUPABASE_KEY: "k" },
 			stdout: "pipe",
 			stderr: "pipe",

@@ -1,7 +1,9 @@
 # The canvas-cowork CLI
 
-The fallback for hosts where Flowith's MCP server can't be added (or isn't live for the user's site yet).
-It does everything the hosted tools do, plus the canvas tools they don't cover yet. Zero dependencies.
+Flowith's tools from a shell: the door every agent uses the first time (INSTALL.md), and whenever its app
+can't sign Flowith's own tools in. `cw call` runs the hosted tools themselves, with their answers; the
+CLI's own commands add what happens on this computer (a folder synced with the canvas, files saved here).
+Zero dependencies.
 
 ## Running it
 
@@ -16,15 +18,40 @@ its flags. In the skill's folder, Node 22.6 to 22.17 can run it with
 
 ## First time
 
-`cw login` opens Flowith and prints a code on stderr. The user signs in, types the code and clicks
-**Allow**. Run it in the background (or with a timeout of 3 minutes or more) and pass the code on in one
-line. The session renews itself afterwards (`cw whoami`). `login --site <host>` signs in to beta or a
-preview; an existing session keeps its original site. `--no-open` prints the link instead of opening it
-(for a host's own browser: open that link there). See [Live browser](live-browser.md) for live work in
-Codex.
+`cw login --agent <your app>` opens Flowith's sign-in page in the browser, the same page an app's own
+Flowith connection uses, and waits (up to 10 minutes) for the answer on 127.0.0.1. It connects by itself
+when the user just copied the install line on flowith.io or allowed this agent on this computer lately;
+otherwise they sign in if asked and click **Allow** once. Run it in the background (or with a timeout of
+11 minutes or more) and tell the user in one line meanwhile. `--agent` names you on that page and in
+Flowith's list of connected agents (`claude-code`, `codex`, `cursor`, `antigravity`, `workbuddy`, `dsh`,
+or your app's own name); without it the CLI guesses from its environment.
+
+When the browser isn't on this computer (an SSH session, no display), or with `--code`, it prints a link
+and a code instead: the user opens the link on any device, types the code and clicks **Allow**; pass both
+on in one line. A sandbox that can't listen on 127.0.0.1 switches to the code by itself.
+
+The session renews itself afterwards (`cw whoami`); a later conversation needs no sign-in until a command
+says so. `login --site <host>` signs in to Flowith Next (`next-gen.flowith.io`), beta or a preview; an
+existing session keeps its original site. `--no-open` prints the link instead of opening it (for a host's
+own browser: open that link there). See [Live browser](live-browser.md) for live work in Codex.
 
 Sessions live in `~/.flowith/canvas-session.json` (mode 600; never print or share it). `FLOWITH_HOME=/path`
 keeps a separate session per account or environment.
+
+## Flowith's tools
+
+```bash
+cw tools                       # every tool: name, what it does, its input; and what the server says first
+cw tools generate_image        # just those
+cw call list_canvases '{"limit": 5}'
+cw call generate_image - < args.json          # the arguments on stdin (or --input-file args.json)
+```
+
+`call` runs one of Flowith's hosted tools, the ones an app's own Flowith connection has, with the same
+schemas, answers and prices, and prints `{tool, answer}`; a tool's error adds `isError: true` and exits 1.
+Pictures a tool shows (a look at a canvas, a result's previews) are saved under
+`~/.flowith/tool-pictures/` and listed in `pictures`: open them to see. The tools' own descriptions win
+over anything here. The commands below are the CLI's own: use them for what `call` doesn't cover.
 
 ## The loop
 

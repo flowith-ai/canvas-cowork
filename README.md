@@ -45,26 +45,20 @@ click **Allow** once on flowith.io.
 ### By hand
 
 <!-- generated:install -->
-### Hosted MCP (recommended)
+Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (`npx -y github:flowith-ai/canvas-cowork`, Node 22.18+), which opens flowith.io: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.
 
-| Host | Install |
+In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:
+
+| Host | Added for next time |
 |---|---|
-| Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith`<br>then `/reload-plugins`: your agent opens the sign-in page |
+| Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith` |
 | Codex | `codex plugin marketplace add flowith-ai/canvas-cowork`<br>`codex plugin add flowith@flowith`<br>`codex mcp login flowith` |
-| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMS40IiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>then the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
+| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMi4wIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>and the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
 | Antigravity | `agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith` |
-| WorkBuddy | add the `flowith` entry to `~/.workbuddy/mcp.json` (INSTALL.md)<br>then the skill, into `~/.workbuddy/skills/flowith` (INSTALL.md) |
-| DeepSeek Harness | the skill + CLI below |
+| WorkBuddy | the `flowith` entry in `~/.workbuddy/mcp.json` (INSTALL.md)<br>and the skill, into `~/.workbuddy/skills/flowith` (INSTALL.md) |
+| DeepSeek Harness | `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skill; it keeps using the CLI) |
 
-Sign-in happens on first use: the host opens flowith.io, which connects at once if you copied the line there; otherwise you click **Allow** once.
-
-### Skill + CLI (hosts that can't add a remote MCP server)
-
-- Claude Code: `npx -y skills add flowith-ai/canvas-cowork -g -a claude-code -y`
-- Codex: `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y`
-- Cursor: `npx -y skills add flowith-ai/canvas-cowork -g -a cursor -y`
-- Antigravity: `npx -y skills add flowith-ai/canvas-cowork -g -a antigravity -y`
-- DeepSeek Harness: `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y`
+The CLI stays signed in, so an app that can't sign in to a remote MCP server itself keeps working through it.
 <!-- /generated:install -->
 
 ## What your agent can do

@@ -15,6 +15,7 @@ export const BOOLEAN_FLAGS = new Set([
 	"draft",
 	"transparent",
 	"no-open",
+	"code",
 	"open",
 	"handoff",
 	"instrumental",

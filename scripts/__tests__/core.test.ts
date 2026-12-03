@@ -6,7 +6,8 @@ import { imageSize } from "../lib/media.ts";
 import { klingReferenceName, seedanceReferenceName } from "../lib/reference-names.ts";
 import { parseArgs } from "../cli/args.ts";
 import { agentName } from "../cli/output.ts";
-import { openCommand } from "../lib/session.ts";
+import { agentDisplayName, landingPage } from "../lib/oauth.ts";
+import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
 import { operationWaitSec, printedIds, tidyScript } from "../lib/live.ts";
 import { expandFrame } from "../lib/tools.ts";
 import { arrangePoints, cardSize, nearestFree } from "../lib/write.ts";
@@ -489,5 +490,35 @@ describe("which agent is writing", () => {
 	test("a name given on the command line or in FLOWITH_AGENT still wins", () => {
 		expect(run({ DSH_SHELL: "1" }, ["whoami", "--agent", "mine"])).toBe("mine");
 		expect(run({ DSH_SHELL: "1", FLOWITH_AGENT: "theirs" })).toBe("theirs");
+	});
+});
+
+describe("signing in", () => {
+	test("the browser counts as elsewhere over SSH or on Linux without a display", () => {
+		expect(browserElsewhere({}, "darwin")).toBe(false);
+		expect(browserElsewhere({ SSH_CONNECTION: "1 2 3 4" }, "darwin")).toBe(true);
+		expect(browserElsewhere({}, "linux")).toBe(true);
+		expect(browserElsewhere({ DISPLAY: ":0" }, "linux")).toBe(false);
+		expect(browserElsewhere({ WSL_DISTRO_NAME: "Ubuntu" }, "linux")).toBe(false);
+		expect(browserElsewhere({}, "win32")).toBe(false);
+	});
+
+	test("the consent card names the agent as people know it", () => {
+		expect(agentDisplayName("claude-code")).toBe("Claude Code");
+		expect(agentDisplayName("dsh")).toBe("DeepSeek Harness");
+		expect(agentDisplayName("other")).toBe("Agent");
+		expect(agentDisplayName("My\u0007Bot")).toBe("MyBot");
+	});
+
+	test("the landing page speaks the browser's language and escapes the name", () => {
+		expect(landingPage("codex", { code: "c" }, "zh-CN,zh;q=0.9")).toContain("Codex 已连接");
+		expect(landingPage("codex", { code: "c" }, "en-US")).toContain("Codex is connected");
+		expect(landingPage("<b>", { error: "access_denied" })).toContain("&#60;b&#62;");
+	});
+
+	test("each site's hosted tools", () => {
+		expect(mcpUrlFor("https://flowith.io")).toBe("https://agent.flowith.io/mcp");
+		expect(mcpUrlFor("next-gen.flowith.io")).toBe("https://flowith-creator-agent-preview.fly.dev/mcp");
+		expect(mcpUrlFor("https://beta.flowith.io")).toBeUndefined();
 	});
 });

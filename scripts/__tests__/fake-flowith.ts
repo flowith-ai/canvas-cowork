@@ -263,6 +263,13 @@ export interface FakeOptions {
 	/** The responding canvas window; omitted to leave the command unanswered. */
 	browser?: (command: Record<string, unknown>) => { ack?: boolean; result?: Record<string, unknown> };
 	/**
+	 * The hosted tools' answer to a tools/call (the stand-in MCP server at /mcp): the tool's content, by default its
+	 * arguments echoed back as `{ status: "done", tool, arguments }`. `sse` answers as an event stream.
+	 */
+	mcpCall?: (name: string, args: Record<string, unknown>) => { content: unknown[]; isError?: boolean; sse?: boolean };
+	/** Answers the next tools/call with 401 this many times (an access token that expired meanwhile). */
+	mcpExpired?: number;
+	/**
 	 * How a generation submit is answered: ok; an HTTP refusal; the gateway giving up on the worker (504); or the
 	 * connection breaking off mid-answer (the CLI sees a network error).
 	 */
@@ -571,8 +578,90 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			},
 		},
 	});
+	/** The stand-in hosted MCP server (Streamable HTTP, one session). */
+	const MCP_TOOLS = [
+		{
+			name: "list_canvases",
+			description: "The user's canvases.",
+			inputSchema: { type: "object" },
+			annotations: { readOnlyHint: true },
+		},
+		{
+			name: "generate_image",
+			description: "Make pictures.",
+			inputSchema: { type: "object", properties: { prompt: { type: "string" } } },
+		},
+		{ name: "card_tool", description: "A card's toolbar action.", inputSchema: { type: "object" } },
+	];
+	let mcpExpired = opts.mcpExpired ?? 0;
+	function mcp(req: Request, body: any): Response {
+		const auth = req.headers.get("authorization") ?? "";
+		if (!auth.startsWith("Bearer ")) return Response.json({ error: "Sign in" }, { status: 401 });
+		const session = { "Mcp-Session-Id": "mcp-s-1" };
+		if (req.method === "DELETE") return new Response(null, { status: 204 });
+		if (body?.method === "notifications/initialized") return new Response(null, { status: 202, headers: session });
+		const reply = (result: unknown) => Response.json({ jsonrpc: "2.0", id: body.id, result }, { headers: session });
+		if (body?.method === "initialize")
+			return reply({
+				protocolVersion: "2025-06-18",
+				capabilities: { tools: {} },
+				serverInfo: { name: "flowith", version: "1" },
+				instructions: "Flowith is the user's canvas (stand-in).",
+			});
+		if (req.headers.get("mcp-session-id") !== "mcp-s-1") return Response.json({ error: "No session" }, { status: 400 });
+		if (body?.method === "tools/list") return reply({ tools: MCP_TOOLS });
+		if (body?.method === "tools/call") {
+			if (mcpExpired > 0) {
+				mcpExpired--;
+				return Response.json({ error: "expired" }, { status: 401 });
+			}
+			const { name, arguments: args } = body.params;
+			const answer = opts.mcpCall?.(name, args) ?? {
+				content: [{ type: "text", text: JSON.stringify({ status: "done", tool: name, arguments: args }) }],
+			};
+			const message = {
+				jsonrpc: "2.0",
+				id: body.id,
+				result: { content: answer.content, ...(answer.isError ? { isError: true } : {}) },
+			};
+			if (!answer.sse) return Response.json(message, { headers: session });
+			const progress = { jsonrpc: "2.0", method: "notifications/progress", params: { progress: 1 } };
+			return new Response(
+				`event: message\ndata: ${JSON.stringify(progress)}\n\nevent: message\ndata: ${JSON.stringify(message)}\n\n`,
+				{
+					headers: { ...session, "Content-Type": "text/event-stream" },
+				},
+			);
+		}
+		return Response.json(
+			{ jsonrpc: "2.0", id: body?.id, error: { code: -32601, message: "Method not found" } },
+			{ headers: session },
+		);
+	}
 	async function handle(req: Request, url: URL, body: unknown): Promise<Response> {
 		const p = url.pathname;
+		if (p === "/mcp") return mcp(req, body);
+		// Flowith's OAuth server (flo-workers routers/oauth): a public client registers, the code becomes a sign-in.
+		if (p === "/oauth/register")
+			return Response.json(
+				{ client_id: "flc_test", client_name: (body as any)?.client_name, redirect_uris: (body as any)?.redirect_uris },
+				{ status: 201 },
+			);
+		if (p === "/oauth/token") {
+			const form = new URLSearchParams(typeof body === "string" ? body : "");
+			if (form.get("grant_type") !== "authorization_code" || form.get("code") !== "good-code")
+				return Response.json(
+					{ error: "invalid_grant", error_description: "The code has expired or was already used" },
+					{ status: 400 },
+				);
+			return Response.json({
+				access_token: jwt(),
+				token_type: "Bearer",
+				expires_in: 3600,
+				refresh_token: "r-oauth",
+				scope: "canvas",
+			});
+		}
 		if (p === "/auth/v1/user")
 			return Response.json(
 				opts.userStatus && opts.userStatus !== 200 ? { error_code: "session_not_found" } : { id: USER },

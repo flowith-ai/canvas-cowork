@@ -220,11 +220,5 @@ export const groupLayout = (sizes: CanvasSize[], view?: CanvasRect) => {
 	};
 };
 
-/** Several results from one request, placed as a new group. */
-export const placeGroup = (sizes: CanvasSize[], context: PlacementContext): PlacedGroup => {
-	const layout = groupLayout(sizes, context.view);
-	return { group: placeSingle({ width: layout.width, height: layout.height }, context), members: layout.members };
-};
-
 /** Whether a box stays a gap away from everything. */
 export const isClear = (rect: CanvasRect, obstacles: readonly CanvasRect[]) => clear(rect, obstacles);

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { atRate, estimateCredits, imageSizing, resolveModel, videoParams, type Catalog } from "../lib/catalog.ts";
+import { resolveModel, videoParams, type Catalog } from "../lib/catalog.ts";
 import { cardsFrom, findCard, readableError, type FlowNodeRow } from "../lib/desk.ts";
-import { imageRequest, nameReferences, resultOf, titleFrom, videoRequest, type Ref } from "../lib/generate.ts";
+import { nameReferences, resultOf, titleFrom, videoRequest, type Ref } from "../lib/generate.ts";
 import { imageSize } from "../lib/media.ts";
 import { klingReferenceName, seedanceReferenceName } from "../lib/reference-names.ts";
 import { readFileSync } from "node:fs";
@@ -11,9 +11,9 @@ import { packageUrl, VERSION } from "../lib/version.ts";
 import { agentName } from "../cli/output.ts";
 import { agentDisplayName, landingPage } from "../lib/oauth.ts";
 import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
-import { operationWaitSec, printedIds, tidyScript } from "../lib/live.ts";
-import { expandFrame } from "../lib/tools.ts";
-import { arrangePoints, cardSize, nearestFree } from "../lib/write.ts";
+import { layoutScript } from "../commands/on-canvas.ts";
+import { moveInto, pathOf } from "../lib/folder-cards.ts";
+import { cardSize, nearestFree } from "../lib/write.ts";
 import { NodeWebSocket } from "../lib/websocket.ts";
 import { needsNewerNode } from "../lib/runtime.ts";
 
@@ -85,57 +85,12 @@ describe("models", () => {
 		expect(resolveModel(catalog, "image", "Seedream 5.5").id).toBe("dola-seedream-5-5-261028");
 		expect(() => resolveModel(catalog, "image", "nope")).toThrow(/not a image model/);
 	});
-	test("size-matrix models get a pixel size from ratio × tier", () => {
-		// The canvas's defaults: 1K and the first quality (left out, GPT Image runs and bills at "max").
-		expect(imageSizing("gpt-image-2.6-flare", catalog["gpt-image-2.6-flare"]!, "16:9")).toMatchObject({
-			aspect_ratio: "1280x720",
-			quality: "low",
-		});
-		expect(imageSizing("gpt-image-2.6-flare", catalog["gpt-image-2.6-flare"]!, "16:9", "2K", "high")).toMatchObject({
-			aspect_ratio: "2048x1152",
-			quality: "high",
-		});
-		expect(() => imageSizing("dola-seedream-5-5-261028", catalog["dola-seedream-5-5-261028"]!, "5:4")).toThrow(
-			/Choose one of/,
-		);
-	});
 	test("video defaults: 16:9, 5 s, 720p when offered", () => {
 		expect(videoParams("seedance-2.5-flash", catalog["seedance-2.5-flash"]!, {})).toEqual({
 			aspect_ratio: "16:9",
 			duration: "5",
 			resolution: "720p",
 		});
-	});
-	test("token-billed pictures are priced by quality and area", () => {
-		const m = {
-			media: "image",
-			estimatedPrice: 20,
-			estimatedBreakdown: [
-				{ quality: "low", price: 20 },
-				{ quality: "max", price: 174 },
-			],
-		};
-		expect(estimateCredits(m, { quality: "low", pixels: "1024x1024" })).toBe(20);
-		expect(estimateCredits(m, { quality: "max", pixels: "2048x2048" })).toBe(696);
-	});
-	test("pictures priced per size and reference are priced as the catalogue publishes them (Seedream 5.5, prod 2026-11-26)", () => {
-		const m = {
-			media: "image",
-			title: "Seedream 5.5",
-			estimatedPrice: 12,
-			estimatedPriceBySize: { default: 21, "2k": 21, "1.5k": 12, "1k": 12 },
-			estimatedReferencePrices: [4.8, 9.6, 14.4],
-		};
-		expect(estimateCredits(m)).toBe(21);
-		expect(estimateCredits(m, { refs: 1 })).toBe(25.8);
-		expect(estimateCredits(m, { size: "1K" })).toBe(12);
-		// More pictures than the table lists add its last entry (the route's cap).
-		expect(estimateCredits(m, { refs: 5 })).toBe(21 + 14.4);
-	});
-	test("a member rate is kept to the thousandth of a credit, as the charge is", () => {
-		expect(atRate(135, 0.8)).toBe(108);
-		expect(atRate(25.8, 0.9)).toBe(23.22);
-		expect(atRate(45)).toBe(45);
 	});
 });
 
@@ -158,48 +113,6 @@ describe("reference naming", () => {
 });
 
 describe("requests", () => {
-	test("image references ride in the message as numbered Markdown pictures", () => {
-		const m = catalog["dola-seedream-5-5-261028"]!;
-		const { body, ratio } = imageRequest(
-			{
-				prompt: "put @image1 on @image2",
-				modelId: "dola-seedream-5-5-261028",
-				model: m,
-				ratio: "16:9",
-				refs: [ref("image", 1), ref("image", 2)],
-			},
-			"n",
-			"c",
-		);
-		expect(ratio).toBe("16:9");
-		expect((body.messages[0] as { content: string }).content).toBe(
-			"put image 1 on image 2\n\n![image 1](https://x/image1.png)\n![image 2](https://x/image2.png)",
-		);
-	});
-	test("Chinese prompts name pictures 图N", () => {
-		const m = catalog["dola-seedream-5-5-261028"]!;
-		const { body } = imageRequest(
-			{ prompt: "让@image1 里的猫戴帽子", modelId: "dola-seedream-5-5-261028", model: m, refs: [ref("image", 1)] },
-			"n",
-			"c",
-		);
-		expect((body.messages[0] as { content: string }).content).toStartWith("让图1 里的猫戴帽子");
-	});
-	test("transparent needs a model that can", () => {
-		expect(() =>
-			imageRequest(
-				{
-					prompt: "x",
-					modelId: "gpt-image-2.6-flare",
-					model: catalog["gpt-image-2.6-flare"]!,
-					transparent: true,
-					refs: [],
-				},
-				"n",
-				"c",
-			),
-		).toThrow(/transparent/);
-	});
 	test("a video's first and last frames become keyFrames; refs go per kind", () => {
 		const m = catalog["seedance-2.5-flash"]!;
 		const framed = videoRequest(
@@ -365,29 +278,10 @@ describe("layout helpers", () => {
 		expect(cardSize("image", "16:9")).toEqual({ width: 384, height: 216 });
 		expect(cardSize("text")).toEqual({ width: 384, height: 520 });
 	});
-	test("arrange lines cards up from the first one's corner", () => {
-		const mk = (x: number, y: number, w: number, h: number) => ({ rect: { x, y, width: w, height: h } }) as never;
-		expect(arrangePoints([mk(10, 20, 100, 50), mk(500, 500, 80, 60)], "row", 32)).toEqual([
-			{ x: 10, y: 20 },
-			{ x: 142, y: 20 },
-		]);
-		expect(arrangePoints([mk(0, 0, 100, 50), mk(0, 0, 100, 50), mk(0, 0, 100, 50)], "grid", 10, 2)).toEqual([
-			{ x: 0, y: 0 },
-			{ x: 110, y: 0 },
-			{ x: 0, y: 60 },
-		]);
-	});
 	test("nearestFree stays put when clear and steps aside when not", () => {
 		expect(nearestFree({ width: 100, height: 100 }, { x: 0, y: 0 }, [])).toEqual({ x: 0, y: 0 });
 		const moved = nearestFree({ width: 100, height: 100 }, { x: 0, y: 0 }, [{ x: 0, y: 0, width: 100, height: 100 }]);
 		expect(moved).not.toEqual({ x: 0, y: 0 });
-	});
-	test("expand keeps the whole picture, centred, within the tool's limits", () => {
-		const f = expandFrame({ width: 16, height: 9 }, 2048, 2048);
-		expect(f.outputWidth / f.outputHeight).toBeCloseTo(16 / 9, 1);
-		expect(f.sourceHeight).toBe(f.outputHeight);
-		expect(f.outputWidth * f.outputHeight).toBeLessThanOrEqual(2048 * 2048);
-		expect(f.offsetX).toBe(Math.floor((f.outputWidth - f.sourceWidth) / 2));
 	});
 	test("image headers give their size", () => {
 		const png = Buffer.alloc(32);
@@ -431,37 +325,53 @@ describe("charges of cards only claimed for a retry", () => {
 		};
 		expect("unknown" in chargeOf([claiming], [other], 1)).toBe(true);
 	});
-	test("the fingerprint of card data ignores key order (the database reorders it)", async () => {
-		const { fingerprint } = await import("../lib/ledger.ts");
-		expect(fingerprint({ b: 1, a: { d: [1, { y: 2, x: 1 }], c: null } })).toBe(
-			fingerprint({ a: { c: null, d: [1, { x: 1, y: 2 }] }, b: 1 }),
+});
+
+describe("layouts are layout_canvas scripts", () => {
+	const a = "11111111-1111-4111-8111-111111111111";
+	const b = "22222222-2222-4222-8222-222222222222";
+	test("tidy without cards is Organize; with --as each layout is one of the API's moves", () => {
+		expect(layoutScript([])).toBe("tidy()");
+		expect(layoutScript([a, b])).toBe(
+			`const cards = ${JSON.stringify([a, b])}.map((id) => node({ ids: id }))\nconst gap = 48, columns = 0\ntidy(cards)`,
 		);
-		expect(fingerprint({ a: 1 })).not.toBe(fingerprint({ a: 2 }));
+		expect(layoutScript([a, b], "hdistribute")).toContain('distribute(cards, "h")');
+		expect(layoutScript([a, b], "row", { gap: 32 })).toContain("const gap = 32");
+		expect(() => layoutScript([a, b], "spiral")).toThrow("--as takes");
+		expect(() => layoutScript([], "row")).toThrow("Name the cards");
 	});
 });
 
-describe("canvas reads and layouts through layoutCanvas scripts", () => {
-	const a = "11111111-1111-4111-8111-111111111111";
-	const b = "22222222-2222-4222-8222-222222222222";
-	test("printed selection ids come back in order, whatever print() packed together", () => {
-		expect(printedIds({ printed: [`${a}\n${b}`, a] })).toEqual([a, b, a]);
-		expect(printedIds({ printed: ["Nothing moved", ""] })).toEqual([]);
-		expect(printedIds({})).toBeUndefined();
+describe("cards by the names given them", () => {
+	const now = {
+		seq: 1,
+		files: [
+			{ path: "Cat.png", hash: "h", size: 1, id: "a1000000-0000-4000-8000-000000000002" },
+			{ path: "Board/Cat.png", hash: "h", size: 1, id: "b1000000-0000-4000-8000-000000000002" },
+			{ path: "Board/Shot list.md", hash: "h", size: 1, id: "c1000000-0000-4000-8000-000000000002" },
+		],
+	};
+	test("several files move into a folder at once; one moves to its own name inside it", () => {
+		expect(moveInto(["Cat.png", "Board/Shot list.md"], "Picks")).toEqual({
+			from: ["Cat.png", "Board/Shot list.md"],
+			to: "Picks",
+		});
+		expect(moveInto(["Cat.png"], "Picks")).toEqual({ from: "Cat.png", to: "Picks/Cat.png" });
+		expect(moveInto(["Board/Cat.png"], "")).toEqual({ from: "Board/Cat.png", to: "Cat.png" });
 	});
-	test("tidy without cards is Organize; with --as each layout is one of the API's moves", () => {
-		expect(tidyScript([])).toBe("tidy()");
-		expect(tidyScript([a, b])).toBe(
-			`const cards = ${JSON.stringify([a, b])}.map((id) => node({ ids: id }))\ntidy(cards)`,
-		);
-		expect(tidyScript([a, b], "hdistribute")).toContain('distribute(cards, "h")');
-		expect(() => tidyScript([a, b], "spiral")).toThrow("--as takes");
-		expect(() => tidyScript([], "row")).toThrow("Name the cards");
+	test("a path, a ref or id prefix, or a title with or without its extension", () => {
+		expect(pathOf(now, "Board/Cat.png")).toBe("Board/Cat.png");
+		expect(pathOf(now, "b1000000")).toBe("Board/Cat.png");
+		expect(pathOf(now, "shot list")).toBe("Board/Shot list.md");
+		expect(pathOf(now, "Shot list.md")).toBe("Board/Shot list.md");
 	});
-	test("every wait outlasts the page's busy answer: 15 s for focus, 8 minutes for anything else, layoutCanvas included", () => {
-		expect(operationWaitSec("focusCanvasNodes") * 1000).toBeGreaterThan(15_000);
-		expect(operationWaitSec("getCanvasLayout") * 1000).toBeGreaterThan(15_000);
-		expect(operationWaitSec("layoutCanvas") * 1000).toBeGreaterThan(8 * 60_000);
-		expect(operationWaitSec("cardTool", 1200)).toBe(1200);
+	test("a name several cards have is refused with them; a missing one says how to find it", () => {
+		expect(() => pathOf(now, "Cat")).toThrow("names several cards: Cat.png, Board/Cat.png");
+		expect(() => pathOf(now, "Dog")).toThrow("`look` lists its cards");
+	});
+	test("a group is its folder, by path or name", () => {
+		expect(pathOf(now, "board", { folder: true })).toBe("Board");
+		expect(() => pathOf(now, "Nope", { folder: true })).toThrow('No group "Nope"');
 	});
 });
 

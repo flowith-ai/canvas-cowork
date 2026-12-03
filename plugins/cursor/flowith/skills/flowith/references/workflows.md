@@ -23,7 +23,7 @@ Use `cw new "Working title" --json` for a fresh canvas, or take the user's canva
 5. One clip per frame, beside its frame (background / long timeout):
    `cw video "镜头1 的动作和声音…" --first <frame1> --duration 5 --title "镜头1"` …
    For a short preview, price `--model muse-video --resolution 720p` or `--model seedance-2.5-flash --resolution 480p` with
-   `--dry-run`. Use `--model seedance-2.5 --draft` to test Seedance's draft mode.
+   `--dry-run`. `--model seedance-2.5 --draft` makes Seedance's cheap 480p draft.
 6. Continue a shot: `cw video "接着…" --extend <clip>`. Sound that follows a finished clip (its lines,
    effects and music): `generate_audio` with `video`, as in [Dub or score a clip](#dub-or-score-a-clip-配音).
    Voice-over / music from words: `cw speech "旁白…" --for <clip>` · `cw music "warm acoustic, 90 bpm" --for <clip> --duration 30`.

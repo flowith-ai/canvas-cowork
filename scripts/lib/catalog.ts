@@ -5,7 +5,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Api, CliError, worker } from "./http.ts";
+import { CliError } from "./http.ts";
 import { home } from "./session.ts";
 
 export type Kind = "text" | "image" | "video" | "audio";
@@ -144,56 +144,6 @@ function pick(flag: string, value: string | undefined, allowed: string[] | undef
 
 const usesSizeMatrix = (m: Model) => Boolean(m.sizeMatrix?.sizes && Object.keys(m.sizeMatrix.sizes).length);
 
-/**
- * Image sizing as the canvas sends it (frontend resolveImageGenSubmitSizing): size-matrix models
- * (GPT Image) take a pixel size chosen from ratio × tier; the rest take a ratio and a size.
- */
-export function imageSizing(
-	id: string,
-	m: Model,
-	ratio?: string,
-	size?: string,
-	quality?: string,
-): { aspect_ratio?: string; image_size?: string; quality?: string; ratio: string } {
-	const out: { aspect_ratio?: string; image_size?: string; quality?: string; ratio: string } = {
-		ratio: ratio ?? "1:1",
-	};
-	if (usesSizeMatrix(m)) {
-		const sizes = m.sizeMatrix!.sizes;
-		const ratios = m.sizeMatrix!.ratios?.length ? m.sizeMatrix!.ratios! : Object.keys(sizes);
-		const tiers = m.sizeMatrix!.resolutions?.length ? m.sizeMatrix!.resolutions! : Object.keys(sizes[ratios[0]!] ?? {});
-		if (ratio && ratio.toLowerCase() !== "auto") {
-			const pixel = Object.values(sizes)
-				.flatMap((row) => Object.values(row))
-				.find((px) => px.toLowerCase() === ratio.toLowerCase());
-			if (pixel) {
-				out.aspect_ratio = pixel;
-				const [w, h] = pixel.split("x").map(Number);
-				if (w && h) out.ratio = `${w}:${h}`;
-			} else {
-				const key = ratios.find((x) => x.toLowerCase() === ratio.toLowerCase());
-				if (!key)
-					throw new CliError(
-						`--ratio "${ratio}" is not offered by ${id}. Choose one of: ${ratios.join(", ")}`,
-						"INVALID_PARAM",
-					);
-				const tier = pick("size", size, tiers) ?? tiers.find((t) => /^1k$/i.test(t)) ?? tiers[0]!;
-				out.aspect_ratio = sizes[key]![tier] ?? Object.values(sizes[key]!)[0];
-			}
-		} else if (size) {
-			throw new CliError(`--size needs a --ratio on ${id} (sizes: ${tiers.join(", ")}).`, "INVALID_PARAM");
-		}
-	} else {
-		out.aspect_ratio = pick("ratio", ratio, m.supportedAspectRatios);
-		out.image_size = pick("size", size, m.supportedImageSizes);
-	}
-	// The canvas sends a quality whenever the model has them, its first one unless chosen: left out, GPT Image
-	// runs (and bills) at "max".
-	if (quality !== undefined) out.quality = pick("quality", quality, m.supportedQualities);
-	else if (m.supportedQualities?.length) out.quality = m.supportedQualities[0];
-	return out;
-}
-
 export function videoParams(
 	id: string,
 	m: Model,
@@ -266,36 +216,6 @@ export function estimateCredits(
 	return undefined;
 }
 
-/** A model's share of its list price, keyed by model id as /models lists it; a model absent pays the list price. */
-export type MemberRates = Record<string, number>;
-
-/**
- * What the user pays on each discounted model on this canvas, as the worker charges it: their own rates on their
- * canvas (GET /user/paid-member `modelRates`: member prices and their plan's model discounts, Nano Banana 2, GPT 6 …),
- * on a team's canvas the team's (GET /team `model_rates`, while its Studio plan is open; otherwise the list price).
- * Undefined when the worker can't say: the caller then quotes the list price and says so.
- */
-export async function memberRates(api: Api, teamId?: string): Promise<MemberRates | undefined> {
-	try {
-		const rates = teamId
-			? ((await worker<{ teams?: Array<{ id?: string; model_rates?: unknown }> }>(api, "/team")).teams?.find(
-					(t) => t.id === teamId,
-				)?.model_rates ?? {})
-			: (await worker<{ modelRates?: unknown }>(api, "/user/paid-member")).modelRates;
-		if (!rates || typeof rates !== "object") return undefined;
-		return Object.fromEntries(
-			Object.entries(rates).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0 && e[1] < 1),
-		);
-	} catch {
-		return undefined;
-	}
-}
-
-/** A list price at `rate`, rounded to the thousandth of a credit the charge is kept in (flo-workers applyPlanMemberPriceRate). */
-export function atRate(credits: number, rate = 1): number {
-	return rate === 1 ? credits : Math.max(0.001, Math.round(credits * 1000 * rate) / 1000);
-}
-
 /** One line per model for `models`. */
 export function modelLine(id: string, m: Model): string {
 	const cols: string[] = [id.padEnd(30), (m.title ?? "").padEnd(24)];
@@ -337,13 +257,3 @@ export function modelLine(id: string, m: Model): string {
 	if (m.newest) flags.push("new");
 	return [...cols, flags.join(" · ")].join("  ");
 }
-
-/** Audio models (catalogue "tool" media) → the worker tool and its model id. */
-export const AUDIO_MODELS: Record<string, { tool: "gen_speech" | "gen_music"; id: string }> = {
-	"elevenlabs-v3": { tool: "gen_speech", id: "elevenlabs/v3/text-to-speech" },
-	"minimax-speech-2.8-hd": { tool: "gen_speech", id: "minimax/speech-2.8-hd" },
-	"qwen-audio-3.1-tts-plus": { tool: "gen_speech", id: "alibaba/qwen-audio-3.1-tts-plus/text-to-speech" },
-	"gemini-3.1-flash-tts": { tool: "gen_speech", id: "google/gemini-3.1-flash-tts" },
-	"suno-chirp-v6": { tool: "gen_music", id: "suno/chirp-v6" },
-	"minimax-music-3.0": { tool: "gen_music", id: "minimax/music-3.0" },
-};

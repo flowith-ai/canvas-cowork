@@ -1,42 +1,367 @@
 /**
  * Flowith's hosted tools through the shell (lib/mcp.ts): `tools` lists them with what the server tells every agent
- * first, `call` runs one. The same tools, answers and prices as a host's own Flowith connection, under this login.
+ * first, `call` runs one, and every other command that changes or makes something on a canvas is one or more of their
+ * calls, with the same answers, prices and credits as a host's own Flowith connection, under this login.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { type Args, flag } from "../cli/args.ts";
-import { context } from "../cli/context.ts";
-import { agentName, log, out } from "../cli/output.ts";
-import { CliError } from "../lib/http.ts";
-import { type McpCallResult, McpClient } from "../lib/mcp.ts";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { type Args, flag, num } from "../cli/args.ts";
+import { canvasOf, context, type Ctx } from "../cli/context.ts";
+import { agentName, log, mode, out } from "../cli/output.ts";
+import { canvasUrl } from "../lib/desk.ts";
+import { type FolderNow, folderNow, freeName, pathOf } from "../lib/folder-cards.ts";
+import { CliError, guardWrite } from "../lib/http.ts";
+import { type McpCallResult, McpClient, type McpTool } from "../lib/mcp.ts";
+import { isUrl, mimeOf } from "../lib/media.ts";
 import { agentDisplayName } from "../lib/oauth.ts";
-import { home, mcpUrlFor } from "../lib/session.ts";
+import { home, mcpUrlFor, saveSession } from "../lib/session.ts";
 import { VERSION } from "../lib/version.ts";
 
-/** A session with the hosted server for this login and agent; closed by `use` when done. */
-async function withHosted<T>(a: Args, use: (client: McpClient) => Promise<T>): Promise<T> {
+/** A tool's answer as the CLI prints it: its JSON (or text), whether the tool refused, and the pictures it showed. */
+export interface Answer {
+	answer: unknown;
+	isError?: true;
+	pictures?: string[];
+}
+
+/** A session with the hosted server for one command: its calls, and the tools it lists. */
+export interface Hosted {
+	ctx: Ctx;
+	/** What the server tells every agent before anything else. */
+	instructions: string | undefined;
+	call(name: string, args: Record<string, unknown>, timeoutMs?: number): Promise<Answer>;
+	tools(): Promise<McpTool[]>;
+}
+
+/** Tools that only read or price: a dry run still calls them, and nothing else. */
+const READ_TOOLS = new Set([
+	"list_canvases",
+	"list",
+	"read",
+	"view_canvas",
+	"read_selection",
+	"credits",
+	"quote_plan",
+	"get_task",
+]);
+
+/** A session with the hosted server for this login and agent; closed when `use` is done. */
+export async function hosted<T>(a: Args, use: (h: Hosted) => Promise<T>): Promise<T> {
 	const ctx = await context(a);
 	const url = mcpUrlFor(ctx.site);
 	if (!url)
 		throw new CliError(
-			`${ctx.site} has no hosted Flowith tools. Log in to flowith.io (\`login\`) or use the CLI's own commands.`,
+			`${ctx.site} has no hosted Flowith tools. Log in to flowith.io (\`login\`) or next-gen.flowith.io (\`login --site next-gen.flowith.io\`).`,
 			"NOT_FOUND",
 		);
 	const agent = agentName(a);
 	const client = new McpClient(ctx.api, url, { agent, name: agentDisplayName(agent), version: VERSION });
 	await client.initialize();
+	let listed: McpTool[] | undefined;
+	const h: Hosted = {
+		ctx,
+		instructions: client.instructions,
+		call: async (name, args, timeoutMs) => {
+			if (!READ_TOOLS.has(name)) guardWrite("CALL", name);
+			return answerOf(await client.callTool(name, args, timeoutMs));
+		},
+		tools: async () => {
+			listed ??= await client.listTools();
+			return listed;
+		},
+	};
 	try {
-		return await use(client);
+		return await use(h);
 	} finally {
 		await client.close();
 	}
 }
 
+/** Whether this server's tool takes a field (a tool or field newer than the server this login reaches is missing). */
+export async function takes(h: Hosted, tool: string, field?: string): Promise<boolean> {
+	const found = (await h.tools()).find((t) => t.name === tool);
+	if (!found || !field) return !!found;
+	const properties = (found.inputSchema as { properties?: Record<string, unknown> } | undefined)?.properties;
+	return !!properties && field in properties;
+}
+
+/** Pictures the tool showed (a look at a canvas, a result's previews): saved to files the agent can open. */
+function savePictures(result: McpCallResult): string[] {
+	const pictures = (result.content ?? []).filter((c) => c.type === "image" && typeof c.data === "string");
+	if (!pictures.length) return [];
+	const dir = join(home(), "tool-pictures", new Date().toISOString().slice(0, 10));
+	mkdirSync(dir, { recursive: true });
+	const stamp = `${new Date().toISOString().replace(/[:.]/g, "-")}-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
+	return pictures.map((picture, i) => {
+		const ext = (picture.mimeType ?? "image/png").split("/")[1]?.replace("jpeg", "jpg") ?? "png";
+		const file = join(dir, `${stamp}-${i + 1}.${ext}`);
+		writeFileSync(file, Buffer.from(picture.data!, "base64"));
+		return file;
+	});
+}
+
+/** One tool's answer: its JSON (structured, or its text when that is JSON), else its text; pictures saved as files. */
+function answerOf(result: McpCallResult): Answer {
+	const texts = (result.content ?? [])
+		.filter((c) => c.type === "text" && typeof c.text === "string")
+		.map((c) => c.text!);
+	let answer: unknown = result.structuredContent;
+	if (answer === undefined && texts.length) {
+		// A JSON answer, sometimes followed by a line about the pictures shown with it.
+		try {
+			answer = JSON.parse(texts.join("\n"));
+		} catch {
+			try {
+				answer = JSON.parse(texts[0]!);
+			} catch {
+				answer = texts.join("\n");
+			}
+		}
+	}
+	const pictures = savePictures(result);
+	return {
+		answer: answer ?? null,
+		...(result.isError ? { isError: true as const } : {}),
+		...(pictures.length ? { pictures } : {}),
+	};
+}
+
+/** One hosted tool call in a session of its own. */
+export async function callHosted(a: Args, name: string, args: Record<string, unknown>): Promise<Answer> {
+	return hosted(a, async (h) => {
+		log(`Calling ${name}…`);
+		const answer = await h.call(name, args);
+		if (answer.isError) process.exitCode = 1;
+		return answer;
+	});
+}
+
+/** The status a tool answers with (generating, done, needs_canvas…), if it gives one. */
+export const statusOf = (answer: unknown): string | undefined => {
+	const status = answer && typeof answer === "object" ? (answer as { status?: unknown }).status : undefined;
+	return typeof status === "string" ? status : undefined;
+};
+
+/** What a refusal says: its message, without the server's wrapping. */
+export const messageOf = (answer: unknown): string | undefined => {
+	if (typeof answer === "string") return answer;
+	const message = answer && typeof answer === "object" ? (answer as { message?: unknown }).message : undefined;
+	return typeof message === "string" ? message : undefined;
+};
+
+/**
+ * Answers that made nothing, or not yet: each says in its message what it costs or lacks and what to do next (the
+ * user's yes to a price, a top-up, the canvas opened). The command prints it as it is and exits 1.
+ */
+export const STOPPED = new Set([
+	"needs_budget",
+	"over_budget",
+	"needs_approval",
+	"needs_top_up",
+	"needs_canvas",
+	"not_started",
+	"not_open",
+	"quoted",
+	"failed",
+	"cancelled",
+	"refused",
+]);
+
+/** Still going: get_task waits for it. */
+const GOING = new Set(["generating", "running", "waiting", "importing", "queued"]);
+export const isGoing = (answer: unknown) => GOING.has(statusOf(answer) ?? "");
+
+/** Whether an answer made nothing (a refusal, or a STOPPED status). */
+export const stopped = (answer: Answer) => !!answer.isError || STOPPED.has(statusOf(answer.answer) ?? "");
+
+/** An answer as one entry of what a command prints: the tool's own fields; a refusal as its message alone. */
+export function entryOf(answer: Answer): Record<string, unknown> {
+	const body = answer.answer;
+	const fields: Record<string, unknown> = answer.isError
+		? { status: "refused", message: messageOf(body) ?? body }
+		: body && typeof body === "object" && !Array.isArray(body)
+			? { ...(body as Record<string, unknown>) }
+			: { answer: body };
+	delete fields.canvasId;
+	return { ...fields, ...(answer.pictures ? { pictures: answer.pictures } : {}) };
+}
+
+/**
+ * A tool's answer, printed: a text answer (list, read…) as its text, unless --json; anything else as JSON with `extra`
+ * first. Exits 1 when the tool refused or made nothing (STOPPED).
+ */
+export function report(answer: Answer, extra: Record<string, unknown> = {}) {
+	if (typeof answer.answer === "string" && !answer.isError && !mode.json) {
+		process.stdout.write(`${answer.answer}\n${answer.pictures ? `\nPictures: ${answer.pictures.join(" ")}\n` : ""}`);
+		return;
+	}
+	out({ ...extra, ...entryOf(answer) });
+	if (stopped(answer)) process.exitCode = 1;
+}
+
+/** Seconds to wait for work: --timeout, else the command's own. */
+export const waitSeconds = (a: Args, fallback: number) => num(a, "timeout") ?? fallback;
+
+/**
+ * Waits on one task with get_task (50 s a call, as it answers where a host doesn't hold a call open) until it is no
+ * longer going or `seconds` have passed; its last answer.
+ */
+export async function waitTask(h: Hosted, taskId: string, seconds: number): Promise<Answer> {
+	const until = Date.now() + seconds * 1000;
+	for (;;) {
+		const left = Math.max(1, Math.round((until - Date.now()) / 1000));
+		const answer = await h.call("get_task", { taskId, waitSeconds: Math.min(50, left) }, 120_000);
+		if (answer.isError || !isGoing(answer.answer) || Date.now() >= until) return answer;
+	}
+}
+
+/** The budget the user agreed to (`open_budget`), for a paid call past their own limit. */
+export const budgetOf = (a: Args) => (flag(a, "budget") ? { budgetId: flag(a, "budget") } : {});
+
+/** The canvas a command works on, with its cards' paths as its folder names them (read once, when first asked). */
+export interface Canvas {
+	h: Hosted;
+	id: string;
+	title: string | null;
+	url: string;
+	created?: true;
+	/** A card's path from its path, ref, id prefix or title. */
+	path(name: string): Promise<string>;
+	/** A group's (folder's) path from its path or name. */
+	folder(name: string): Promise<string>;
+	/** The folder as it is now (`fresh`: read again, after a change). */
+	now(fresh?: boolean): Promise<FolderNow>;
+}
+
+function canvasAt(h: Hosted, id: string, title: string | null, created = false): Canvas {
+	let listing: Promise<FolderNow> | undefined;
+	// A dry run's canvas that would be made: no folder to read, names go as given.
+	const unmade = created && mode.dryRun;
+	const now = (fresh = false) => {
+		if (fresh || !listing) listing = unmade ? Promise.resolve({ seq: null, files: [] }) : folderNow(h.ctx.api, id);
+		return listing;
+	};
+	return {
+		h,
+		id,
+		title,
+		url: unmade ? "" : canvasUrl(h.ctx.site, id),
+		...(created ? { created: true as const } : {}),
+		path: async (name) => (unmade ? name : pathOf(await now(), name)),
+		folder: async (name) => (unmade ? name : pathOf(await now(), name, { folder: true })),
+		now,
+	};
+}
+
+/** The canvas: --canvas, $FLOWITH_CANVAS or the active one; none chosen and `create` given: a new one, made active. */
+export async function canvasFor(h: Hosted, a: Args, create?: string): Promise<Canvas> {
+	try {
+		const c = await canvasOf(h.ctx, a);
+		return canvasAt(h, c.id, c.title);
+	} catch (e) {
+		if (create === undefined || !(e instanceof CliError && e.code === "NO_CANVAS")) throw e;
+	}
+	const title = create.trim().slice(0, 60) || "Untitled";
+	if (mode.dryRun) return canvasAt(h, "(a new canvas)", title, true);
+	const made = await h.call("create_canvas", { title });
+	const id = (made.answer as { canvasId?: unknown } | null)?.canvasId;
+	if (made.isError || typeof id !== "string")
+		throw new CliError(messageOf(made.answer) ?? "Couldn't start a canvas.", "ERROR");
+	h.ctx.session.canvas = id;
+	saveSession(h.ctx.session);
+	log(`New canvas "${title}": ${canvasUrl(h.ctx.site, id)}`);
+	return canvasAt(h, id, title, true);
+}
+
+/** A title from the start of a prompt: its first words, on one line. */
+export function titleFrom(text: string, max = 40): string {
+	const line = text.replace(/\s+/g, " ").trim();
+	if (line.length <= max) return line || "Untitled";
+	const cut = line.slice(0, max);
+	const space = cut.lastIndexOf(" ");
+	return `${(space > max / 2 ? cut.slice(0, space) : cut).trim()}…`;
+}
+
+const MEDIA_EXT = /\.(png|jpe?g|webp|gif|avif|heic|bmp|mp4|mov|webm|m4v|mp3|wav|m4a|aac|flac|ogg)$/i;
+const extOf = (name: string) => name.slice(name.lastIndexOf("."));
+
+/**
+ * A picture, clip or sound from this computer or the web put on the canvas as a card (write's upload, or its url): its
+ * path. In `dir` (a group's folder), under a free name, never over another card.
+ */
+export async function addFile(c: Canvas, input: string, dir = "", title?: string): Promise<string> {
+	const now = await c.now();
+	if (isUrl(input)) {
+		const own = decodeURIComponent(input.split(/[?#]/)[0]!.split("/").pop() || "");
+		if (!MEDIA_EXT.test(own))
+			throw new CliError(`${input}: name a picture, clip or sound by its file (…png, …mp4, …mp3).`, "INVALID_PARAM");
+		const path = freeName(now, dir, title ? `${title}${extOf(own)}` : own);
+		if (mode.dryRun) return path;
+		const answer = await c.h.call("write", { canvasId: c.id, path, url: input, expect: "none" });
+		if (answer.isError) throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${input}.`, "ERROR");
+		now.files.push({ path, hash: "", size: 0 });
+		log(`Added ${path}`);
+		return path;
+	}
+	const file = resolve(input);
+	let size: number;
+	try {
+		size = statSync(file).size;
+	} catch {
+		throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
+	}
+	const own = basename(file);
+	if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
+	const path = freeName(now, dir, title ? `${title}${extOf(own)}` : own);
+	if (mode.dryRun) return path;
+	const asked = await c.h.call("write", {
+		canvasId: c.id,
+		path,
+		upload: { fileName: own, contentType: mimeOf(own), sizeBytes: size },
+	});
+	const ticket = asked.answer as { uploadId?: string; uploadUrl?: string; headers?: Record<string, string> } | null;
+	if (asked.isError || !ticket?.uploadId || !ticket.uploadUrl)
+		throw new CliError(messageOf(asked.answer) ?? `Couldn't upload ${own}.`, "ERROR");
+	log(`Uploading ${own}…`);
+	const put = await fetch(ticket.uploadUrl, {
+		method: "PUT",
+		headers: ticket.headers ?? { "Content-Type": mimeOf(own) },
+		body: readFileSync(file),
+		signal: AbortSignal.timeout(600_000),
+	}).catch((e: Error) => {
+		throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");
+	});
+	if (!put.ok) throw new CliError(`The upload of ${own} was refused (HTTP ${put.status}).`, "NETWORK");
+	const made = await c.h.call("write", { canvasId: c.id, path, uploadId: ticket.uploadId });
+	if (made.isError) throw new CliError(messageOf(made.answer) ?? `Couldn't add ${own}.`, "ERROR");
+	now.files.push({ path, hash: "", size });
+	log(`Added ${path}`);
+	return path;
+}
+
+const isFile = (input: string) => {
+	try {
+		return statSync(resolve(input)).isFile();
+	} catch {
+		return false;
+	}
+};
+
+/** Card inputs (--ref, --first…): cards on the canvas by name, or files here and URLs, added to the canvas first. */
+export async function cardsOf(c: Canvas, inputs: string[]): Promise<string[]> {
+	const paths: string[] = [];
+	for (const input of inputs)
+		paths.push(
+			isUrl(input) || (MEDIA_EXT.test(input) && isFile(input)) ? await addFile(c, input) : await c.path(input),
+		);
+	return paths;
+}
+
 /** `tools [name…]`: every tool (name, what it does, its input), or the ones named; the server's opening first. */
 export async function cmdTools(a: Args) {
-	await withHosted(a, async (client) => {
-		const tools = await client.listTools();
+	await hosted(a, async (h) => {
+		const tools = await h.tools();
 		const named = a.pos.length ? tools.filter((t) => a.pos.includes(t.name)) : tools;
 		const unknown = a.pos.filter((name) => !tools.some((t) => t.name === name));
 		if (unknown.length)
@@ -45,7 +370,7 @@ export async function cmdTools(a: Args) {
 				"NOT_FOUND",
 			);
 		out({
-			...(a.pos.length ? {} : { instructions: client.instructions ?? null }),
+			...(a.pos.length ? {} : { instructions: h.instructions ?? null }),
 			call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
 			tools: named.map((t) => ({
 				name: t.name,
@@ -73,51 +398,6 @@ async function argumentsOf(a: Args): Promise<Record<string, unknown>> {
 		if (value && typeof value === "object" && !Array.isArray(value)) return value as Record<string, unknown>;
 	} catch {}
 	throw new CliError(`The tool's arguments must be one JSON object, e.g. '{"canvasId": "…"}'.`, "INVALID_PARAM");
-}
-
-/** Pictures the tool showed (a look at a canvas, a result's previews): saved to files the agent can open. */
-function savePictures(result: McpCallResult): string[] {
-	const pictures = (result.content ?? []).filter((c) => c.type === "image" && typeof c.data === "string");
-	if (!pictures.length) return [];
-	const dir = join(home(), "tool-pictures", new Date().toISOString().replace(/[:.]/g, "-"));
-	mkdirSync(dir, { recursive: true });
-	return pictures.map((picture, i) => {
-		const ext = (picture.mimeType ?? "image/png").split("/")[1]?.replace("jpeg", "jpg") ?? "png";
-		const file = join(dir, `${i + 1}.${ext}`);
-		writeFileSync(file, Buffer.from(picture.data!, "base64"));
-		return file;
-	});
-}
-
-/** One hosted tool call: its answer as the server gave it (JSON when it is), pictures saved as files. */
-export async function callHosted(
-	a: Args,
-	name: string,
-	args: Record<string, unknown>,
-): Promise<{ answer: unknown; isError?: true; pictures?: string[] }> {
-	return withHosted(a, async (client) => {
-		log(`Calling ${name}…`);
-		const result = await client.callTool(name, args);
-		const text = (result.content ?? [])
-			.filter((c) => c.type === "text" && typeof c.text === "string")
-			.map((c) => c.text!)
-			.join("\n");
-		let answer: unknown = result.structuredContent;
-		if (answer === undefined && text) {
-			try {
-				answer = JSON.parse(text);
-			} catch {
-				answer = text;
-			}
-		}
-		const pictures = savePictures(result);
-		if (result.isError) process.exitCode = 1;
-		return {
-			answer: answer ?? null,
-			...(result.isError ? { isError: true as const } : {}),
-			...(pictures.length ? { pictures } : {}),
-		};
-	});
 }
 
 /** `call <tool> '<json>'`: one hosted tool call, answered as the tool answers. */

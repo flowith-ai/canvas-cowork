@@ -50,91 +50,101 @@ cw call generate_image - < args.json          # the arguments on stdin (or --inp
 schemas, answers and prices, and prints `{tool, answer}`; a tool's error adds `isError: true` and exits 1.
 Pictures a tool shows (a look at a canvas, a result's previews) are saved under
 `~/.flowith/tool-pictures/` and listed in `pictures`: open them to see. The tools' own descriptions win
-over anything here. The commands below are the CLI's own: use them for what `call` doesn't cover.
+over anything here.
+
+The commands below are the same tools with shorter words: each is one or more of their calls (the
+command and the tool are named side by side in the table), so its prices, refusals and results are the
+tool's. What only happens on this computer stays the CLI's own: signing in, `use`, `open`, `shots`,
+`save`, `sync`, `models` and `spent`.
 
 ## The loop
 
 ```bash
 cw canvases [words]            # find a canvas;  cw use <ref|title|URL>  ·  cw new "Title"
-cw look                        # every card: ref, kind, "title", model, ratio, status, @x,y w×h, ← sources
-cw selection                   # refs selected by the user in the open canvas
-cw image "prompt" --title "短标题"            # → card ref + url; waits for the result
-cw shots <ref…>                # downloads previews; then Read the files to SEE them
-cw edit <ref> "what to change"  # a new picture made from that one, beside it (延伸 / 改图)
-cw video "prompt" --first <image ref> --title "…"  # image → video, beside the image
+cw look                        # the canvas map; cw look "words" --kind image: the cards that match, one line each
+cw selection                   # what the user selected in the open canvas
+cw image "prompt" --title "短标题"            # → its card and url; waits for the result
+cw shots <card…>               # downloads previews; then Read the files to SEE them
+cw edit <card> "what to change"  # a new picture made from that one, beside it (延伸 / 改图)
+cw video "prompt" --first <picture> --title "…"  # picture → clip, beside the picture
 ```
 
-Cards are named by **ref** (first 8 hex of the id, from `look` / command output); a longer prefix or the
-exact title also works. Commands print JSON (`--json` for one line). Errors exit 1 with
-`{"error": CODE, "message": …}` ([troubleshooting](troubleshooting.md)).
+Cards are named by their **path** in the canvas folder (`Board/Hero.png`, as `look` and `read` show
+them), their **ref** (the first 8 characters of the card's id, as a making command's `card` gives it),
+a longer id prefix, or their title. Commands print JSON (`--json` for one line); `look` and `read` print
+the tool's own text unless `--json`. Errors exit 1 with `{"error": CODE, "message": …}`
+([troubleshooting](troubleshooting.md)).
+
+A making command prints `{canvas, url, tool, cards: […]}`, each entry the tool's answer for one result
+(`status`, `taskId`, `card`, `results` with each `url`, `credits`, `message`). It exits 1 when anything
+made nothing: `needs_budget` (a price to agree to), `needs_top_up`, `needs_canvas`, `failed`, or a
+refusal (`status: "refused"` with the tool's message).
 
 ## CLI specifics of the rules
 
 - **Pin the canvas**: for a multi-step task, pass `--canvas <url>` on each command, so another agent
-  changing the active canvas can't redirect your work. `--near <ref>` places without referencing.
-- **See results**: `cw shots <refs>` then Read each file (a clip gives its first frame; `--full`
+  changing the active canvas can't redirect your work. `--near <card>` places a picture or clip beside a
+  card without using it.
+- **See results**: `cw shots <cards>` then Read each file (a clip gives its first frame; `--full`
   downloads the clip).
-- **One call**: `cw image "a" "b" "c"`, `--n 4` for variations, `cw text … --model a,b,c`: they run in
-  parallel and land as one group.
-- **Tidy**: `--near`, `--group "name"`, `--into <group>`; `--title` on every card; `cw note` for a plan;
-  `cw focus <refs…>` to show a review point (it changes the browser's selection: leave it alone while
-  the user is editing); `cw look "group name"` recovers a batch and its member refs.
-- **Credits**: `--dry-run` shows a request and its `estimatedCredits` without sending anything (commands
-  that only change the canvas have no dry run and say so). Ask the user before anything over ~1,000
-  credits **and whenever `estimatedCredits` is `null`** (priced only when made: a source clip of unknown
-  length, Gemini Omni editing a clip). A clip's estimate is the worker's own price for that very request;
-  a picture's is the catalogue's price for its size and reference pictures, at the user's member rate.
-  Finished pictures and clips report `chargedCredits` (the canvas's own charge, refunds included), or
-  `null` with a `chargedNote` when it can't be tied to the request. `cw spent` totals a canvas.
-  `NO_CREDITS` / `MODEL_LOCKED`: stop and tell the user.
+- **One call**: `cw image "a" "b" "c"`, `--n 4` for variations, `cw text … --model a,b,c`: each starts at
+  once and they are waited for together; `--group "name"` puts the results in one group once made.
+- **Tidy**: `--group "name"`, `--into <group>`; `--title` on every card; `cw note` for a plan;
+  `cw focus <cards…>` to show a review point (it changes the browser's selection: leave it alone while
+  the user is editing).
+- **Credits**: work within the user's ask-above limit runs at once; above it the command exits 1 with
+  `needs_budget` and the price. Tell the user; once they agree, `cw call open_budget '{"credits": …,
+  "label": "…"}'` and run the command again with `--budget <budgetId>`. `--dry-run` shows the calls a
+  command would make and their price (`quote_plan`) without making anything (commands that only change
+  the canvas have no dry run and say so). `cw credits` is the balance and open budgets; `cw spent`
+  totals what a canvas was charged.
 - **Long jobs**: run video commands with a long shell timeout (≥ 600 s) or in the background, or pass
-  `--no-wait` and later `cw wait <ref>`. Keep the returned refs, and inspect the canvas before resending
-  a browser operation that could have started without a result reaching you.
+  `--no-wait` and later `cw wait <taskId…>` (or `cw wait <card…>` for cards still generating).
 - **Text**: `cw text` for a model's writing on the canvas, `cw note` for your plan, script or brief.
 
 ## Commands
 
-| Need | Command |
-|---|---|
-| Pictures | `image "p" ["p2"…] [--model] [--ratio 16:9] [--size 2k] [--quality high] [--n 4] [--ref card\|file\|url]… [--transparent]` |
-| Change a picture | `edit <ref> "change" ["change2"…] [--model] [--ratio] [--size] [--title] [--ref more…]` (one new card per change) · `vary <ref> [--n 3]` (same prompt again; pictures, clips, text) |
-| Failed card | `retry [refs]`: runs a failed card again in place (no refs: every failed card). Never a card still generating or finished (`vary` makes another take). A card whose send got no answer (`SENT_UNKNOWN`) is sent again only once the canvas's charges show it never arrived. Two `retry` commands on one card, on any machine, send it once: the other gets `BUSY`. (A retry clicked on the canvas page, or from an older canvas-cowork, isn't held off: don't retry a card the user is retrying.) |
-| Clips | `video "p" [--model] [--first ref] [--last ref] [--ref …]… [--duration 5] [--resolution 720p] [--ratio] [--no-audio] [--draft]` |
-| Continue / edit a clip | `video "what happens next" --extend <clip>` · `video "change" --edit-video <clip>` (Seedance or Gemini Omni) |
-| Text from models | `text "p" [--model a,b,c] [--ref card…] [--system "…"]` |
-| Voice / music | `speech "words" [--model elevenlabs-v3] [--voice id] [--for card]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for card]` |
-| Card tools | `upscale <ref> [--to 4k]` (picture 2k/4k/8k, clip 2k/4k `--quality best`) · `cutout <ref>` (transparent background, picture or clip) · `expand <ref> --ratio 16:9` |
-| Your files | `add <file\|url…> [--group]` (pictures, clips, sounds become cards) · `note "text" [--title]` · `write <text card> "new text"` |
-| Organise | `move <ref> --to x,y \| --right-of r \| --below r` · `arrange <refs…> --as row\|column\|grid` · `arrange <group>` · `group <refs…> --name "…"` · `ungroup <g>` · `rename <ref> "title"` · `link <from> <to>` / `unlink` · `copy <ref>` · `delete <refs…>` |
-| Read | `look [words] [--kind image] [--status running] [--by codex]` · `read <ref…> [--full]` · `shots [refs] [--full]` · `save <refs…> --out dir` · `wait [refs]` |
-| Account | `credits` · `spent [--since 30m]` · `models [image\|video\|text\|audio]` · `models <id>` · `whoami` · `open` · `logout` · `<command> --help` |
-| The canvas's files | `sync <dir> [--watch] [--dry-run]`: a directory here in step with the canvas's shared folder ([folder](folder.md)) |
+| Need | Command | Hosted tool |
+|---|---|---|
+| Pictures | `image "p" ["p2"…] [--model a,b] [--ratio 16:9] [--size 2K] [--quality high] [--n 4] [--ref card\|file\|url]… [--transparent]` | `generate_image`; with `--ref`, `edit_image`; `--transparent`, `make_transparent_image` |
+| Change a picture | `edit <card> "change" ["change2"…] [--model] [--ratio] [--size] [--title] [--ref more…]` (one new card per change) | `edit_image` |
+| Another take | `vary <card> [--n 3] [--model] [--ratio]`: the card's prompt, model and sources again, beside it (pictures, clips, text) | `generate_image` / `edit_image` / `generate_video` / `generate_text` |
+| Failed card | `retry [cards]` (none: every failed card): a clip is retried in place by the canvas; a picture or text card is made again beside it from its prompt, model and sources (the failed card stays: `delete` it) | `video_action` retry; `generate_image` / `edit_image` / `generate_text` |
+| Clips | `video "p" [--model] [--first card] [--last card] [--ref …]… [--duration 5] [--resolution 720p] [--ratio] [--no-audio] [--draft]` | `generate_video` |
+| Continue / edit a clip | `video "what happens next" --extend <clip>` · `video "change" --edit-video <clip>` (Seedance 2.5 unless `--model`; the clip is `@video1`) | `generate_video` with the clip as a reference |
+| Text from models | `text "p" [--model a,b,c] [--ref card…] [--system "…"]` | `generate_text` |
+| Voice / music | `speech "words" [--for clip] [--voice <sound card>]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for clip]` (Seed Audio) | `generate_audio` (`voiceover`, `music`) |
+| Card tools | `upscale <card> [--to 4k]` (picture: 2k/4k or a scale such as 2x; clip: 2k/4k) · `cutout <card>` · `expand <card> --ratio 16:9` | `upscale_image`; `card_tool` (`upscale-video`, `remove-background`, `expand`) |
+| Your files | `add <file\|url…> [--into group]` (pictures, clips, sounds become cards) · `note "text" [--title]` · `write <text card> "new text"` | `write` (upload or url; content) |
+| Organise | `rename <card\|group> "title"` · `group <cards…> --name "…"` · `ungroup <group>` · `link <from> <to>` / `unlink` · `copy <card>` · `delete <cards…>` | `move`; `write` (references; from); `delete` |
+| Lay out | `move <card> --to x,y \| --right-of c \| --below c` · `arrange <cards…> --as row\|column\|grid` · `arrange <group>` | `layout_canvas` (a script); `write` (a group's layout) |
+| Read | `look [words] [--kind image] [--status running\|failed] [--by codex]` · `read <card…>` · `wait [taskId\|card…]` | `list`, `read`, `get_task` |
+| On this computer | `shots [cards] [--full]` · `save <cards…> --out dir` · `sync <dir> [--watch]` ([folder](folder.md)) · `models [kind]` · `models <id>` · `spent [--since 30m]` · `use` · `open` | — |
+| Account | `credits` · `canvases [words]` · `new "title"` · `rename canvas "title"` · `whoami` · `logout` · `<command> --help` | `credits`, `list_canvases`, `create_canvas`, `rename_canvas` |
 
-`note`, `write`, `rename`, `group`, `ungroup` and `delete` change the cards' files in the canvas folder, as `sync` does:
-each is a version under your name, a text card is written only after `read` (or your own last write of it), and a
-card someone changed since you read it is refused (`CHANGED_SINCE_READ`: read it again, redo the change). `move`,
-`arrange`, `link` and `copy` change the cards themselves.
+`note`, `write`, `rename`, `group`, `ungroup`, `link`, `copy` and `delete` are the canvas folder's own tools, as
+`sync` is: each is a version under your name, a text card is written only after you `read` it, and a card someone
+changed since you read it is refused (read it again, redo the change).
 
-**Run by the open canvas**: the canvas's own tools, exactly as Flo uses them. They need the target canvas
-open in the browser profile that approved `login`. See
-[canvas controls](live-browser.md#sign-in-and-canvas-controls).
+**Run by the open canvas**: the canvas's own tools, exactly as Flo uses them. With no canvas open they answer
+`needs_canvas` with the canvas's `url` and a `handoffUrl` that signs a side browser in: open one, then run the
+command again. See [canvas controls](live-browser.md#sign-in-and-canvas-controls).
 
-| Need | Command |
-|---|---|
-| Exchange context | `selection` reads the current selection · `focus <refs…>` selects and centres cards in the browser |
-| Tidy | `tidy` (the canvas's Organize: removes overlaps) · `tidy <refs…> --as row\|column\|grid\|left\|top\|hdistribute\|vdistribute` |
-| Picture tools | `split <ref> --rows 2 --cols 2` (grid → cells) · `angles <ref> [--angles low,closeUp,wide,side,back,high,overShoulder]` · `relight <ref> --preset window\|golden\|blueHour\|neon\|rim\|noir\|studio\|candle` |
-| Clip tools | `lipsync <clip> --with <sound>` · `motion <clip> --with <character picture>` · `soundtrack <clip> [--voice "line"]` (music by default) |
-| Film tools | `breakdown <clip>` (拉片: shots, frames, prompts) · `character <picture> --name "Mia" [--subject human\|animal\|anthro\|creature] [--style …]` (角色卡) · `cut <refs…> [--into <cut>]` (加入剪辑) · `stage "scene, cast, cameras" [--cast refs]` (导演台 previs) · `shoot <stage> [--shots all]` |
-| Anything else Flo can do on the canvas | `do <operation> --input '{…}'` (ids are full card ids) |
+| Need | Command | Hosted tool |
+|---|---|---|
+| Exchange context | `selection` reads the current selection · `focus <cards…>` selects and centres cards in the browser | `read_selection`, `show_user` |
+| Lay out | `move`, `arrange` (above) · `tidy` (the canvas's Organize: removes overlaps) · `tidy <cards…> --as row\|column\|grid\|left\|top\|hdistribute\|vdistribute` | `layout_canvas` |
+| Picture tools | `split <card> --rows 2 --cols 2` (grid → cells) · `angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]` · `relight <card> --preset window\|golden\|blueHour\|neon\|rim\|noir\|studio\|candle` | `card_tool` |
+| Clip tools | `lipsync <clip> --with <sound>` · `motion <clip> --with <character picture>` · `soundtrack <clip> "the music"` or `--voice "the words"` (mixed into the clip) | `card_tool` |
+| Film tools | `breakdown <clip>` (拉片: shots, frames, prompts) · `character <picture> --name "Mia" [--subject human\|animal\|anthro\|creature] [--style …]` (角色卡) · `cut <cards…> [--into <cut>]` (加入剪辑) · `stage "scene, cast, cameras" [--cast cards]` (导演台 previs) · `shoot <stage> [--shots all]` | `break_down_video`, `make_character`, `add_to_cut`, `build_director_stage`, `shoot_director_shot` |
+| Anything else Flo can do on the canvas | `do <operation\|tool> --input '{…}'` (or `call <tool> '{…}'`) | the tool of that name |
 
-Most commands wait for their result; a failed card makes the command exit 1 with `next` saying what to
-do. Placement: new cards sit beside `--near <ref>` (else the first card reference, else free space, right
-then down: Flo's own placement rules). Geometry in `look` is top-left `@x,y` and `w×h` in canvas units.
+Most commands wait for their result (`get_task`, 50 s a call, until it is done or `--timeout`). Placement:
+new pictures and clips sit beside `--near <card>`, else beside what they are made from.
 
 ## References in prompts
 
-`@image1 @image2 @video1 @audio1`, numbered per kind in `--ref` order. The CLI rewrites them to each
-model's own naming (Seedance 图片1/视频1/音频1, Kling `@image_1`, Gemini Omni `<IMAGE_REF_0>`, MiniMax H3
-`<Picture 1>`, image models 图1 / image 1) and refuses a name that isn't sent. See
+`@image1 @image2 @video1 @audio1`, numbered per kind in `--ref` order (with `--first`, the start frame
+isn't one of them). Flowith gives each model its own naming (Seedance 图片1/视频1/音频1, Kling `@image_1`,
+MiniMax H3 `<Picture 1>`, image models 图1 / image 1) and refuses a name that isn't sent. See
 [prompting](prompting.md).

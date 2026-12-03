@@ -7,7 +7,7 @@
 
 import type { Card, FlowNodeRow } from "./desk.ts";
 import { cardsFrom, fetchRowsById, markHasCards } from "./desk.ts";
-import { type Api, CliError, rest, worker } from "./http.ts";
+import { type Api, CliError, rest } from "./http.ts";
 import {
 	CANVAS_DEFAULT_NODE_WIDTH,
 	type CanvasRect,
@@ -203,20 +203,6 @@ export async function patch(
 		);
 }
 
-/**
- * Claims a card for a retry: changed only if it is still as read, its type and all of its data (the claim writes a new
- * retry mark). When two clients (other machines) claim the same card at once, the database lets only one change it,
- * and an edit made meanwhile (in the page, say) is never written over.
- */
-export const claim = (api: Api, card: Card, fields: Record<string, unknown>) =>
-	tryPatch(api, card, fields, { type: true, whole: true });
-
-/** A card still generating gets its result written by the worker; changing its data now could undo that. */
-export function settled(card: Card, what: string) {
-	if (card.status === "running" || card.status === "init")
-		throw new CliError(`${card.ref} is still generating; ${what} it once it's done (\`wait ${card.ref}\`).`, "BUSY");
-}
-
 /** Places new cards on the canvas, as generating placeholders unless their data says otherwise. */
 export async function placeCards(
 	api: Api,
@@ -367,81 +353,3 @@ async function addToGroup(
 }
 
 // ---------- editing ----------
-
-/** Moves top-level cards (or whole groups) so their top-left lands on the given points. */
-export async function moveTo(api: Api, moves: Array<{ card: Card; x: number; y: number }>) {
-	for (const { card } of moves)
-		if (card.groupId)
-			throw new CliError(`${card.ref} is inside a group; move the group or ungroup it first.`, "INVALID_PARAM");
-	await Promise.all(
-		moves.map(({ card, x, y }) =>
-			patch(api, card, { position: centreTop({ x, y, width: card.rect.width, height: card.rect.height }) }),
-		),
-	);
-}
-
-export type Layout = "row" | "column" | "grid";
-
-/** Top-left points for cards lined up from the first card's corner. */
-export function arrangePoints(
-	cards: Card[],
-	layout: Layout,
-	gap = 32,
-	columns?: number,
-): Array<{ x: number; y: number }> {
-	const start = { x: cards[0]!.rect.x, y: cards[0]!.rect.y };
-	if (layout === "row") {
-		let x = start.x;
-		return cards.map((c) => {
-			const p = { x, y: start.y };
-			x += c.rect.width + gap;
-			return p;
-		});
-	}
-	if (layout === "column") {
-		let y = start.y;
-		return cards.map((c) => {
-			const p = { x: start.x, y };
-			y += c.rect.height + gap;
-			return p;
-		});
-	}
-	const cols = columns ?? Math.ceil(Math.sqrt(cards.length));
-	const colWidth = Array.from({ length: cols }, (_, k) =>
-		Math.max(...cards.filter((_, i) => i % cols === k).map((c) => c.rect.width), 0),
-	);
-	const rows = Math.ceil(cards.length / cols);
-	const rowHeight = Array.from({ length: rows }, (_, r) =>
-		Math.max(...cards.slice(r * cols, r * cols + cols).map((c) => c.rect.height)),
-	);
-	const offset = (lengths: number[], i: number) => lengths.slice(0, i).reduce((s, l) => s + l + gap, 0);
-	return cards.map((_, i) => ({
-		x: start.x + offset(colWidth, i % cols),
-		y: start.y + offset(rowHeight, Math.floor(i / cols)),
-	}));
-}
-
-export async function deleteCards(api: Api, convId: string, ids: string[]) {
-	if (!ids.length) return;
-	await worker(api, "/user/d-nodes", { json: { ids, conv_id: convId } });
-}
-
-/** Draws the line from `from` into `to` (a reference the receiving card uses), or removes it. */
-export async function link(api: Api, to: Card, from: Card, remove = false) {
-	settled(to, "link");
-	const list: Array<{ id: string; value?: string }> = Array.isArray(to.data.promptReferenceNodes)
-		? to.data.promptReferenceNodes
-		: [];
-	const next = remove
-		? list.filter((p) => p.id !== from.id)
-		: list.some((p) => p.id === from.id)
-			? list
-			: [...list, { id: from.id, value: "" }];
-	await patch(api, to, { data: { ...to.data, promptReferenceNodes: next } });
-}
-
-export async function rename(api: Api, card: Card, title: string) {
-	settled(card, "rename");
-	const data = card.kind === "group" ? { ...card.data, name: title } : { ...card.data, customTitle: title, title };
-	await patch(api, card, { data });
-}

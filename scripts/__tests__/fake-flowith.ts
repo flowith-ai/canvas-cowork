@@ -29,6 +29,8 @@ export const WATCHES_FOLDERS = process.platform !== "linux" || RUNTIME === "bun"
 
 export const USER = "11111111-1111-4111-8111-111111111111";
 export const CONV = "22222222-2222-4222-8222-222222222222";
+/** The canvas create_canvas makes. */
+export const NEW_CONV = "44444444-4444-4444-8444-444444444444";
 /** The team a team canvas (`team: true`) belongs to. */
 export const TEAM = "33333333-3333-4333-8333-333333333333";
 const agentKey = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -189,6 +191,7 @@ export const catalog = {
 		supportsFirstFrame: true,
 	},
 	"seedance-2.5": {
+		supportsDraft: true,
 		media: "video",
 		title: "Seedance 2.5",
 		supportedDurations: ["-1", "4", "5", "10"],
@@ -277,7 +280,12 @@ export interface FakeOptions {
 	 * The hosted tools' answer to a tools/call (the stand-in MCP server at /mcp): the tool's content, by default its
 	 * arguments echoed back as `{ status: "done", tool, arguments }`. `sse` answers as an event stream.
 	 */
-	mcpCall?: (name: string, args: Record<string, unknown>) => { content: unknown[]; isError?: boolean; sse?: boolean };
+	mcpCall?: (
+		name: string,
+		args: Record<string, unknown>,
+	) => { content: unknown[]; isError?: boolean; sse?: boolean } | undefined;
+	/** The hosted server's generate_video takes `draft`, and it has rename_canvas (dev, before their release). */
+	mcpNewer?: boolean;
 	/** Answers the next tools/call with 401 this many times (an access token that expired meanwhile). */
 	mcpExpired?: number;
 	/**
@@ -589,21 +597,85 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			},
 		},
 	});
-	/** The stand-in hosted MCP server (Streamable HTTP, one session). */
+	/** The stand-in hosted MCP server (Streamable HTTP, one session): its tools, and every call made of them. */
+	const tool = (name: string, properties: Record<string, unknown> = {}, readOnly = false) => ({
+		name,
+		description: `${name} (stand-in).`,
+		inputSchema: { type: "object", properties },
+		...(readOnly ? { annotations: { readOnlyHint: true } } : {}),
+	});
 	const MCP_TOOLS = [
-		{
-			name: "list_canvases",
-			description: "The user's canvases.",
-			inputSchema: { type: "object" },
-			annotations: { readOnlyHint: true },
-		},
-		{
-			name: "generate_image",
-			description: "Make pictures.",
-			inputSchema: { type: "object", properties: { prompt: { type: "string" } } },
-		},
-		{ name: "card_tool", description: "A card's toolbar action.", inputSchema: { type: "object" } },
+		tool("list_canvases", {}, true),
+		tool("generate_image", { prompt: { type: "string" } }),
+		tool("card_tool"),
+		...[
+			"create_canvas",
+			"list",
+			"read",
+			"write",
+			"move",
+			"delete",
+			"read_selection",
+			"layout_canvas",
+			"show_user",
+			"generate_text",
+			"edit_image",
+			"generate_audio",
+			"get_task",
+			"quote_plan",
+			"upscale_image",
+			"make_transparent_image",
+			"video_action",
+			"break_down_video",
+			"make_character",
+			"add_to_cut",
+			"build_director_stage",
+			"shoot_director_shot",
+			"credits",
+		].map((name) => tool(name)),
+		tool("generate_video", { prompt: { type: "string" }, ...(opts.mcpNewer ? { draft: { type: "boolean" } } : {}) }),
+		...(opts.mcpNewer ? [tool("rename_canvas")] : []),
 	];
+	/** Every tools/call, in order. */
+	const mcpCalls: Array<{ name: string; args: Record<string, any> }> = [];
+	let tasks = 0;
+	/** What the stand-in tools answer when a test doesn't say: work starts (a task), get_task finds it done. */
+	const mcpDefault = (name: string, args: Record<string, any>): unknown => {
+		if (name === "create_canvas") return { canvasId: NEW_CONV, title: args.title, url: `${origin}/conv/${NEW_CONV}` };
+		if (name === "get_task")
+			return {
+				status: "done",
+				taskId: args.taskId,
+				card: "a1000000",
+				canvasId: CONV,
+				results: [{ kind: "image", title: "Made", url: "https://cdn.test/made.png" }],
+			};
+		if (name === "generate_text")
+			return {
+				status: "generating",
+				tasks: (args.models ?? ["default"]).map((model: string) => ({
+					model,
+					taskId: `task-${++tasks}`,
+					card: "a5000000",
+				})),
+				credits: 1,
+			};
+		if (
+			/^(generate_|edit_image|make_transparent|upscale_image|card_tool|break_down|make_character|build_director|shoot_director)/.test(
+				name,
+			)
+		)
+			return {
+				status: "generating",
+				taskId: `task-${++tasks}`,
+				card: "a1000000",
+				canvasId: CONV,
+				credits: 5,
+				next: "Call get_task.",
+			};
+		if (name === "list" || name === "read") return `${name} of ${args.path ?? "the canvas"} (stand-in)`;
+		return { status: "done", tool: name, arguments: args };
+	};
 	let mcpExpired = opts.mcpExpired ?? 0;
 	function mcp(req: Request, body: any): Response {
 		const auth = req.headers.get("authorization") ?? "";
@@ -627,8 +699,10 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 				return Response.json({ error: "expired" }, { status: 401 });
 			}
 			const { name, arguments: args } = body.params;
+			mcpCalls.push({ name, args });
+			const fallback = mcpDefault(name, args);
 			const answer = opts.mcpCall?.(name, args) ?? {
-				content: [{ type: "text", text: JSON.stringify({ status: "done", tool: name, arguments: args }) }],
+				content: [{ type: "text", text: typeof fallback === "string" ? fallback : JSON.stringify(fallback) }],
 			};
 			const message = {
 				jsonrpc: "2.0",
@@ -818,10 +892,13 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 	const run = (...args: string[]) => runWith({}, ...args);
 	const runFrom = (directory: string, ...args: string[]) => runWith({ home: directory }, ...args);
 	const runWith = async (at: { home?: string; env?: Record<string, string> }, ...args: string[]) => {
-		const env = { ...process.env, FLOWITH_HOME: at.home ?? home, FLOWITH_AGENT: "claude-code", ...at.env } as Record<
-			string,
-			string | undefined
-		>;
+		const env = {
+			...process.env,
+			FLOWITH_HOME: at.home ?? home,
+			FLOWITH_AGENT: "claude-code",
+			FLOWITH_MCP_URL: `${origin}/mcp`,
+			...at.env,
+		} as Record<string, string | undefined>;
 		delete env.FLOWITH_URL;
 		delete env.FLOWITH_CANVAS;
 		const proc = Bun.spawn(cliCommand(...args, "--json", "--quiet"), { env, stdout: "pipe", stderr: "pipe" });
@@ -840,6 +917,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		home,
 		requests,
 		writes,
+		mcpCalls,
 		usage,
 		opts,
 		rows,

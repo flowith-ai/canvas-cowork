@@ -1,14 +1,14 @@
 # Prompting on the canvas
 
 The canvas sends your words as written. How references are named is the one mechanical part: with Flowith's
-MCP tools, follow each tool's description; the CLI rewrites `@image1`-style names to each model's own naming
-and names unnamed references at the end, so every item sent is named once. Everything else, the craft, is
+MCP tools and the CLI alike, write `@image1`-style names (or follow each tool's description): Flowith rewrites
+them to each model's own naming, so every item sent is named once. Everything else, the craft, is
 yours. Commands below are the CLI's (`cw`, see [cli](cli.md)); the hosted tools take the same prompts.
 
 ## References
 
 - Number them per kind in `--ref` order: `@image1`, `@image2`, `@video1`, `@audio1`. A `--ref` can be a
-  card ref on the canvas, a local file (uploaded) or a URL.
+  card on the canvas (its path, ref or title), a local file (uploaded) or a URL.
 - What each becomes: Seedance / Muse `图片1 视频1 音频1` · Kling 4.0 `@image_1` (its first/last frames
   count first) · Gemini Omni `<IMAGE_REF_0>` · MiniMax H3 `<Picture 1>` · picture models `图1` / `image 1`
   (Chinese prompt → 图N).

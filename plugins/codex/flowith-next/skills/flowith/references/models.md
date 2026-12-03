@@ -59,21 +59,15 @@ Every spoken line is written out in quotes, or the call is refused; how to write
 mixed into the clip: say so, and the user lays it under the clip in the editor (剪辑).
 (A server whose `generate_audio` has no `video` yet makes sound from words only.)
 
-The CLI's `cw speech` and `cw music` run the canvas's own voice and music models (no Seed Audio yet):
-
-| Job | Model | Notes |
-|---|---|---|
-| Expressive voice-over | `elevenlabs-v3` (100 / 1k chars) | Default voice is multilingual Bella; `--language zh` for Mandarin |
-| Natural Mandarin narration | `minimax-speech-2.8-hd`, `qwen-audio-3.1-tts-plus` | |
-| Voice with style instructions in the text | `gemini-3.1-flash-tts` | voices: Kore, Puck, Aoede, Charon, Zephyr |
-| Songs / BGM | `suno-chirp-v6` (~132 / song) | `--duration` is reliable only with `--lyrics`; instrumentals vary in length |
-| Songs where lyrics set the length | `minimax-music-3.0` | No duration control |
+The CLI's `cw speech` and `cw music` are `generate_audio` too (`voiceover`, `music`): `--for <clip>` is its
+`video`, `--voice <sound card>` its `voices`. `speech` says the words as written; `music` is instrumental
+unless it has `--lyrics` or `--vocals`.
 
 ## Card tools
 
 | Tool | Runs on | Notes |
 |---|---|---|
-| `upscale` picture | SeedVR2 | `--to 2k|4k|8k` (must be larger than the source) |
-| `upscale` clip | ByteDance (fast) / Topaz Starlight (`--quality best`) | `--to 2k` (1440p) or `4k` (2160p) |
+| `upscale` picture | `upscale_image` | `--to 2k|4k` or a scale such as `2x` (up to 8×) |
+| `upscale` clip | `card_tool upscale-video` | `--to 2k` (1440p) or `4k` (2160p) |
 | `cutout` | Bria RMBG (pictures), video matting (clips) | Result is a transparent PNG / clip; viewers may still show the hidden colour |
 | `expand` | FLUX outpaint | Keeps the whole picture, paints only the new margins |

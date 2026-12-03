@@ -37,6 +37,8 @@ const extOf = (s: string) =>
 		.slice(1)
 		.toLowerCase();
 export const mediaOf = (s: string): Media => EXT[extOf(s)]?.media ?? "file";
+/** A file's content type, by its extension. */
+export const mimeOf = (s: string): string => EXT[extOf(s)]?.mime ?? "application/octet-stream";
 
 export interface Uploaded {
 	url: string;
@@ -128,19 +130,6 @@ export function imageSize(buf: Uint8Array): { width: number; height: number } | 
 				return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
 			i += 2 + len;
 		}
-	}
-	return undefined;
-}
-
-/** An image's pixel size, reading as little of it as needed. */
-export async function remoteImageSize(url: string): Promise<{ width: number; height: number } | undefined> {
-	for (const range of ["bytes=0-65535", undefined]) {
-		try {
-			const resp = await fetch(url, { headers: range ? { Range: range } : {}, signal: AbortSignal.timeout(60_000) });
-			if (!resp.ok && resp.status !== 206) continue;
-			const size = imageSize(new Uint8Array(await resp.arrayBuffer()));
-			if (size) return size;
-		} catch {}
 	}
 	return undefined;
 }

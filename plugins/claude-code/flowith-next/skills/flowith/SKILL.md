@@ -32,7 +32,7 @@ One set of tools behind one Flowith sign-in page, reached two ways:
 2. **The same tools through the CLI**, whenever they aren't: the host hasn't loaded them yet, or they
    need a sign-in this host can't start (it shows "needs authentication" and gives you no tool for it,
    as when an app runs Claude Code without a terminal). Don't stop there: go on with the CLI. It is
-   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.2.tgz <command>` (Node 18+). Below, `cw` stands
+   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.3.tgz <command>` (Node 18+). Below, `cw` stands
    for it. `cw call <tool> '<json>'` runs any tool below with the same answers (`cw tools` lists them,
    their input, and what the server tells every agent first); its own commands cover what happens on this
    computer (a folder synced with the canvas, files saved here). Every command and its output:
@@ -72,11 +72,11 @@ editing, `.flowith/skills/video-editing/SKILL.md`; `timeline_action` keeps what 
 | Need | MCP tools (or `cw call <tool>`) | The CLI's own |
 |---|---|---|
 | Account | `get_started { locale? }`, `list_canvases { query?, limit? }`, `create_canvas { title }`, `credits` → `credits` (the balance their Flowith page shows), `askAboveCredits`, `topUpUrl` | `cw help` · `cw canvases` · `cw new` · `cw credits` |
-| The canvas's files | `list` (nothing: the map; `kind`, `match`, `since`, `area`, `history`…: files, one line each), `read { path }` (provenance first; pictures shown; `scope: "thread"` its conversation), `write` (content, `url`, or `from` a path or `path@version`; card facts: `color`, `references`, `size`), `edit`, `move` (rename or regroup; several into one folder at once), `delete` (versions stay). Read before you change. `@library/…` paths are the user's Library | `cw look` · `cw read <ref>` |
-| Look, arrange, show | `view_canvas { mode?: "map" \| "photo", area? }` (an image of the canvas), `read_selection` (what the user selected and sees), `layout_canvas { script }` (move, align, arrange), `show_user { nodeIds? }` (open the canvas; point at cards), `canvas_comment` | `cw selection` · `cw arrange` · `cw open --handoff` · `cw focus` |
-| Making | `generate_text`, `generate_image`, `edit_image`, `generate_video`, `generate_audio`, then `get_task { taskId, waitSeconds? }` | `cw image` · `cw edit` · `cw video` · `cw speech` · `cw music` · `cw wait` |
-| Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action` | [references/cli.md](references/cli.md) |
-| The user's own files | `write { path, upload: { fileName, contentType, sizeBytes } }` → run its `command` (an HTTP PUT of the file), then `write { path, uploadId }` | `cw upload <file>` |
+| The canvas's files | `list` (nothing: the map; `kind`, `match`, `since`, `area`, `history`…: files, one line each), `read { path }` (provenance first; pictures shown; `scope: "thread"` its conversation), `write` (content, `url`, or `from` a path or `path@version`; card facts: `color`, `references`, `size`), `edit`, `move` (rename or regroup; several into one folder at once), `delete` (versions stay). Read before you change. `@library/…` paths are the user's Library | `cw look` · `cw read <card>` · `cw note` · `cw write` · `cw rename` · `cw group` · `cw delete` |
+| Look, arrange, show | `view_canvas { mode?: "map" \| "photo", area? }` (an image of the canvas), `read_selection` (what the user selected and sees), `layout_canvas { script }` (move, align, arrange), `show_user { nodeIds? }` (open the canvas; point at cards), `canvas_comment` | `cw selection` · `cw tidy` · `cw arrange` · `cw move` · `cw open --handoff` · `cw focus` |
+| Making | `generate_text`, `generate_image`, `edit_image`, `generate_video`, `generate_audio`, then `get_task { taskId, waitSeconds? }` | `cw image` · `cw edit` · `cw video` · `cw text` · `cw speech` · `cw music` · `cw vary` · `cw retry` · `cw wait` |
+| Card tools and composition | `card_tool`, `upscale_image`, `make_transparent_image`, `image_action`, `video_action`, `create_storyboard`, `lay_out_storyboard`, `storyboard_action`, `make_board_film`, `break_down_video`, `build_director_stage`, `shoot_director_shot`, `director_action`, `timeline_action`, `add_to_cut`, `make_character`, `character_action` | `cw upscale` · `cw cutout` · `cw split` · `cw breakdown` · `cw character` · `cw stage` … ([references/cli.md](references/cli.md)) |
+| The user's own files | `write { path, upload: { fileName, contentType, sizeBytes } }` → run its `command` (an HTTP PUT of the file), then `write { path, uploadId }` | `cw add <file>` |
 
 Work on a folder with your own tools (render it, run its scripts, Python, your editor). With the hosted tools:
 `list { canvasId, path, links: true }` gives every file under the folder with an address that downloads it for a day;
@@ -258,8 +258,8 @@ there live as you make them. Sign-in prompts and hosts without a browser:
 ## Prompting essentials
 
 - **References**: say what each one is for ("the woman from image 1 wears the jacket from image 2").
-  Name them the way the tool's description says; the CLI takes `@image1 @image2 @video1 @audio1` in
-  `--ref` order and rewrites them to each model's own naming.
+  Name them the way the tool's description says, or `@image1 @image2 @video1 @audio1` in reference
+  order: Flowith rewrites those to each model's own naming.
 - **Edits** say only the change and what must stay ("keep the face, outfit and framing"); one change per
   round, from the newest accepted version.
 - **Lettering**: put exact text in quotes「今日特调」; Seedream 5.5 renders it verbatim.

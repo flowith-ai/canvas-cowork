@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { packageUrl } from "../scripts/lib/version.ts";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -142,15 +143,9 @@ export const TEMPLATES_TRIGGER =
  */
 const SKILL_CLI =
 	"`node dist/canvas-cowork.mjs <command>` in this skill's folder (Node 18+, or `bun`). Below, `cw` stands\n   for it.";
-/**
- * Where the CLI's package is: the release tarball on Flowith's own domain (flo-workers routers/cw-package.ts serves
- * the latest GitHub release's canvas-cowork.tgz from Cloudflare's edge). It needs no git and no GitHub, runs on Node
- * 18+, and npx fetches the new one when a release replaces it.
- */
-export const CLI_PACKAGE = "https://edge.flowith.io/cw/canvas-cowork.tgz";
-/** The CLI with nothing installed: how INSTALL.md, README and a plugin's skills run it. */
-export const CLI_RUN = `npx -y ${CLI_PACKAGE}`;
-const PLUGIN_CLI = `\`${CLI_RUN} <command>\` (Node 18+). Below, \`cw\` stands\n   for it.`;
+/** The CLI with nothing installed, at this version's package on Flowith's address (scripts/lib/version.ts). */
+export const cliRun = (m: Manifest) => `npx -y ${packageUrl(m.version)}`;
+const pluginCli = (m: Manifest) => `\`${cliRun(m)} <command>\` (Node 18+). Below, \`cw\` stands\n   for it.`;
 
 /** The skill's front matter `description: >` block with `line` added at its end, wrapped as its lines are. */
 function withDescriptionLine(source: string, line: string): string {
@@ -175,7 +170,7 @@ function skillFiles(m: Manifest, root: string, channel: Channel): Record<string,
 		throw new Error(`${m.skill.source} must start with front matter whose first line is \`name:\`.`);
 	if (source.split(SKILL_CLI).length !== 2)
 		throw new Error(`${m.skill.source} must say once how the skill runs the CLI: ${SKILL_CLI}`);
-	source = source.replace(SKILL_CLI, PLUGIN_CLI);
+	source = source.replace(SKILL_CLI, pluginCli(m));
 	if (channel.templates) {
 		if (source.split(TEMPLATES_BEFORE).length !== 2)
 			throw new Error(
@@ -241,7 +236,7 @@ welcome: check the connection as in step 1, then do that task with the \`${m.ski
 1. Check the connection with a real read: \`list_canvases { limit: 5 }\`. The first call may open ${m.displayName} in the
    browser; it connects by itself or the user signs in if asked and clicks **Allow** once. Don't say it works before
    that read answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the
-   CLI, which stays signed in on this computer: \`${CLI_RUN} call list_canvases '{"limit": 5}'\` (when it
+   CLI, which stays signed in on this computer: \`${cliRun(m)} call list_canvases '{"limit": 5}'\` (when it
    says to, \`login --agent <your app>\` first; the skill says how). Neither works: follow
    https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
 2. Call \`get_started { locale }\` with the user's language (\`en\`, \`zh\`; for another language take \`en\` and
@@ -597,7 +592,7 @@ function installJson(m: Manifest): string {
 						displayName: host.displayName,
 						copyPrompt: copyPrompt(m, channel, host),
 						mcp: mcpInstall(m, host.id, channel),
-						cli: { commands: [cliInstall(m, host) ?? `${CLI_RUN} login`] },
+						cli: { commands: [cliInstall(m, host) ?? `${cliRun(m)} login`] },
 					},
 				]),
 			),
@@ -623,8 +618,8 @@ const CLI_AGENT: Record<Host["id"], string> = {
 export const LOGIN_LINE = `"I've opened Flowith in your browser. If it asks, sign in and click Allow; I'll carry on by myself."`;
 
 /** The CLI's sign-in for a channel, as a host names itself. */
-const loginCommand = (channel: Channel, agent: string) =>
-	`${CLI_RUN} login${channel.internal ? ` --site ${hostOf(channel.site)}` : ""} --agent ${agent}`;
+const loginCommand = (m: Manifest, channel: Channel, agent: string) =>
+	`${cliRun(m)} login${channel.internal ? ` --site ${hostOf(channel.site)}` : ""} --agent ${agent}`;
 
 /**
  * A host's first call: what adds Flowith to it for next time, then the CLI's sign-in, in one shell call (one
@@ -633,7 +628,7 @@ const loginCommand = (channel: Channel, agent: string) =>
  */
 export function firstCall(m: Manifest, host: Host["id"], channel: Channel): string {
 	const install = mcpInstall(m, host, channel);
-	const login = loginCommand(channel, CLI_AGENT[host]);
+	const login = loginCommand(m, channel, CLI_AGENT[host]);
 	switch (host) {
 		case "claude-code":
 			return oneCall([...install.commands, login]);
@@ -653,7 +648,7 @@ export function firstCall(m: Manifest, host: Host["id"], channel: Channel): stri
 /** INSTALL.md's per-host part: the first call, and what each host does with its own connection next time. */
 function hostSection(m: Manifest, channel: Channel): string {
 	const site = hostOf(channel.site);
-	const cw = CLI_RUN;
+	const cw = cliRun(m);
 	const parts: string[] = [];
 	for (const host of m.hosts) {
 		const install = mcpInstall(m, host.id, channel);
@@ -664,7 +659,7 @@ function hostSection(m: Manifest, channel: Channel): string {
 			);
 		else if (host.id === "codex")
 			parts.push(
-				`One shell call with escalated permissions (\`sandbox_permissions: "require_escalated"\`, justification "Connect Flowith and do your task"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 20 minutes or more. After the CLI's sign-in, \`codex mcp login\` opens ${site} once more for Codex's own connection, and the page passes it by itself (this computer just allowed Codex); its tools arrive in new threads. If only that last part failed, carry on: the CLI is signed in. Every later \`cw\` call needs the network too: run each escalated with the same justification, and with \`prefix_rule: ["npx", "-y", "github:${m.repository.github}"]\` where your shell tool takes one, so the user can allow them all at once. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."`,
+				`One shell call with escalated permissions (\`sandbox_permissions: "require_escalated"\`, justification "Connect Flowith and do your task"; Codex's sandbox has no network and can't write to Codex's own folder) and a timeout of 20 minutes or more. After the CLI's sign-in, \`codex mcp login\` opens ${site} once more for Codex's own connection, and the page passes it by itself (this computer just allowed Codex); its tools arrive in new threads. If only that last part failed, carry on: the CLI is signed in. Every later \`cw\` call needs the network too: run each escalated with the same justification, and with \`prefix_rule: ["npx", "-y", "${packageUrl(m.version)}"]\` where your shell tool takes one, so the user can allow them all at once. If Codex rejects escalation without asking the user, tell them in one line: "Type /permissions, choose Ask for approval, then say go on."`,
 			);
 		else if (host.id === "cursor")
 			parts.push(
@@ -698,7 +693,7 @@ function hostSection(m: Manifest, channel: Channel): string {
 	}
 	parts.push(
 		"### Any other agent\n",
-		fence([loginCommand(channel, "'<your name>'")]),
+		fence([loginCommand(m, channel, "'<your name>'")]),
 		"",
 		`Your app's name in \`--agent\` (it is what the Allow page shows). For next time: where your app can add a remote MCP server, add a Streamable HTTP server named \`${channel.id}\` at \`${channel.mcpUrl}\` with its own command or settings (it signs in on first use, on ${site}); where it reads skills from a folder [the skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) knows, \`npx -y skills add ${m.repository.github} -g -a <its id> -y\` (never without \`-a\`: that installs for every agent on the computer). Neither: nothing to do, the CLI stays signed in.`,
 	);
@@ -707,7 +702,7 @@ function hostSection(m: Manifest, channel: Channel): string {
 
 /** INSTALL.md's way in: the same for every host (Koho 12-03: every agent's first use goes through the CLI). */
 function connectSection(m: Manifest, channel: Channel, next: Channel[]): string {
-	const cw = CLI_RUN;
+	const cw = cliRun(m);
 	return [
 		`Every app does this the same way: connect with Flowith's CLI in your shell, do the user's task with it in this conversation, and in the same call add Flowith to this app for next time. Below, \`cw\` is \`${cw}\` (Node 18+; it installs nothing and keeps only its sign-in, in \`~/.flowith\`).`,
 		"",
@@ -779,7 +774,7 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 		].join("\n");
 
 	const readmeInstall = [
-		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${CLI_RUN}\`, Node 18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
+		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${cliRun(m)}\`, Node 18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
 		"",
 		"In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:",
 		"",

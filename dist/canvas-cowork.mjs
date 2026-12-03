@@ -1256,7 +1256,7 @@ __export(media_exports, {
   toUrl: () => toUrl,
   upload: () => upload
 });
-import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename, dirname, extname, join as join4, resolve } from "node:path";
 async function upload(api, path, convId) {
   let size;
@@ -1273,7 +1273,7 @@ async function upload(api, path, convId) {
       "INVALID_PARAM"
     );
   const form = new FormData();
-  form.append("file", new Blob([readFileSync4(path)], { type: info.mime }), name);
+  form.append("file", new Blob([readFileSync5(path)], { type: info.mime }), name);
   form.append("type", info.media === "image" ? "image" : extOf(name) || "file");
   if (convId) form.append("conv_id", convId);
   const out2 = await worker(api, "/file/store", { body: form, timeoutMs: 3e5 });
@@ -1466,10 +1466,21 @@ var num = (a, name) => {
   return n;
 };
 
+// scripts/lib/version.ts
+import { readFileSync } from "node:fs";
+var VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("../../package.json", new URL("../scripts/lib/version.ts", import.meta.url).href), "utf8")).version ?? "0";
+  } catch {
+    return "0";
+  }
+})();
+var packageUrl = (version) => `https://edge.flowith.io/cw/canvas-cowork-${version}.tgz`;
+
 // scripts/cli/help.ts
 var HELP = `canvas-cowork — work on a Flowith 3.0 canvas. Every card you make shows up live on the user's canvas.
 
-  node dist/canvas-cowork.mjs <command> [args] [--flags]   (Node 18+ or bun; or npx -y https://edge.flowith.io/cw/canvas-cowork.tgz)
+  node dist/canvas-cowork.mjs <command> [args] [--flags]   (Node 18+ or bun; or npx -y ${packageUrl(VERSION)})
 
 SET UP      login [--agent claude-code] [--site flowith.io] [--no-open] [--code]   Flowith's sign-in page in the browser:
             one click on Allow (none when allowed lately); a link and a code only when the browser is elsewhere
@@ -1554,13 +1565,13 @@ import { resolve as resolve2 } from "node:path";
 
 // scripts/lib/catalog.ts
 init_http();
-import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { join as join2 } from "node:path";
 
 // scripts/lib/session.ts
 init_http();
 import { execFileSync, spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync as readFileSync2, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -1775,7 +1786,7 @@ function loadSession() {
   const file = sessionFile();
   if (!existsSync(file)) return null;
   try {
-    const s = JSON.parse(readFileSync(file, "utf8"));
+    const s = JSON.parse(readFileSync2(file, "utf8"));
     return s.accessToken && s.supabaseUrl ? s : null;
   } catch {
     return null;
@@ -2209,7 +2220,7 @@ async function fetchCatalog(workerURL, opts = {}) {
   const file = join2(home(), "models-cache.json");
   if (!opts.fresh && existsSync2(file)) {
     try {
-      const c = JSON.parse(readFileSync2(file, "utf8"));
+      const c = JSON.parse(readFileSync3(file, "utf8"));
       if (c.workerURL === workerURL && Date.now() - c.at < TTL_MS && c.models) return c.models;
     } catch {
     }
@@ -2844,7 +2855,7 @@ init_http();
 // scripts/lib/ledger.ts
 init_http();
 import { createHash as createHash3 } from "node:crypto";
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, readdirSync, renameSync as renameSync2, statSync, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync, renameSync as renameSync2, statSync, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
 function fingerprint(data) {
   const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(
@@ -2901,7 +2912,7 @@ function forgetSent(card) {
 function sentOf(cards) {
   return cards.flatMap((card) => {
     try {
-      return [JSON.parse(readFileSync3(fileOf(card), "utf8"))];
+      return [JSON.parse(readFileSync4(fileOf(card), "utf8"))];
     } catch {
       return [];
     }
@@ -4130,7 +4141,7 @@ async function cmdTool(a, tool) {
 }
 
 // scripts/commands/hosted.ts
-import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { mkdirSync as mkdirSync5, readFileSync as readFileSync6, writeFileSync as writeFileSync5 } from "node:fs";
 import { join as join5 } from "node:path";
 init_http();
 
@@ -4276,13 +4287,6 @@ var McpClient = class {
 };
 
 // scripts/commands/hosted.ts
-var VERSION = (() => {
-  try {
-    return JSON.parse(readFileSync5(new URL("../../package.json", new URL("../scripts/commands/hosted.ts", import.meta.url).href), "utf8")).version ?? "0";
-  } catch {
-    return "0";
-  }
-})();
 async function withHosted(a, use) {
   const ctx = await context(a);
   const url = mcpUrlFor(ctx.site);
@@ -4329,7 +4333,7 @@ async function readStdin() {
 }
 async function argumentsOf(a) {
   const file = flag(a, "input-file");
-  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync5(file, "utf8") : a.pos[1];
+  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync6(file, "utf8") : a.pos[1];
   if (raw === void 0 || raw.trim() === "") return {};
   try {
     const value = JSON.parse(raw);
@@ -4833,7 +4837,7 @@ var ON_CANVAS = {
 };
 
 // scripts/commands/organising.ts
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 init_desk();
 
 // scripts/lib/folder.ts
@@ -4844,7 +4848,7 @@ import {
   existsSync as existsSync4,
   mkdirSync as mkdirSync6,
   readdirSync as readdirSync2,
-  readFileSync as readFileSync6,
+  readFileSync as readFileSync7,
   renameSync as renameSync3,
   statSync as statSync3,
   unlinkSync as unlinkSync3,
@@ -4881,7 +4885,7 @@ function readState(dir2) {
   const file = join6(dir2, STATE_FILE);
   if (!existsSync4(file)) return void 0;
   try {
-    const state = JSON.parse(readFileSync6(file, "utf8"));
+    const state = JSON.parse(readFileSync7(file, "utf8"));
     return state?.v === 1 && typeof state.canvasId === "string" ? state : void 0;
   } catch {
     throw new CliError(
@@ -4921,7 +4925,7 @@ function scanDirectory(dir2, known = {}) {
       try {
         stat = statSync3(full);
         const before = known[path];
-        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync6(full));
+        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync7(full));
       } catch (e) {
         if (gone(e)) continue;
         throw e;
@@ -4949,7 +4953,7 @@ function localChanges(state, scanned) {
 var MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
 function hasMarkers(file) {
   try {
-    return MARKER_LINE.test(readFileSync6(file, "utf8"));
+    return MARKER_LINE.test(readFileSync7(file, "utf8"));
   } catch {
     return false;
   }
@@ -4964,7 +4968,7 @@ function resolved(dir2, state, path, held) {
   if (held.yoursAt) return !existsSync4(fileOf2(dir2, held.yoursAt));
   const file = fileOf2(dir2, path);
   if (!existsSync4(file)) return !(path in state.files);
-  return !hasMarkers(file) && sha256(readFileSync6(file)) === state.files[path]?.hash;
+  return !hasMarkers(file) && sha256(readFileSync7(file)) === state.files[path]?.hash;
 }
 function heldReport(dir2, state) {
   return Object.entries(state.held ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([path, held]) => ({
@@ -5010,7 +5014,7 @@ async function layFlowith(api, dir2, canvasId) {
     const file = join6(dir2, ...path.split("/"));
     if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir2, file) !== path) continue;
     const bytes = new TextEncoder().encode(text);
-    if (existsSync4(file) && sha256(readFileSync6(file)) === sha256(bytes)) continue;
+    if (existsSync4(file) && sha256(readFileSync7(file)) === sha256(bytes)) continue;
     writeWhole(file, bytes);
     laid.push(path);
   }
@@ -5142,7 +5146,7 @@ async function push(api, dir2, state, opts) {
   if (!changed.length && !deleted.length) return null;
   const uploaded = {};
   await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = readFileSync6(fileOf2(dir2, file.path));
+    const bytes = readFileSync7(fileOf2(dir2, file.path));
     const hash = sha256(bytes);
     file.hash = hash;
     file.size = bytes.byteLength;
@@ -5166,7 +5170,7 @@ async function push(api, dir2, state, opts) {
   const held = {};
   const hold = (clash) => {
     const file = fileOf2(dir2, clash.path);
-    const now = existsSync4(file) ? sha256(readFileSync6(file)) : null;
+    const now = existsSync4(file) ? sha256(readFileSync7(file)) : null;
     if (now !== (uploaded[clash.path]?.hash ?? null)) return;
     if (clash.text !== void 0) {
       writeWhole(file, new TextEncoder().encode(clash.text));
@@ -5272,7 +5276,7 @@ async function syncRound(api, dir2, state, opts) {
 init_desk();
 init_http();
 import { createHash as createHash5 } from "node:crypto";
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync7, renameSync as renameSync4, writeFileSync as writeFileSync7 } from "node:fs";
+import { mkdirSync as mkdirSync7, readFileSync as readFileSync8, renameSync as renameSync4, writeFileSync as writeFileSync7 } from "node:fs";
 import { join as join7 } from "node:path";
 var sha2562 = (bytes) => createHash5("sha256").update(bytes).digest("hex");
 var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
@@ -5372,7 +5376,7 @@ var seenFile = (api, canvasId) => {
 };
 function readRecord(file) {
   try {
-    const parsed = JSON.parse(readFileSync7(file, "utf8"));
+    const parsed = JSON.parse(readFileSync8(file, "utf8"));
     return parsed && typeof parsed === "object" ? parsed : {};
   } catch {
     return {};
@@ -5479,7 +5483,7 @@ async function cmdAdd(a) {
   );
 }
 async function cmdNote(a) {
-  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync8(flag(a, "file"), "utf8") : "");
+  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync9(flag(a, "file"), "utf8") : "");
   if (!text) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
   if (mode.dryRun) return out({ note: text.slice(0, 200), chars: text.length });
   const ctx = await context(a);
@@ -5523,7 +5527,7 @@ async function cmdWrite(a) {
   const canvas = await canvasOf(ctx, a);
   const cards = await readCanvas(ctx.api, canvas.id);
   const card = findCard(cards, a.pos[0] ?? "");
-  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync8(flag(a, "file"), "utf8") : "");
+  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync9(flag(a, "file"), "utf8") : "");
   if (!text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
   if (card.kind !== "text" || card.status === "running")
     throw new CliError(`${card.ref} is not a finished text card.`, "INVALID_PARAM");
@@ -5887,7 +5891,7 @@ async function cmdWait(a) {
 }
 
 // scripts/commands/seeing.ts
-import { mkdirSync as mkdirSync8, readFileSync as readFileSync9, writeFileSync as writeFileSync8 } from "node:fs";
+import { mkdirSync as mkdirSync8, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as join8 } from "node:path";
 init_desk();
@@ -6031,7 +6035,7 @@ async function cmdShots(a) {
       );
       try {
         await download(src, path);
-        const head = readFileSync9(path).subarray(0, 26);
+        const head = readFileSync10(path).subarray(0, 26);
         const alpha = head.length > 25 && head.readUInt32BE(0) === 2303741511 && (head[25] === 6 || head[25] === 4);
         return {
           ref: c.ref,

@@ -12,17 +12,7 @@ import { CliError } from "../lib/http.ts";
 import { type McpCallResult, McpClient } from "../lib/mcp.ts";
 import { agentDisplayName } from "../lib/oauth.ts";
 import { home, mcpUrlFor } from "../lib/session.ts";
-
-const VERSION = (() => {
-	try {
-		return (
-			(JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version?: string })
-				.version ?? "0"
-		);
-	} catch {
-		return "0";
-	}
-})();
+import { VERSION } from "../lib/version.ts";
 
 /** A session with the hosted server for this login and agent; closed by `use` when done. */
 async function withHosted<T>(a: Args, use: (client: McpClient) => Promise<T>): Promise<T> {

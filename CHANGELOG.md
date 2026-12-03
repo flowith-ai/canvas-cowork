@@ -3,6 +3,13 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.2 — 2026-12-03
+
+- **Fixed:** the CLI's address names its version: `npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.2.tgz`.
+  2.3.1 gave the latest release's address, and npx keeps what it installed from an address for good, so whoever ran it
+  once would have stayed on that version. A version's own address is new each release, and npx installs it fresh;
+  INSTALL.md, README, the plugins' skills, `help` and the canary all name the current one.
+
 ## 2.3.1 — 2026-12-03
 
 The CLI from Flowith's own address. Agents ran it with `npx -y github:flowith-ai/canvas-cowork`, which clones the

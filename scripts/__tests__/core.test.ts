@@ -7,6 +7,7 @@ import { klingReferenceName, seedanceReferenceName } from "../lib/reference-name
 import { readFileSync } from "node:fs";
 import { parseArgs } from "../cli/args.ts";
 import { HELP } from "../cli/help.ts";
+import { packageUrl, VERSION } from "../lib/version.ts";
 import { agentName } from "../cli/output.ts";
 import { agentDisplayName, landingPage } from "../lib/oauth.ts";
 import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
@@ -528,6 +529,12 @@ describe("signing in", () => {
 });
 
 describe("help", () => {
+	// npx keeps what it installed from an address, so help names this version's own package, never a "latest" one.
+	test("names this version's package on Flowith's address", () => {
+		const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")) as { version: string };
+		expect(VERSION).toBe(pkg.version);
+		expect(HELP).toContain(`npx -y ${packageUrl(pkg.version)}`);
+	});
 	// `help` is how an agent finds a command: `tools` and `call` shipped without a line there (2.2.0).
 	test("names every command, aliases aside", () => {
 		const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");

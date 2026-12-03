@@ -10,7 +10,7 @@ Zero dependencies.
 | Installed as | Command |
 |---|---|
 | The skill (its folder has `dist/`), Node 18+ or Bun 1.1+ | `node dist/canvas-cowork.mjs <command>` (or `bun dist/canvas-cowork.mjs`) |
-| A plugin (no `dist/`), Node 18+ | `npx -y https://edge.flowith.io/cw/canvas-cowork.tgz <command>` (or `bunx -p https://edge.flowith.io/cw/canvas-cowork.tgz canvas-cowork`) |
+| A plugin (no `dist/`), Node 18+ | `npx -y https://edge.flowith.io/cw/canvas-cowork-<version>.tgz <command>`, as its SKILL.md gives it (Bun: `bunx -p <that address> canvas-cowork <command>`) |
 
 Below, `cw` stands for the one SKILL.md gives you. `cw help` lists every command and `cw <command> --help`
 its flags.

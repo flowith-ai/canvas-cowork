@@ -8,7 +8,7 @@
  * built into one file for Node 18+ (scripts/build.ts).
  *
  *   node scripts/index.ts <command> [args] [--flags]     (`help` lists everything)
- *   bun scripts/index.ts …  ·  node dist/canvas-cowork.mjs …  ·  npx -y https://edge.flowith.io/cw/canvas-cowork.tgz …
+ *   bun scripts/index.ts …  ·  node dist/canvas-cowork.mjs …  ·  npx -y https://edge.flowith.io/cw/canvas-cowork-<version>.tgz …
  */
 
 // First: refuses a Node too old before anything else runs.

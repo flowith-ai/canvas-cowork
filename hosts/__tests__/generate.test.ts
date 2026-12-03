@@ -8,9 +8,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	CLAUDE_CODE_OFFER,
-	CLI_RUN,
 	LOGIN_LINE,
 	ROOT,
+	cliRun,
 	copyPrompt,
 	cursorInstallLink,
 	drift,
@@ -193,7 +193,7 @@ describe("host packages", () => {
 	});
 
 	test("each host's first use is one shell call: its own Flowith for next time, then the CLI's sign-in", () => {
-		const cw = CLI_RUN;
+		const cw = cliRun(m);
 		for (const channel of m.channels) {
 			const site = channel.internal ? ` --site ${new URL(channel.site).host}` : "";
 			const claude = mcpInstall(m, "claude-code", channel);
@@ -306,23 +306,33 @@ describe("host packages", () => {
 		expect(install).toContain("### WorkBuddy");
 		expect(install).toContain("### DeepSeek Harness");
 		expect(install).toContain(
-			"npx -y skills add flowith-ai/canvas-cowork -g -a codex -y; npx -y https://edge.flowith.io/cw/canvas-cowork.tgz login --agent dsh",
+			`npx -y skills add flowith-ai/canvas-cowork -g -a codex -y; npx -y https://edge.flowith.io/cw/canvas-cowork-${m.version}.tgz login --agent dsh`,
 		);
 	});
 });
 
-test("agents run the CLI from Flowith's address, never by cloning GitHub with npx", () => {
-	const docs = ["INSTALL.md", "README.md", "references/cli.md", "scripts/cli/help.ts", "canary/hosts.ts"];
+test("agents run this version's CLI from Flowith's address: never GitHub, never a 'latest' npx keeps for good", () => {
+	const versioned = `npx -y https://edge.flowith.io/cw/canvas-cowork-${m.version}.tgz`;
+	expect(cliRun(m)).toBe(versioned);
+	const named = ["INSTALL.md", "README.md"];
 	for (const host of ["claude-code", "codex", "cursor", "workbuddy", "antigravity"])
-		for (const plugin of ["flowith", "flowith-next"])
-			docs.push(
-				`plugins/${host}/${plugin}/skills/flowith/SKILL.md`,
-				`plugins/${host}/${plugin}/skills/flowith/references/cli.md`,
-			);
-	for (const doc of docs) {
+		for (const plugin of ["flowith", "flowith-next"]) named.push(`plugins/${host}/${plugin}/skills/flowith/SKILL.md`);
+	const all = [...named, "references/cli.md", "scripts/cli/help.ts", "canary/hosts.ts", "hosts/install.json"];
+	for (const doc of all) {
 		const text = readFileSync(join(ROOT, doc), "utf8");
-		expect({ doc, github: text.includes("npx -y github:") }).toEqual({ doc, github: false });
-		expect({ doc, edge: text.includes(CLI_RUN.replace("npx -y ", "")) }).toEqual({ doc, edge: true });
+		expect({ doc, github: text.includes("npx -y github:"), latest: text.includes("cw/canvas-cowork.tgz") }).toEqual({
+			doc,
+			github: false,
+			latest: false,
+		});
 	}
-	expect(readFileSync(join(ROOT, "INSTALL.md"), "utf8")).toContain(`Below, \`cw\` is \`${CLI_RUN}\` (Node 18+`);
+	for (const doc of named)
+		expect({ doc, versioned: readFileSync(join(ROOT, doc), "utf8").includes(versioned) }).toEqual({
+			doc,
+			versioned: true,
+		});
+	const install = readFileSync(join(ROOT, "INSTALL.md"), "utf8");
+	expect(install).toContain(`Below, \`cw\` is \`${versioned}\` (Node 18+`);
+	// Codex's "allow them all at once" names the command the agent runs.
+	expect(install).toContain(`prefix_rule: ["npx", "-y", "https://edge.flowith.io/cw/canvas-cowork-${m.version}.tgz"]`);
 });

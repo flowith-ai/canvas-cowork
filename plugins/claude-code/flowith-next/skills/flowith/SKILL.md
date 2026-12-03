@@ -32,8 +32,8 @@ One set of tools behind one Flowith sign-in page, reached two ways:
 2. **The same tools through the CLI**, whenever they aren't: the host hasn't loaded them yet, or they
    need a sign-in this host can't start (it shows "needs authentication" and gives you no tool for it,
    as when an app runs Claude Code without a terminal). Don't stop there: go on with the CLI. It is
-   `npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`
-   stands for it. `cw call <tool> '<json>'` runs any tool below with the same answers (`cw tools` lists them,
+   `npx -y https://edge.flowith.io/cw/canvas-cowork.tgz <command>` (Node 18+). Below, `cw` stands
+   for it. `cw call <tool> '<json>'` runs any tool below with the same answers (`cw tools` lists them,
    their input, and what the server tells every agent first); its own commands cover what happens on this
    computer (a folder synced with the canvas, files saved here). Every command and its output:
    [references/cli.md](references/cli.md).

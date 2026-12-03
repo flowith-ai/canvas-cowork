@@ -3,6 +3,18 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.1 — 2026-12-03
+
+The CLI from Flowith's own address. Agents ran it with `npx -y github:flowith-ai/canvas-cowork`, which clones the
+repository with git: slow, and it fails where GitHub is out of reach or git isn't installed (Koho, 12-03).
+
+- **Changed:** INSTALL.md, README, the plugins' skills and `help` run the CLI as
+  `npx -y https://edge.flowith.io/cw/canvas-cowork.tgz` (Node 18+), the latest release's package, served from
+  Flowith's domain and cached at the edge; npx takes the new one when a release replaces it. With Bun and no Node:
+  `bunx -p https://edge.flowith.io/cw/canvas-cowork.tgz canvas-cowork`. `npx -y github:flowith-ai/canvas-cowork` still
+  works.
+- **Changed:** the daily canary runs the CLI from the same address.
+
 ## 2.3.0 — 2026-12-03
 
 The CLI on the Node people have. It ran only on Node 22.18 or later (it ran its TypeScript as it is), so an agent on a

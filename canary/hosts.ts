@@ -6,7 +6,7 @@
  *
  *   claude   Claude Code with no terminal: `claude -p`, the way the Agent SDK and apps like T3 Code run it
  *   codex    Codex: `codex exec`
- *   cli      the plain CLI, no model: `npx -y github:flowith-ai/canvas-cowork login`, then `call list_canvases`
+ *   cli      the plain CLI, no model: `npx -y https://edge.flowith.io/cw/canvas-cowork.tgz login`, then `call list_canvases`
  *
  *   node canary/hosts.ts [--hosts claude,codex,cli] [--target flowith|next-gen] [--account-file <path>]
  *                        [--email <name>@flowith.cc] [--out <dir>] [--timeout-min 12] [--json]
@@ -64,7 +64,8 @@ export type TargetName = keyof typeof TARGETS;
 
 const SUPABASE_URL = "https://aibdxsebwhalbnugsqel.supabase.co";
 const SUPABASE_KEY = "sb_publishable_qPCinc8LE8ChpdT7Pf79tQ_eryz5udr";
-const CLI = "github:flowith-ai/canvas-cowork";
+/** The package users run (hosts/generate.ts CLI_PACKAGE). */
+const CLI = "https://edge.flowith.io/cw/canvas-cowork.tgz";
 /** The name the plain CLI signs in as (the Allow page shows it). */
 export const CLI_AGENT = "Flowith Host Canary";
 /** Nothing in a host may reach LaunchServices, so no browser of this computer opens (codex `mcp login` would). */

@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
 	CLAUDE_CODE_OFFER,
+	CLI_RUN,
 	LOGIN_LINE,
 	ROOT,
 	copyPrompt,
@@ -192,7 +193,7 @@ describe("host packages", () => {
 	});
 
 	test("each host's first use is one shell call: its own Flowith for next time, then the CLI's sign-in", () => {
-		const cw = `npx -y github:${m.repository.github}`;
+		const cw = CLI_RUN;
 		for (const channel of m.channels) {
 			const site = channel.internal ? ` --site ${new URL(channel.site).host}` : "";
 			const claude = mcpInstall(m, "claude-code", channel);
@@ -305,7 +306,23 @@ describe("host packages", () => {
 		expect(install).toContain("### WorkBuddy");
 		expect(install).toContain("### DeepSeek Harness");
 		expect(install).toContain(
-			"npx -y skills add flowith-ai/canvas-cowork -g -a codex -y; npx -y github:flowith-ai/canvas-cowork login --agent dsh",
+			"npx -y skills add flowith-ai/canvas-cowork -g -a codex -y; npx -y https://edge.flowith.io/cw/canvas-cowork.tgz login --agent dsh",
 		);
 	});
+});
+
+test("agents run the CLI from Flowith's address, never by cloning GitHub with npx", () => {
+	const docs = ["INSTALL.md", "README.md", "references/cli.md", "scripts/cli/help.ts", "canary/hosts.ts"];
+	for (const host of ["claude-code", "codex", "cursor", "workbuddy", "antigravity"])
+		for (const plugin of ["flowith", "flowith-next"])
+			docs.push(
+				`plugins/${host}/${plugin}/skills/flowith/SKILL.md`,
+				`plugins/${host}/${plugin}/skills/flowith/references/cli.md`,
+			);
+	for (const doc of docs) {
+		const text = readFileSync(join(ROOT, doc), "utf8");
+		expect({ doc, github: text.includes("npx -y github:") }).toEqual({ doc, github: false });
+		expect({ doc, edge: text.includes(CLI_RUN.replace("npx -y ", "")) }).toEqual({ doc, edge: true });
+	}
+	expect(readFileSync(join(ROOT, "INSTALL.md"), "utf8")).toContain(`Below, \`cw\` is \`${CLI_RUN}\` (Node 18+`);
 });

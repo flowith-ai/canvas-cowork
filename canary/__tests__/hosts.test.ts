@@ -92,7 +92,7 @@ describe("reading transcripts", () => {
 						{
 							type: "tool_use",
 							id: "a",
-							input: { command: "npx -y github:flowith-ai/canvas-cowork login --agent claude-code" },
+							input: { command: "npx -y https://edge.flowith.io/cw/canvas-cowork.tgz login --agent claude-code" },
 						},
 					],
 				},
@@ -112,7 +112,9 @@ describe("reading transcripts", () => {
 						{
 							type: "tool_use",
 							id: "b",
-							input: { command: `npx -y github:flowith-ai/canvas-cowork call list_canvases '{"limit": 5}'` },
+							input: {
+								command: `npx -y https://edge.flowith.io/cw/canvas-cowork.tgz call list_canvases '{"limit": 5}'`,
+							},
 						},
 					],
 				},
@@ -159,7 +161,7 @@ describe("reading transcripts", () => {
 				type: "item.completed",
 				item: {
 					type: "command_execution",
-					command: "bash -lc 'npx -y github:flowith-ai/canvas-cowork call list_canvases'",
+					command: "bash -lc 'npx -y https://edge.flowith.io/cw/canvas-cowork.tgz call list_canvases'",
 					aggregated_output: "Not signed in",
 					exit_code: 1,
 				},
@@ -172,7 +174,7 @@ describe("reading transcripts", () => {
 				type: "item.completed",
 				item: {
 					type: "command_execution",
-					command: "bash -lc 'npx -y github:flowith-ai/canvas-cowork call list_canvases'",
+					command: "bash -lc 'npx -y https://edge.flowith.io/cw/canvas-cowork.tgz call list_canvases'",
 					aggregated_output: list,
 					exit_code: 0,
 				},

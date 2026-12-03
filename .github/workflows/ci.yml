@@ -1,5 +1,6 @@
 # Every change is checked before it reaches main: users install straight from main (the Claude Code and Codex
-# marketplaces, `npx skills add`, `npx github:flowith-ai/canvas-cowork`), so main is the release.
+# marketplaces, `npx skills add`), and a version change on main releases the CLI they run with npx
+# (release.yml; edge.flowith.io/cw serves it), so main is the release.
 name: ci
 
 on:

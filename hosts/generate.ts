@@ -142,7 +142,15 @@ export const TEMPLATES_TRIGGER =
  */
 const SKILL_CLI =
 	"`node dist/canvas-cowork.mjs <command>` in this skill's folder (Node 18+, or `bun`). Below, `cw` stands\n   for it.";
-const PLUGIN_CLI = "`npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`\n   stands for it.";
+/**
+ * Where the CLI's package is: the release tarball on Flowith's own domain (flo-workers routers/cw-package.ts serves
+ * the latest GitHub release's canvas-cowork.tgz from Cloudflare's edge). It needs no git and no GitHub, runs on Node
+ * 18+, and npx fetches the new one when a release replaces it.
+ */
+export const CLI_PACKAGE = "https://edge.flowith.io/cw/canvas-cowork.tgz";
+/** The CLI with nothing installed: how INSTALL.md, README and a plugin's skills run it. */
+export const CLI_RUN = `npx -y ${CLI_PACKAGE}`;
+const PLUGIN_CLI = `\`${CLI_RUN} <command>\` (Node 18+). Below, \`cw\` stands\n   for it.`;
 
 /** The skill's front matter `description: >` block with `line` added at its end, wrapped as its lines are. */
 function withDescriptionLine(source: string, line: string): string {
@@ -233,7 +241,7 @@ welcome: check the connection as in step 1, then do that task with the \`${m.ski
 1. Check the connection with a real read: \`list_canvases { limit: 5 }\`. The first call may open ${m.displayName} in the
    browser; it connects by itself or the user signs in if asked and clicks **Allow** once. Don't say it works before
    that read answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the
-   CLI, which stays signed in on this computer: \`${cliRun(m)} call list_canvases '{"limit": 5}'\` (when it
+   CLI, which stays signed in on this computer: \`${CLI_RUN} call list_canvases '{"limit": 5}'\` (when it
    says to, \`login --agent <your app>\` first; the skill says how). Neither works: follow
    https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
 2. Call \`get_started { locale }\` with the user's language (\`en\`, \`zh\`; for another language take \`en\` and
@@ -589,7 +597,7 @@ function installJson(m: Manifest): string {
 						displayName: host.displayName,
 						copyPrompt: copyPrompt(m, channel, host),
 						mcp: mcpInstall(m, host.id, channel),
-						cli: { commands: [cliInstall(m, host) ?? `npx -y github:${m.repository.github} login`] },
+						cli: { commands: [cliInstall(m, host) ?? `${CLI_RUN} login`] },
 					},
 				]),
 			),
@@ -600,9 +608,6 @@ function installJson(m: Manifest): string {
 // ---------- docs ----------
 
 const fence = (lines: string[]) => ["```bash", ...lines, "```"].join("\n");
-
-/** The CLI with no install: how INSTALL.md and a plugin's skills run it. */
-const cliRun = (m: Manifest) => `npx -y github:${m.repository.github}`;
 
 /** Each host's name for the CLI (cli/output.ts agentName, lib/oauth.ts AGENT_NAMES): the agent the Allow page names. */
 const CLI_AGENT: Record<Host["id"], string> = {
@@ -618,8 +623,8 @@ const CLI_AGENT: Record<Host["id"], string> = {
 export const LOGIN_LINE = `"I've opened Flowith in your browser. If it asks, sign in and click Allow; I'll carry on by myself."`;
 
 /** The CLI's sign-in for a channel, as a host names itself. */
-const loginCommand = (m: Manifest, channel: Channel, agent: string) =>
-	`${cliRun(m)} login${channel.internal ? ` --site ${hostOf(channel.site)}` : ""} --agent ${agent}`;
+const loginCommand = (channel: Channel, agent: string) =>
+	`${CLI_RUN} login${channel.internal ? ` --site ${hostOf(channel.site)}` : ""} --agent ${agent}`;
 
 /**
  * A host's first call: what adds Flowith to it for next time, then the CLI's sign-in, in one shell call (one
@@ -628,7 +633,7 @@ const loginCommand = (m: Manifest, channel: Channel, agent: string) =>
  */
 export function firstCall(m: Manifest, host: Host["id"], channel: Channel): string {
 	const install = mcpInstall(m, host, channel);
-	const login = loginCommand(m, channel, CLI_AGENT[host]);
+	const login = loginCommand(channel, CLI_AGENT[host]);
 	switch (host) {
 		case "claude-code":
 			return oneCall([...install.commands, login]);
@@ -648,7 +653,7 @@ export function firstCall(m: Manifest, host: Host["id"], channel: Channel): stri
 /** INSTALL.md's per-host part: the first call, and what each host does with its own connection next time. */
 function hostSection(m: Manifest, channel: Channel): string {
 	const site = hostOf(channel.site);
-	const cw = cliRun(m);
+	const cw = CLI_RUN;
 	const parts: string[] = [];
 	for (const host of m.hosts) {
 		const install = mcpInstall(m, host.id, channel);
@@ -693,7 +698,7 @@ function hostSection(m: Manifest, channel: Channel): string {
 	}
 	parts.push(
 		"### Any other agent\n",
-		fence([loginCommand(m, channel, "'<your name>'")]),
+		fence([loginCommand(channel, "'<your name>'")]),
 		"",
 		`Your app's name in \`--agent\` (it is what the Allow page shows). For next time: where your app can add a remote MCP server, add a Streamable HTTP server named \`${channel.id}\` at \`${channel.mcpUrl}\` with its own command or settings (it signs in on first use, on ${site}); where it reads skills from a folder [the skills CLI](https://github.com/vercel-labs/skills/blob/main/docs/agents.md) knows, \`npx -y skills add ${m.repository.github} -g -a <its id> -y\` (never without \`-a\`: that installs for every agent on the computer). Neither: nothing to do, the CLI stays signed in.`,
 	);
@@ -702,9 +707,9 @@ function hostSection(m: Manifest, channel: Channel): string {
 
 /** INSTALL.md's way in: the same for every host (Koho 12-03: every agent's first use goes through the CLI). */
 function connectSection(m: Manifest, channel: Channel, next: Channel[]): string {
-	const cw = cliRun(m);
+	const cw = CLI_RUN;
 	return [
-		`Every app does this the same way: connect with Flowith's CLI in your shell, do the user's task with it in this conversation, and in the same call add Flowith to this app for next time. Below, \`cw\` is \`${cw}\` (Node 22.18+; it installs nothing and keeps only its sign-in, in \`~/.flowith\`).`,
+		`Every app does this the same way: connect with Flowith's CLI in your shell, do the user's task with it in this conversation, and in the same call add Flowith to this app for next time. Below, \`cw\` is \`${cw}\` (Node 18+; it installs nothing and keeps only its sign-in, in \`~/.flowith\`).`,
 		"",
 		"```text",
 		`1. Connect: run your app's call below as ONE shell call (one approval), in the background where your shell can. It adds Flowith to this app for next time (a few seconds), then \`cw login\` opens Flowith in the browser and ends by itself once the user is connected. In the same reply, tell the user in one line, in their language: ${LOGIN_LINE} If login printed a link and a code instead (the browser isn't on this computer), tell them: "Open <link> on any device, type <code>, and click Allow." Then write nothing until it ends.`,
@@ -774,7 +779,7 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 		].join("\n");
 
 	const readmeInstall = [
-		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${cliRun(m)}\`, Node 18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
+		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${CLI_RUN}\`, Node 18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
 		"",
 		"In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:",
 		"",

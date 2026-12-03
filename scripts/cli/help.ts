@@ -4,7 +4,11 @@ export const HELP = `canvas-cowork — work on a Flowith 3.0 canvas. Every card 
 
   node scripts/index.ts <command> [args] [--flags]      (or bun scripts/index.ts, or npx -y github:flowith-ai/canvas-cowork)
 
-SET UP      login [--site flowith.io] [--no-open] · whoami · credits · spent [--since 30m] · logout
+SET UP      login [--agent claude-code] [--site flowith.io] [--no-open] [--code]   Flowith's sign-in page in the browser:
+            one click on Allow (none when allowed lately); a link and a code only when the browser is elsewhere
+            whoami · credits · spent [--since 30m] · logout
+FLOWITH     tools [tool…]                Flowith's hosted tools (the ones an app's own Flowith connection has), their input
+            call <tool> '{"arg": …}'     run one, answered as the tool answers (- reads the JSON from stdin)
 CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · rename canvas "title"
             open [--handoff]              open in the default browser, or return the URL for the agent's browser
 SEE         look [words] [--kind image] [--status running] [--by codex]  card refs, placement and links

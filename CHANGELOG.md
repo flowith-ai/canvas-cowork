@@ -3,6 +3,11 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.2.1 — 2026-12-03
+
+- **Fixed:** `help` lists `tools` and `call`, and `login`'s `--agent` and `--code`: 2.2.0 shipped them without a line
+  there, where an agent looks first. A test now fails when a command is missing from `help`.
+
 ## 2.2.0 — 2026-12-03
 
 One way in for every agent. An app that runs Claude Code without a terminal (T3 Code, 12-03) installed the plugin and

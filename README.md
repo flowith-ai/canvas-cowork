@@ -53,7 +53,7 @@ In the same step it adds Flowith to your app, so the next conversation has its t
 |---|---|
 | Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith` |
 | Codex | `codex plugin marketplace add flowith-ai/canvas-cowork`<br>`codex plugin add flowith@flowith`<br>`codex mcp login flowith` |
-| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMi4wIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>and the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
+| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMi4xIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>and the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
 | Antigravity | `agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith` |
 | WorkBuddy | the `flowith` entry in `~/.workbuddy/mcp.json` (INSTALL.md)<br>and the skill, into `~/.workbuddy/skills/flowith` (INSTALL.md) |
 | DeepSeek Harness | `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skill; it keeps using the CLI) |

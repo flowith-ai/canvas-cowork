@@ -4,7 +4,9 @@ import { cardsFrom, findCard, readableError, type FlowNodeRow } from "../lib/des
 import { imageRequest, nameReferences, resultOf, titleFrom, videoRequest, type Ref } from "../lib/generate.ts";
 import { imageSize } from "../lib/media.ts";
 import { klingReferenceName, seedanceReferenceName } from "../lib/reference-names.ts";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "../cli/args.ts";
+import { HELP } from "../cli/help.ts";
 import { agentName } from "../cli/output.ts";
 import { agentDisplayName, landingPage } from "../lib/oauth.ts";
 import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
@@ -520,5 +522,23 @@ describe("signing in", () => {
 		expect(mcpUrlFor("https://flowith.io")).toBe("https://agent.flowith.io/mcp");
 		expect(mcpUrlFor("next-gen.flowith.io")).toBe("https://flowith-creator-agent-preview.fly.dev/mcp");
 		expect(mcpUrlFor("https://beta.flowith.io")).toBeUndefined();
+	});
+});
+
+describe("help", () => {
+	// `help` is how an agent finds a command: `tools` and `call` shipped without a line there (2.2.0).
+	test("names every command, aliases aside", () => {
+		const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+		const block = source.slice(
+			source.indexOf("const COMMANDS"),
+			source.indexOf("\n};", source.indexOf("const COMMANDS")),
+		);
+		const commands = [...block.matchAll(/^\t"?([\w-]+)"?:/gm)].map(([, name]) => name!);
+		expect(commands).toContain("call");
+		const aliases = ["status", "list", "switch"];
+		const missing = commands.filter(
+			(name) => !aliases.includes(name) && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(HELP),
+		);
+		expect(missing).toEqual([]);
 	});
 });

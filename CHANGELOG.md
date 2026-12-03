@@ -3,6 +3,22 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.1.4 — 2026-12-03
+
+The skill's words only. DK found agents in canvas cowork still making sound with Seed Audio 1.0, unaware of Seed Audio
+1.5 (released 2026-12-02), which dubs a whole clip, up to 6 minutes, from its picture. Flowith's `generate_audio` now
+runs Seed Audio 1.5 on flowith.io and takes the clip (`video`) and the characters' voices (`voices`); Seed Audio 1.0 is
+retired everywhere (Koho, 2026-12-03).
+
+- **Added:** the skill teaches sound for a clip the user has (配音, 配乐): `generate_audio` with `video` gives one track
+  that follows the clip's picture and timing, with `voices` (up to 6 audio cards, 2–30 s each) for the characters'
+  voices. Every spoken line goes in quotes or the call is refused; `[0.0s:2.0s]` pins a sound to a moment; the track
+  lands beside the clip, not mixed into it.
+- **Changed:** `references/models.md`'s Sound section leads with `generate_audio` (Seed Audio 1.5, about 23 credits a
+  second with a clip, 3.8 without), then the CLI's voice and music models, which don't have Seed Audio yet.
+- **Added:** `references/prompting.md` has a Sound section (quoted lines with speakers, time ranges, a short script for
+  longer pieces, one track per call), and `references/workflows.md` a recipe, "Dub or score a clip".
+
 ## 2.1.3 — 2026-12-02
 
 Cursor's and WorkBuddy's install steps. Both install only Flowith's MCP server (a link, a config entry), so their agents

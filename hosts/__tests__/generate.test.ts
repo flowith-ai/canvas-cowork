@@ -215,9 +215,11 @@ describe("host packages", () => {
 		expect(install).toContain("If it asks, sign in and click Allow");
 		// The sign-in step never tells the user to click Allow before the page asks: a fresh copy needs no click.
 		expect(install).not.toContain("click Allow there (sign up first");
-		// Nothing between the paste and the result: no reload, new thread or pasted code.
+		// Nothing between the paste and the result: no reload, new thread or pasted code (only where Node can't run the CLI).
+		const way = install.slice(0, install.indexOf("## When something fails"));
+		expect(way.length).toBeGreaterThan(1000);
 		for (const step of ["Type /reload-plugins", "create_thread", "complete_authentication"])
-			expect(install).not.toContain(step);
+			expect(way).not.toContain(step);
 	});
 
 	// The first install on flowith.io (2026-12-02): outside auto mode Claude Code asks before each tool the first time.

@@ -178,9 +178,23 @@ numbered, and "reply with a number, or say what to make":
 
 ## When something fails
 
-- **`npx` or Node isn't found, or Node is older than 22.18**: ask the user, in one line, to install a
-  current Node (nodejs.org), or use `bunx github:flowith-ai/canvas-cowork` where Bun is. Your app's own
-  commands (`claude`, `codex`, `agy`) missing only skips the next-time part: carry on.
+- **No usable Node** (`npx` isn't found, or the CLI says Node is older than 22.18), and no Bun
+  (`bunx github:flowith-ai/canvas-cowork login …` works the same where it is): don't send the user off to
+  install anything. Your call already added Flowith to your app, so finish with the app's own sign-in:
+  - Claude Code: tell the user in one line "Type /reload-plugins and I'll open the sign-in page", and in
+    the same reply call Bash with run_in_background: true and `sleep 10` (it is what wakes you after
+    they type it; again, silently, until the server's `authenticate` tool is there, up to 5 minutes). Call
+    `authenticate`, open the link it answers (`open '<link>'`), send your one line, wait until
+    `claude mcp list` shows the server Connected, then do the task with the tools here.
+  - Codex: `codex mcp login flowith` (escalated, 10-minute timeout), then `create_thread` with the user's
+    request word for word, plus "Flowith is installed and signed in; check with list_canvases, then do
+    this." The tools load only in a new thread.
+  - Cursor, WorkBuddy: add the server entry now (your app's section), then one line: "Connect Flowith in
+    the MCP settings, then start a new chat and paste: <their task>". Antigravity: one line: "Start a
+    new conversation and paste: <their task>".
+  - DeepSeek Harness and any other agent: one line asking the user to install a current Node
+    (nodejs.org), then go on.
+  Your app's own commands (`claude`, `codex`, `agy`) missing only skips the next-time part: carry on.
 - **Network errors** (timeouts, TLS, DNS, proxy): retry once; if the user has a local proxy, retry through
   it. Don't leave a proxy configured afterwards.
 - **Sign-in didn't complete** (the user closed the page, or `login` timed out after 10 minutes): run

@@ -3,6 +3,39 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.3 — 2026-12-03
+
+One way to do each thing. The CLI made and changed cards with code of its own (the canvas's routes, its own placement,
+prices, reference names and retry claims) beside Flowith's hosted tools, which Flo and every app's own Flowith
+connection use: two answers to one ask, and a fix landing in only one of them. Now every command that makes or changes
+something is a call of those tools, so its prices, refusals, placement and cards are theirs; what the tools lacked was
+added to them (Koho, 12-03).
+
+- **Changed:** `image`, `edit`, `vary`, `retry`, `video`, `text`, `speech`, `music`, `upscale`, `cutout`, `expand`,
+  `wait`, `look`, `read`, `canvases`, `new`, `credits`, `add`, `note`, `write`, `rename`, `group`, `ungroup`, `link`,
+  `unlink`, `copy`, `delete`, `move`, `arrange`, `tidy`, `selection`, `focus` and the canvas tools (`split`, `angles`,
+  `relight`, `lipsync`, `motion`, `soundtrack`, `breakdown`, `character`, `cut`, `stage`, `shoot`, `do`) each run
+  their hosted tool; references/cli.md names it beside each command. A making command prints
+  `{canvas, url, tool, cards}`, each card the tool's own answer, and exits 1 when one made nothing.
+- **Changed:** a card is named by its path in the canvas folder, its ref or its title. `look` and `read` print the
+  tools' own text (paths, not refs) unless `--json`.
+- **Changed:** work above the user's ask-above limit stops with `needs_budget` and its price; once they agree,
+  `call open_budget` and run it again with the new `--budget <id>`. `--dry-run` shows the calls a command would make
+  and their price (`quote_plan`).
+- **Changed:** `speech` and `music` are Seed Audio 1.5 (`generate_audio`): `--voice` is a sound card to speak in, and
+  `--model`, `--language` and ElevenLabs voice ids are gone.
+- **Changed:** `retry` of a picture or text card makes it again beside the failed one; a clip is retried in place by
+  the open canvas. `upscale --to` takes 2k, 4k or a scale such as `2x` for a picture.
+- **Changed:** steps the open canvas runs (selection, focus, layout, card tools) go through the hosted tools from every
+  sign-in, a code login's too, and answer `needs_canvas` with a link to open when no canvas is.
+- **Added:** `--budget <id>` on every paid command. Flowith's tools gain `generate_video`'s `draft` and
+  `rename_canvas` (creater-agent #474, #478); until a site's tools list them, `video --draft` and `rename canvas` keep
+  their old way, as does extending or editing a clip with Gemini Omni, which no tool runs yet.
+- **Changed:** `soundtrack <clip> "the music"` or `--voice "the words"`: the tool needs the words, and music runs as
+  its plan, then the plan's run. `wait` takes the task ids canvas steps answer (`mcp_canvas_…`).
+- **Removed:** `read --full`, `upscale --quality`, and the CLI's own retry claims and browser relay with their errors
+  (`NOT_SENT`, `CANVAS_NOT_OPEN`, `REALTIME_UNAVAILABLE`).
+
 ## 2.3.2 — 2026-12-03
 
 - **Fixed:** the CLI's address names its version: `npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.2.tgz`.

@@ -23,23 +23,22 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 | `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login --agent <your app>` (it opens Flowith; the user clicks Allow if asked) |
 | `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes; 2.5 with a code) | Run `login` again and send your one line again |
 | `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's realtime service, which carries it back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
-| `CANVAS_NOT_OPEN` | No browser acknowledged the operation | Open the reported canvas in the browser that approved `login`. Inspect the canvas before resending an operation that could create cards or spend credits |
-| `REALTIME_UNAVAILABLE` | The CLI could not connect to the browser's relay | Check network access to Flowith Realtime. `cw look` and other direct commands can still work |
-| `CANVAS_ERROR` | The canvas refused the operation (wrong card kind, still generating…) | Read the message; `cw look` |
+| `status: "needs_canvas"` | A step the open canvas runs (selection, focus, layout, card tools), and no canvas open | Open the answer's `handoffUrl` (or `url`) in a browser, wait a few seconds, run the command again |
+| `status: "needs_budget"` / `"over_budget"` | Above the user's ask-above limit, or above the budget passed; nothing was made | Tell the user the price; on a yes, `cw call open_budget '{"credits": …, "label": "…"}'` and run the command again with `--budget <budgetId>` |
+| `status: "needs_top_up"` / `"not_started"` | Their credits or plan can't pay for it; nothing was placed or charged | Pass on the `message` with its link; don't switch models silently |
+| `status: "refused"` | The tool refused the call (wrong card kind, a reference name it wasn't sent, a value the model doesn't offer…) | Its `message` says why; `cw look`, `cw models <id>` |
 | `CANVAS_SITE_MISMATCH` | A canvas URL belongs to a different site than the active sign-in | Use the session for that site, for example with its own `FLOWITH_HOME` |
 | `LOGIN_DENIED` | The user clicked Deny | Ask before trying again |
 | `NO_CANVAS` | No canvas chosen | `cw use <ref|title|url>` or `cw new "title"` (generation commands create one when none is active) |
-| `NOT_FOUND` / `AMBIGUOUS` | A card or canvas ref didn't match exactly one | `cw look` / `cw canvases` and use the 8-hex ref |
+| `NOT_FOUND` / `AMBIGUOUS` | A card or canvas name didn't match exactly one | `cw look` / `cw canvases`, and name it by its path (or the 8-hex ref) |
 | `INVALID_PARAM` | A value the model doesn't offer (ratio, size, duration, frames + refs…) | The message lists what is allowed; `cw models <id>` |
 | `INVALID_MODEL` | Not a model of that kind | `cw models image|video|text|audio` |
 | `NO_CREDITS` | Not enough credits, or the plan's credits don't cover that model tier | Tell the user (https://flowith.io/pricing); don't switch models silently |
 | `MODEL_LOCKED` | The model needs a higher plan | Tell the user; offer a standard model |
 | `RATE_LIMITED` | Too many requests | Wait a minute; batch prompts in one call |
-| `GENERATION_FAILED` / `CONTENT_POLICY` / `INVALID_INPUT` | The provider refused or failed (credits are refunded) | The card's `error` says why (`cw read <ref>`). Transient ("Workflow delivery failed", timeouts): `cw retry <ref>`. Refusals: rephrase, another reference, or another model |
-| `TIMEOUT` | The browser acknowledged the command and the result did not arrive in time | Inspect the reported canvas and use `cw wait <ref>` for any result cards it created before considering a retry |
-| `SENT_UNKNOWN` (a card's `code`) | The request went out but no answer came back (network, gateway timeout): Flowith may have taken it | `cw wait <ref>`: it finishes if it was taken. `cw retry <ref>` sends it again only once the canvas's charges show it never arrived (it says when) |
-| `NOT_SENT` (a card's `code`) | A `retry` claimed the card but its request never went (the claim's answer was lost) | `cw retry <ref>` sends it; don't wait on it |
-| `BUSY` | The card is still generating (or its last send may still be on its way), or another `retry` (on another machine) ran it first, or it changed while the command ran | `cw wait <ref>` or `cw look`; don't send it again |
+| `status: "failed"` | The provider refused or failed (credits are refunded) | Its `message` says why (`cw read <card>` too). Transient ("Workflow delivery failed", timeouts): `cw retry <card>`. Refusals: rephrase, another reference, or another model |
+| `TIMEOUT` | The wait ran out (`--timeout`) before the result; it keeps running on Flowith | `cw wait <taskId>` (or `cw wait <card>`); don't send it again |
+| `SENT_UNKNOWN` / `BUSY` | Only `video --draft` while Flowith's hosted tools lack draft mode, which the CLI still sends itself: the send got no answer, or the card is still on its way | `cw wait <card>`; don't send it again |
 | `FOLDER_NOT_EMPTY` | `sync`: the directory has files and was never synced, and the canvas folder has files too | Sync into an empty directory, then copy yours in |
 | `FOLDER_CANVAS_MISMATCH` | `sync`: the directory is kept in step with another canvas's folder | Use another directory, or `--canvas` that canvas |
 | `FOLDER_STATE_INVALID` | `sync`: the directory's `.flowith-folder.json` is damaged | Move it away and sync into an empty directory |
@@ -63,9 +62,6 @@ Other things worth knowing:
 - **Several machines / accounts**: `FLOWITH_HOME=/path` keeps a separate session. `login --site <host>`
   (e.g. `next-gen.flowith.io`) signs in to another Flowith site and every later command follows that
   session (default https://flowith.io; `FLOWITH_URL` can select the site per shell).
-- **Retry says a card changed**: another `retry` (another machine), an edit or its result came in after it
-  was read. Run `look` again. Retries from this CLI are claimed in Flowith; a retry clicked on the page
-  or from an older canvas-cowork isn't, so don't retry one card from both at once.
 - Session and caches live in `~/.flowith/` (`canvas-session.json`, mode 600, holds the login token —
   never print or share it). The CLI gets a sign-in of its own (it never shares the browser's), so it can
   renew itself without signing the browser out. `logout` ends that sign-in and forgets it here;

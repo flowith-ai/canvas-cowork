@@ -1,520 +1,629 @@
-/** Making cards: pictures, clips, text, voice and music, their variations and edits, and the canvas's image tools. */
+/**
+ * Making cards through Flowith's hosted tools: pictures, clips, text, voice and music, their variations, edits and
+ * retries, and the canvas's picture and clip tools. Each command is one or more tool calls with the same prices and
+ * answers as a host's own Flowith connection; it waits for what they started (get_task) unless --no-wait.
+ */
 
-import { type Args, flag, flags, has, num, parseArgs } from "../cli/args.ts";
-import {
-	anchorOf,
-	canvasOf,
-	catalogOf,
-	context,
-	finish,
-	intoOf,
-	noteData,
-	sendAll,
-	timeoutOf,
-	toRef,
-	toRefs,
-	waitAndReport,
-} from "../cli/context.ts";
+import { type Args, flag, flags, has, num } from "../cli/args.ts";
 import { log, mode, out } from "../cli/output.ts";
-import { AUDIO_MODELS, atRate, estimateCredits, memberRates, resolveModel } from "../lib/catalog.ts";
-import { type Card, cardsFrom, fetchRowsById, findCard, obj, readCanvas, str } from "../lib/desk.ts";
-import {
-	hasHan,
-	imageCardData,
-	type ImageJob,
-	imageRequest,
-	type Ref,
-	resultOf,
-	textCardData,
-	type TextJob,
-	textRequest,
-	titleFrom,
-	videoCardData,
-	type VideoJob,
-	videoRequest,
-} from "../lib/generate.ts";
+import { type Card, readCanvas } from "../lib/desk.ts";
+import { moveInto, nameFromTitle } from "../lib/folder-cards.ts";
 import { CliError } from "../lib/http.ts";
-import { cutout, expand, makeSound, upscaleImage, upscaleVideo } from "../lib/tools.ts";
-import { videoPrice } from "../lib/video-cost.ts";
-import { cardSize, type NewCard, placeCards } from "../lib/write.ts";
-import { requestTemplate } from "./retry.ts";
+import { cmdVideoOnPage } from "./draft.ts";
+import {
+	type Answer,
+	budgetOf,
+	type Canvas,
+	canvasFor,
+	cardsOf,
+	entryOf,
+	hosted,
+	isGoing,
+	stopped,
+	takes,
+	titleFrom,
+	waitSeconds,
+	waitTask,
+} from "./hosted.ts";
 
-async function prepare(a: Args, firstPrompt: string) {
-	const ctx = await context(a);
-	const canvas = await canvasOf(ctx, a, { create: titleFrom(firstPrompt, 24) });
-	const [cards, catalog] = await Promise.all([
-		canvas.created && mode.dryRun ? ([] as Card[]) : readCanvas(ctx.api, canvas.id),
-		catalogOf(ctx),
-	]);
-	return { ctx, canvas, cards, catalog };
+/** One tool call a command makes, and how quote_plan prices it (none: priced when it runs). */
+export interface Call {
+	tool: string;
+	args: Record<string, unknown>;
+	step?: Record<string, unknown>;
 }
 
-export async function cmdImage(a: Args, base?: { source: Card }) {
-	// edit <card> "change A" "change B": one new picture per change, all from the same card.
-	const prompts = (base ? a.pos.slice(1) : a.pos).map((p) => p.trim()).filter(Boolean);
-	if (!prompts.length || !prompts[0])
-		throw new CliError(base ? 'edit <card> "what to change"' : 'image "prompt" ["prompt" …]', "INVALID_PARAM");
-	const { ctx, canvas, cards, catalog } = await prepare(a, prompts[0]!);
-	// --model a,b,c: the same prompt on several models (a comparison), one card each.
-	const wanted = flags(a, "model");
-	const models = (wanted.length ? wanted : [undefined]).map((w) => resolveModel(catalog, "image", w));
-	const modelId = models.map((m) => m.id).join(", ");
-	// Asked alongside the references: what this canvas's payer pays on each model (their member discounts).
-	const rates = memberRates(ctx.api, canvas.teamId);
-	const extraRefs = await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun);
-	const sourceRef: Ref[] = base
-		? [{ url: base.source.url!, name: base.source.title ?? base.source.ref, media: "image", card: base.source }]
-		: [];
-	const refs = [...sourceRef, ...extraRefs];
-	const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
-	const jobs: ImageJob[] = prompts.flatMap((p) =>
-		models.flatMap(({ id, model }) =>
-			Array.from({ length: n }, () => ({
-				prompt: p,
-				modelId: id,
-				model,
-				ratio: flag(a, "ratio") ?? (base ? base.source.ratio : undefined),
-				size: flag(a, "size"),
-				quality: flag(a, "quality"),
-				transparent: has(a, "transparent"),
-				refs,
-			})),
-		),
-	);
-	const built = jobs.map((j) => imageRequest(j, "00000000-0000-0000-0000-000000000000", canvas.id));
-	const rate = await rates;
-	const estimates = jobs.map((j, i) => {
-		const body = built[i]!.body as { quality?: string; aspect_ratio?: string; image_size?: string };
-		const pixels = /^\d+x\d+$/.test(body.aspect_ratio ?? "") ? body.aspect_ratio : undefined;
-		const list = estimateCredits(j.model, {
-			quality: body.quality,
-			pixels,
-			size: body.image_size,
-			refs: j.refs.length,
+const defined = (fields: Record<string, unknown>) =>
+	Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value !== ""));
+
+/** The work an answer started: its taskId, or each model's (generate_text answers a task per model). */
+function unitsOf(answer: Answer): Answer[] {
+	const body = answer.answer as { status?: string; tasks?: Array<Record<string, unknown>> } | null;
+	if (!answer.isError && Array.isArray(body?.tasks))
+		return body.tasks.map((task) => ({ answer: { status: body.status, ...task } }));
+	return [answer];
+}
+
+const taskIdOf = (answer: Answer) => {
+	const id = (answer.answer as { taskId?: unknown } | null)?.taskId;
+	return typeof id === "string" ? id : undefined;
+};
+const cardRefOf = (answer: Answer) => {
+	const card = (answer.answer as { card?: unknown } | null)?.card;
+	return typeof card === "string" ? card : undefined;
+};
+
+/**
+ * Runs a command's calls on the canvas: each in turn (a price to agree to, a top-up or a refusal stops the rest, which
+ * would be answered the same), then waits for everything they started, moves the results into a group when --group or
+ * --into asks, and prints one answer: `{canvas, url, tool, cards: [each result as its tool answers it], group?, next?}`.
+ * Exits 1 when anything made nothing. --dry-run: the calls and their price (quote_plan); nothing is sent.
+ */
+export async function runCalls(a: Args, c: Canvas, calls: Call[], seconds: number) {
+	const tool = [...new Set(calls.map((call) => call.tool))].join(", ");
+	if (mode.dryRun) {
+		const steps = calls.flatMap((call) => (call.step ? [call.step] : []));
+		const quote = steps.length && !c.created ? await c.h.call("quote_plan", { canvasId: c.id, steps }) : undefined;
+		return out({
+			dryRun: true,
+			canvas: c.created ? null : c.id,
+			calls: calls.map((call) => ({ tool: call.tool, args: { canvasId: c.created ? "(new)" : c.id, ...call.args } })),
+			...(quote ? { quote: entryOf(quote) } : {}),
+			note: steps.length
+				? "Nothing was made or charged."
+				: "Nothing was made or charged. This tool's price is given when it runs (within the user's ask-above limit it runs at once; above it, it answers needs_budget with the price).",
 		});
-		return list === undefined ? undefined : atRate(list, rate?.[j.modelId]);
+	}
+	let units: Answer[] = [];
+	for (const call of calls) {
+		log(`Calling ${call.tool}…`);
+		const answer = await c.h.call(call.tool, { canvasId: c.id, ...call.args, ...budgetOf(a) });
+		units.push(...unitsOf(answer));
+		if (stopped(answer)) break;
+	}
+	if (!has(a, "no-wait")) {
+		const going = units.filter((unit) => isGoing(unit.answer) && taskIdOf(unit));
+		if (going.length) log(`Waiting for ${going.length > 1 ? `${going.length} results` : "it"}…`);
+		units = await Promise.all(
+			units.map(async (unit) => {
+				const taskId = taskIdOf(unit);
+				if (!taskId || !isGoing(unit.answer)) return unit;
+				const waited = await waitTask(c.h, taskId, waitSeconds(a, seconds));
+				// What the start said (model, credits) under what the wait says now.
+				const { next: _next, ...started } = unit.answer as Record<string, unknown>;
+				return {
+					...waited,
+					answer: waited.isError ? waited.answer : { ...started, ...(waited.answer as Record<string, unknown>) },
+				};
+			}),
+		);
+	}
+	const group = await groupResults(a, c, units);
+	const still = units
+		.filter((unit) => isGoing(unit.answer))
+		.map(taskIdOf)
+		.filter(Boolean);
+	out({
+		canvas: c.id,
+		url: c.url,
+		tool,
+		cards: units.map(entryOf),
+		...group,
+		...(still.length ? { next: `Still going: \`wait ${still.join(" ")}\` (or call get_task) later.` } : {}),
 	});
-	const credits = estimates.some((estimate) => estimate === undefined)
-		? null
-		: Math.round(estimates.reduce<number>((sum, estimate) => sum + (estimate ?? 0), 0) * 1000) / 1000;
-	const pricing = {
-		estimatedCredits: credits,
-		...(credits === null
-			? {
-					estimateNote:
-						"The catalogue has no price for at least one image request. Ask the user before running this batch.",
-				}
-			: !rate
-				? { estimateNote: "At list price: the user's member discounts couldn't be read, so the charge may be lower." }
-				: {}),
-	};
-	if (has(a, "dry-run"))
-		return out({ model: modelId, jobs: jobs.length, ...pricing, requests: built.map((b) => b.body) });
+	if (units.some(stopped)) process.exitCode = 1;
+}
+
+/** --group "name" / --into <group>: the results moved into that group (folder) once made, in one move. */
+async function groupResults(a: Args, c: Canvas, units: Answer[]) {
+	const named = flag(a, "group");
+	const into = flag(a, "into");
+	if (!named && !into) return {};
+	const refs = units.filter((unit) => !stopped(unit)).flatMap((unit) => cardRefOf(unit) ?? []);
+	if (!refs.length) return {};
+	await c.now(true);
+	const paths = await Promise.all(refs.map((ref) => c.path(ref).catch(() => undefined)));
+	const from = [...new Set(paths.filter((path): path is string => !!path))];
+	if (!from.length)
+		return { group: null, groupNote: "The results aren't in the canvas folder yet: `group` them later." };
+	const to = into ? await c.folder(into) : nameFromTitle(named!);
+	const moved = await c.h.call("move", { canvasId: c.id, ...moveInto(from, to) });
+	if (moved.isError) process.exitCode = 1;
+	return { group: to, grouped: entryOf(moved) };
+}
+
+/** --ratio, --size, --quality as the picture tools take them. */
+const pictureOptions = (a: Args) =>
+	defined({ aspectRatio: flag(a, "ratio"), resolution: flag(a, "size"), quality: flag(a, "quality") });
+
+/** The title of each of several results: --title (numbered, or with the model when several models), else the prompt's. */
+function titleOf(a: Args, prompt: string, index: number, count: number, model?: string) {
 	const title = flag(a, "title");
-	const items: NewCard[] = jobs.map((j, i) => {
-		const ratio = built[i]!.ratio;
-		const t = title
-			? models.length > 1
-				? `${title} · ${j.model.title ?? j.modelId}`
-				: jobs.length > 1
-					? `${title} ${i + 1}`
-					: title
-			: titleFrom(j.prompt);
-		return {
+	if (!title) return titleFrom(prompt);
+	if (model) return `${title} · ${model}`;
+	return count > 1 ? `${title} ${index + 1}` : title;
+}
+
+/** `image "prompt" ["prompt"…]`: generate_image, edit_image with --ref, make_transparent_image with --transparent. */
+export async function cmdImage(a: Args) {
+	const prompts = a.pos.map((p) => p.trim()).filter(Boolean);
+	if (!prompts.length) throw new CliError('image "prompt" ["prompt" …]', "INVALID_PARAM");
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a, titleFrom(prompts[0]!, 24));
+		const refs = await cardsOf(c, flags(a, "ref"));
+		await runCalls(
+			a,
+			c,
+			pictureCalls(a, prompts, refs, flag(a, "near") ? await c.path(flag(a, "near")!) : undefined),
+			300,
+		);
+	});
+}
+
+/** The picture calls for prompts × models × --n: from references (edit_image) or not, or with no background. */
+function pictureCalls(a: Args, prompts: string[], sources: string[], near?: string, keepFraming = false): Call[] {
+	const models = flags(a, "model");
+	const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
+	const jobs = prompts.flatMap((prompt) =>
+		(models.length ? models : [undefined]).flatMap((model) => Array.from({ length: n }, () => ({ prompt, model }))),
+	);
+	return jobs.map(({ prompt, model }, i) => {
+		const title = titleOf(a, prompt, i, jobs.length, models.length > 1 ? model : undefined);
+		const step = defined({
 			kind: "image",
-			size: cardSize("image", ratio),
-			data: {
-				...imageCardData(j, t, ratio),
-				...(title ? { customTitle: t } : {}),
-				...(base ? { baseImageNodeId: base.source.id, baseImageUrl: base.source.url } : {}),
-				agentRequest: { kind: "image", body: requestTemplate(built[i]!.body) },
-			},
+			label: title,
+			model,
+			prompt,
+			...pictureOptions(a),
+			references: sources.length || undefined,
+		});
+		if (has(a, "transparent"))
+			return {
+				tool: "make_transparent_image",
+				args: defined({
+					prompt,
+					title,
+					aspectRatio: flag(a, "ratio"),
+					referenceNodeIds: sources.length ? sources : undefined,
+				}),
+			};
+		const options = pictureOptions(a);
+		if (keepFraming && !flag(a, "ratio")) delete options.aspectRatio;
+		return {
+			tool: sources.length ? "edit_image" : "generate_image",
+			args: defined({ title, prompt, model, ...options, ...(sources.length ? { sources } : {}), near }),
+			step,
 		};
 	});
-	const groupName = flag(a, "group") ?? (items.length > 1 ? (title ?? titleFrom(prompts[0]!, 20)) : undefined);
-	const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-		anchor: anchorOf(a, cards, refs),
-		group: groupName,
-		into: intoOf(a, cards),
-	});
-	log(
-		`Placed ${placed.ids.length} image card${placed.ids.length > 1 ? "s" : ""} (${modelId}, ${credits === null ? "no price estimate" : `~${credits} credits`}); generating…`,
-	);
-	const lost = await sendAll(ctx, placed, (id) => ({
-		kind: "image",
-		body: imageRequest(jobs[placed.ids.indexOf(id)]!, id, canvas.id).body,
-	}));
-	await waitAndReport(
-		ctx,
-		a,
-		canvas.id,
-		placed.ids,
-		300,
-		{ model: modelId, ...pricing, ...(placed.groupId ? { group: placed.groupId.slice(0, 8) } : {}) },
-		lost,
-	);
 }
 
-/** Said where a clip's price can't be known before it is made. */
-const UNPRICED =
-	"Unknown until it is made (it depends on a source clip's length the CLI can't read, or on what the provider measures). Ask the user before running it.";
+/** `edit <card> "change" ["change"…]`: edit_image from that picture (and --ref cards), one new picture per change. */
+export async function cmdEdit(a: Args) {
+	const [card, ...changes] = a.pos;
+	if (!card || !changes.some((p) => p.trim())) throw new CliError('edit <card> "what to change"', "INVALID_PARAM");
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const source = await c.path(card);
+		const refs = await cardsOf(c, flags(a, "ref"));
+		const prompts = changes.map((p) => p.trim()).filter(Boolean);
+		await runCalls(a, c, pictureCalls(a, prompts, [source, ...refs], undefined, true), 300);
+	});
+}
 
+const hasHan = (text: string) => /\p{Script=Han}/u.test(text);
+
+/**
+ * The canvas's own Seedance wording for extending or editing a clip (frontend omni-video-operations.ts
+ * seedanceOperationPrompt), the clip being @video1.
+ */
+function clipOperationPrompt(operation: "extend" | "edit", prompt: string, seconds: string) {
+	const zh = hasHan(prompt) || !prompt;
+	const sound = zh
+		? "声音：现场同期收音，纪录片质感，只有画面里人物的说话声和这个地方的自然声，不要背景音乐。"
+		: "Sound design: raw location recording, documentary style — only the voices of the people on screen and the natural sounds of the place; the scene is otherwise silent.";
+	if (operation === "extend")
+		return zh
+			? `把@video1作为同一个连续镜头延长 ${seconds} 秒，从它的最后一帧直接接着拍，主体、光线和机位都不变。${prompt || "动作自然地继续下去。"}\n${sound}`
+			: `Extend @video1 as the same continuous shot for ${seconds} seconds, continuing straight from its last frame with the same subject, light and camera. ${prompt}\n${sound}`;
+	return zh
+		? `修改@video1：${prompt.replace(/[。.！!？?\s]+$/u, "")}。@video1里其他的一切保持不变。`
+		: `Edit @video1: ${prompt}. Keep everything else in @video1 the same.`;
+}
+
+/** `video "prompt"`: generate_video, from a start (and end) frame, references, or a clip to extend or edit. */
 export async function cmdVideo(a: Args) {
-	let prompt = a.pos.join(" ").trim();
-	const extend = flag(a, "extend");
-	const editVideo = flag(a, "edit-video");
-	const operation = extend ? "extend" : editVideo ? "edit" : undefined;
-	if (!prompt && !operation && !flag(a, "first") && !flag(a, "from"))
+	const prompt = a.pos.join(" ").trim();
+	const clip = flag(a, "extend") ?? flag(a, "edit-video");
+	const operation = flag(a, "extend") ? "extend" : flag(a, "edit-video") ? "edit" : undefined;
+	const firstIn = flag(a, "first") ?? flag(a, "from");
+	if (!prompt && !operation && !firstIn)
 		throw new CliError('video "prompt" [--first card|file] [--ref …]', "INVALID_PARAM");
 	if (operation === "edit" && !prompt)
 		throw new CliError('video --edit-video <clip> "what to change"', "INVALID_PARAM");
-	const { ctx, canvas, cards, catalog } = await prepare(a, prompt || "Video");
-	const clip = operation ? await toRef(ctx, canvas.id, cards, extend ?? editVideo!, mode.dryRun) : undefined;
-	if (clip && clip.media !== "video") throw new CliError("--extend / --edit-video take a clip.", "INVALID_PARAM");
-	// Extending or editing a clip: Seedance (the canvas's choice) or Gemini Omni, keeping the clip's own model when it is one.
-	const own = clip?.card?.model && /^(seedance-2\.|gemini-omni)/.test(clip.card.model) ? clip.card.model : undefined;
-	const { id: modelId, model } = resolveModel(catalog, "video", flag(a, "model") ?? own);
-	let opRefs: Ref[] = [];
-	let omniOperation: VideoJob["operation"];
-	if (operation && clip) {
-		if (modelId.startsWith("gemini-omni")) {
-			omniOperation = operation;
-			opRefs = [clip];
-			if (!prompt) prompt = "Continue the shot naturally: same subject, light, camera and sound.";
-		} else if (/^seedance-2\./.test(modelId)) {
-			// The canvas's own Seedance extend / edit wording (frontend omni-video-operations.ts seedanceOperationPrompt).
-			const zh = hasHan(prompt) || !prompt;
-			const seconds = flag(a, "duration") ?? "5";
-			const sound = zh
-				? "声音：现场同期收音，纪录片质感，只有画面里人物的说话声和这个地方的自然声，不要背景音乐。"
-				: "Sound design: raw location recording, documentary style — only the voices of the people on screen and the natural sounds of the place; the scene is otherwise silent.";
-			prompt =
-				operation === "extend"
-					? zh
-						? `把@video1作为同一个连续镜头延长 ${seconds} 秒，从它的最后一帧直接接着拍，主体、光线和机位都不变。${prompt || "动作自然地继续下去。"}\n${sound}`
-						: `Extend @video1 as the same continuous shot for ${seconds} seconds, continuing straight from its last frame with the same subject, light and camera. ${prompt}\n${sound}`
-					: zh
-						? `修改@video1：${prompt.replace(/[。.！!？?\s]+$/u, "")}。@video1里其他的一切保持不变。`
-						: `Edit @video1: ${prompt}. Keep everything else in @video1 the same.`;
-			opRefs = [clip];
-		} else
-			throw new CliError("Extending or editing a clip works with Seedance 2.x or Gemini Omni models.", "INVALID_PARAM");
-	}
-	const firstIn = flag(a, "first") ?? flag(a, "from");
-	const first = firstIn ? await toRef(ctx, canvas.id, cards, firstIn, mode.dryRun) : undefined;
-	const last = flag(a, "last") ? await toRef(ctx, canvas.id, cards, flag(a, "last")!, mode.dryRun) : undefined;
-	const refs = [...opRefs, ...(await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun))];
-	const job: VideoJob = {
-		prompt,
-		modelId,
-		model,
-		ratio:
-			flag(a, "ratio") ??
-			(clip?.card?.ratio && model.supportedAspectRatios?.includes(clip.card.ratio) ? clip.card.ratio : undefined),
-		duration: flag(a, "duration"),
-		resolution: flag(a, "resolution"),
-		audio: has(a, "no-audio") ? false : has(a, "audio") ? true : undefined,
-		draft: has(a, "draft"),
-		first,
-		last,
-		refs,
-		operation: omniOperation,
-	};
-	const anchor = anchorOf(a, cards, [...(first ? [first] : []), ...refs]);
-	const preview = videoRequest(job, "00000000-0000-0000-0000-000000000000", canvas.id, canvas.id, { x: 0, y: 0 });
-	// Source clips (references, or the clip extended / edited) and their lengths where their cards know them.
-	const clips = [...(first ? [first] : []), ...(last ? [last] : []), ...refs].filter((r) => r.media === "video");
-	const clipSeconds = clips.map((r) => Number(r.card?.data?.duration));
-	const sources = clips.length
-		? {
-				count: clips.length,
-				seconds: clipSeconds.every((n) => n > 0) ? clipSeconds.reduce((x, y) => x + y, 0) : undefined,
-			}
-		: undefined;
-	const credits = await videoPrice(ctx.api, canvas.created ? undefined : canvas.id, preview.body, sources);
-	if (has(a, "dry-run"))
-		return out({
-			model: modelId,
-			estimatedCredits: credits ?? null,
-			...(credits === undefined ? { estimateNote: UNPRICED } : {}),
-			request: preview.body,
+	const model = flag(a, "model") ?? (operation ? "seedance-2.5" : undefined);
+	// Extending or editing with Gemini Omni is the canvas's own operation, which no hosted tool runs yet.
+	if (operation && model && /^gemini-omni/i.test(model)) return cmdVideoOnPage(a);
+	const onPage = await hosted(a, async (h) => {
+		// A server whose generate_video has no `draft` yet: the clip is made as this CLI made it before.
+		if (has(a, "draft") && !(await takes(h, "generate_video", "draft"))) return true;
+		const c = await canvasFor(h, a, titleFrom(prompt || "Video", 24));
+		const [first] = firstIn ? await cardsOf(c, [firstIn]) : [];
+		const [last] = flag(a, "last") ? await cardsOf(c, [flag(a, "last")!]) : [];
+		const [source] = clip ? await cardsOf(c, [clip]) : [];
+		const refs = [...(source ? [source] : []), ...(await cardsOf(c, flags(a, "ref")))];
+		const seconds = num(a, "duration");
+		const audio = has(a, "no-audio") ? false : has(a, "audio") ? true : undefined;
+		const words = operation ? clipOperationPrompt(operation, prompt, String(seconds ?? 5)) : prompt;
+		const title =
+			flag(a, "title") ??
+			(operation && source
+				? `${source.slice(source.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")} · ${operation === "extend" ? "extended" : "edited"}`
+				: titleFrom(prompt || "Video"));
+		const args = defined({
+			title,
+			prompt: words || "Bring this picture to life.",
+			model,
+			startFrame: first,
+			endFrame: last,
+			references: refs.length ? refs : undefined,
+			aspectRatio: flag(a, "ratio"),
+			durationSeconds: seconds ?? (operation === "extend" ? 5 : undefined),
+			resolution: flag(a, "resolution"),
+			generateAudio: audio,
+			draft: has(a, "draft") || undefined,
+			near: flag(a, "near") ? await c.path(flag(a, "near")!) : undefined,
 		});
-	const title =
-		flag(a, "title") ??
-		(clip?.card && operation
-			? `${clip.card.title ?? "Clip"} · ${operation === "extend" ? "extended" : "edited"}`
-			: titleFrom(a.pos.join(" ").trim() || "Video"));
-	const ratio =
-		preview.params.aspect_ratio && !["adaptive", "auto"].includes(preview.params.aspect_ratio)
-			? preview.params.aspect_ratio
-			: "16:9";
-	const placed = await placeCards(
-		ctx.api,
-		canvas.id,
-		cards,
-		// Named, or the worker names a finished clip by its prompt's first five characters.
-		[
-			{
-				kind: "video",
-				size: cardSize("video", ratio),
-				data: {
-					...videoCardData(job, title, preview.params, preview.audio),
-					customTitle: title,
-					agentRequest: { kind: "video", body: requestTemplate(preview.body) },
-				},
-			},
-		],
-		{ anchor, group: flag(a, "group"), into: intoOf(a, cards) },
-	);
-	const id = placed.ids[0]!;
-	const row = placed.rows.find((r) => r.id === id)!;
-	log(
-		`Placed video card ${id.slice(0, 8)} (${modelId}, ${preview.params.duration ?? "?"} s, ~${credits ?? "?"} credits); generating…`,
-	);
-	const lost = await sendAll(ctx, placed, () => ({
-		kind: "video",
-		body: videoRequest(job, id, canvas.id, row.p_id ?? canvas.id, row.position ?? { x: 0, y: 0 }).body,
-	}));
-	await waitAndReport(
-		ctx,
-		a,
-		canvas.id,
-		[id],
-		900,
-		{ model: modelId, estimatedCredits: credits ?? null, ...(credits === undefined ? { estimateNote: UNPRICED } : {}) },
-		lost,
-	);
-}
-
-export async function cmdText(a: Args) {
-	const prompt = a.pos.join(" ").trim();
-	if (!prompt) throw new CliError('text "prompt" [--model a,b] [--ref card]', "INVALID_PARAM");
-	const { ctx, canvas, cards, catalog } = await prepare(a, prompt);
-	const wanted = flags(a, "model");
-	const models = (wanted.length ? wanted : [undefined]).map((w) => resolveModel(catalog, "text", w));
-	const refs = await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun);
-	const title = flag(a, "title") ?? titleFrom(prompt);
-	const jobs: TextJob[] = models.map((m) => ({ prompt, modelId: m.id, system: flag(a, "system"), refs }));
-	if (has(a, "dry-run"))
-		return out({ requests: jobs.map((j) => textRequest(j, "00000000-0000-0000-0000-000000000000", canvas.id)) });
-	// Several models: each card names its model, so the comparison reads at a glance.
-	const items: NewCard[] = jobs.map((j) => ({
-		kind: "text",
-		size: cardSize("text"),
-		data: {
-			...textCardData(
-				j,
-				models.length > 1
-					? `${flag(a, "title") ?? titleFrom(prompt, 10)} · ${catalog[j.modelId]?.title ?? j.modelId}`
-					: title,
-				Boolean(flag(a, "title")) || models.length > 1,
-			),
-			agentRequest: { kind: "text", body: requestTemplate(textRequest(j, "x", "x")) },
-		},
-	}));
-	const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-		anchor: anchorOf(a, cards, refs),
-		group: flag(a, "group") ?? (items.length > 1 ? title : undefined),
-		into: intoOf(a, cards),
+		const step = defined({
+			kind: "video",
+			label: title,
+			model,
+			prompt: words,
+			aspectRatio: flag(a, "ratio"),
+			resolution: has(a, "draft") ? "480p" : flag(a, "resolution"),
+			durationSeconds: args.durationSeconds,
+			generateAudio: audio,
+			startFrame: first ? true : undefined,
+			endFrame: last ? true : undefined,
+			references: refs.length || undefined,
+		});
+		await runCalls(a, c, [{ tool: "generate_video", args, step }], 900);
+		return false;
 	});
-	log(
-		`Placed ${items.length} text card${items.length > 1 ? "s" : ""} (${models.map((m) => m.id).join(", ")}); writing…`,
-	);
-	const lost = await sendAll(ctx, placed, (id) => ({
-		kind: "text",
-		body: textRequest(jobs[placed.ids.indexOf(id)]!, id, canvas.id),
-	}));
-	await waitAndReport(ctx, a, canvas.id, placed.ids, 600, {}, lost);
+	if (onPage) return cmdVideoOnPage(a);
 }
 
-export async function cmdSound(a: Args, tool: "gen_speech" | "gen_music") {
+/** `text "prompt"`: generate_text, one card per --model (several side by side), reading --ref cards. */
+export async function cmdText(a: Args) {
+	const words = a.pos.join(" ").trim();
+	if (!words) throw new CliError('text "prompt" [--model a,b] [--ref card]', "INVALID_PARAM");
+	// The tool has no system prompt of its own: --system leads the prompt, as what the model is told first.
+	const prompt = flag(a, "system") ? `${flag(a, "system")}\n\n${words}` : words;
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a, titleFrom(words, 24));
+		const refs = await cardsOf(c, flags(a, "ref"));
+		const models = flags(a, "model");
+		await runCalls(
+			a,
+			c,
+			[
+				{
+					tool: "generate_text",
+					args: defined({
+						prompt,
+						title: flag(a, "title"),
+						models: models.length ? models : undefined,
+						references: refs.length ? refs : undefined,
+					}),
+				},
+			],
+			600,
+		);
+	});
+}
+
+/** `speech "words"` / `music "style"`: generate_audio (Seed Audio), a voice-over or music, scoring --for a clip. */
+export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 	const words = a.pos.join(" ").trim();
 	if (!words)
 		throw new CliError(
-			tool === "gen_speech" ? 'speech "text to say" [--for card]' : 'music "style / mood" [--for card]',
+			kind === "voiceover"
+				? 'speech "words to say" [--for clip] [--voice <sound card>]'
+				: 'music "style / mood" [--for clip]',
 			"INVALID_PARAM",
 		);
-	const ctx = await context(a);
-	const canvas = await canvasOf(ctx, a, { create: titleFrom(words, 24) });
-	const [cards, catalog] = await Promise.all([
-		canvas.created && mode.dryRun ? ([] as Card[]) : readCanvas(ctx.api, canvas.id),
-		catalogOf(ctx),
-	]);
-	const wanted = flag(a, "model") ?? (tool === "gen_speech" ? "elevenlabs-v3" : "suno-chirp-v6");
-	const { id: modelId, model } = resolveModel(catalog, "audio", wanted);
-	const spec = AUDIO_MODELS[modelId];
-	if (!spec || spec.tool !== tool)
-		throw new CliError(`${modelId} is not a ${tool === "gen_speech" ? "speech" : "music"} model.`, "INVALID_MODEL");
-	const args: Record<string, unknown> =
-		tool === "gen_speech"
-			? {
-					text: words,
-					model: spec.id,
-					...(flag(a, "voice") ? { voice: flag(a, "voice") } : {}),
-					...(flag(a, "language") ? { language_code: flag(a, "language") } : {}),
-				}
-			: {
-					prompt: words,
-					model: spec.id,
-					instrumental: has(a, "instrumental") || (!flag(a, "lyrics") && !has(a, "vocals")),
-					...(flag(a, "lyrics") ? { lyrics_prompt: flag(a, "lyrics") } : {}),
-					...(num(a, "duration") ? { duration: num(a, "duration") } : {}),
-				};
-	const credits = estimateCredits(model, { chars: words.length });
-	if (has(a, "dry-run")) return out({ model: modelId, estimatedCredits: credits, action: { name: tool, args } });
-	// The sound hangs off a card: --for (the clip it scores), else a note holding its words.
-	let source = flag(a, "for") ? findCard(cards, flag(a, "for")!) : undefined;
-	if (!source) {
-		const placed = await placeCards(ctx.api, canvas.id, cards, [
-			{ kind: "note", size: cardSize("note"), data: noteData(words, tool === "gen_speech" ? "Script" : "Music brief") },
-		]);
-		source = cardsFrom(placed.rows)[0]!;
-		cards.push(source);
-	}
-	log(`Making ${tool === "gen_speech" ? "speech" : "music"} with ${modelId} (~${credits ?? "?"} credits)…`);
-	const made = await makeSound(
-		ctx.api,
-		canvas.id,
-		cards,
-		source,
-		{ name: tool, args },
-		{ timeoutMs: timeoutOf(a, 600), onTick: () => {} },
-	);
-	const rows = await fetchRowsById(ctx.api, made.ids);
-	await finish(ctx, canvas.id, cardsFrom(rows).map(resultOf), {
-		model: modelId,
-		estimatedCredits: credits,
-		source: source.ref,
+	// A voice-over's lines are said word for word: the tool refuses spoken lines that aren't in quotes.
+	const quoted = /["“”「」『』]/u.test(words) ? words : `“${words}”`;
+	const prompt =
+		kind === "voiceover"
+			? quoted
+			: [
+					words,
+					flag(a, "lyrics") ? `Lyrics:\n“${flag(a, "lyrics")}”` : undefined,
+					has(a, "instrumental") || (!flag(a, "lyrics") && !has(a, "vocals")) ? "Instrumental, no vocals." : undefined,
+				]
+					.filter(Boolean)
+					.join("\n");
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a, titleFrom(words, 24));
+		const [video] = flag(a, "for") ? await cardsOf(c, [flag(a, "for")!]) : [];
+		const voices = flag(a, "voice") ? await cardsOf(c, flags(a, "voice")) : [];
+		const title = flag(a, "title") ?? (kind === "voiceover" ? `Voice · ${titleFrom(words, 24)}` : titleFrom(words));
+		const args = defined({
+			title,
+			prompt,
+			kind,
+			durationSeconds: num(a, "duration"),
+			video,
+			voices: voices.length ? voices : undefined,
+		});
+		const step = defined({ kind: "audio", label: title, prompt, audioKind: kind, durationSeconds: num(a, "duration") });
+		await runCalls(a, c, [{ tool: "generate_audio", args, step }], 600);
 	});
 }
 
-export async function cmdVary(a: Args) {
-	const ctx = await context(a);
-	const canvas = await canvasOf(ctx, a);
-	const cards = await readCanvas(ctx.api, canvas.id);
-	const src = findCard(cards, a.pos[0] ?? "");
-	const req = src.data.agentRequest as
-		| { kind?: "image" | "video" | "text"; body?: Record<string, unknown> }
-		| undefined;
-	// A card this CLI made carries its exact request: the same request again, as new cards beside it.
-	if (req?.kind && req.body && !flag(a, "model")) {
-		const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
-		if (mode.dryRun) return out({ vary: src.ref, copies: n, request: req.body });
-		const {
-			error: _e,
-			error_type: _t,
-			error_code: _c,
-			request_id: _r,
-			group_id: _g,
-			customTitle: _ct,
-			...data
-		} = src.data;
-		const kind = req.kind === "video" ? "video" : req.kind === "text" ? "text" : "image";
-		const size = kind === "text" ? cardSize("text") : { width: src.rect.width, height: src.rect.height };
-		const items: NewCard[] = Array.from({ length: n }, () => ({
-			kind,
-			size,
-			data: { ...data, value: "", status: "running", ...(kind === "video" ? { videoId: null } : {}) },
-		}));
-		const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-			anchor: src,
-			group: n > 1 ? (flag(a, "group") ?? `${src.title ?? "Variations"}`) : undefined,
-		});
-		const rowOf = (id: string) => placed.rows.find((r) => r.id === id)!;
-		const lost = await sendAll(ctx, placed, (id) => ({
-			kind: req.kind!,
-			body: {
-				...req.body,
-				nodeId: id,
-				convId: canvas.id,
-				...(kind === "video"
-					? { parentNodeId: rowOf(id).p_id ?? canvas.id, position: rowOf(id).position ?? { x: 0, y: 0 } }
-					: {}),
-			},
-		}));
-		return waitAndReport(
-			ctx,
+/** `upscale <card> [--to 2k|4k]`: upscale_image for a picture, the canvas's upscale-video card tool for a clip. */
+export async function cmdUpscale(a: Args) {
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const card = await sourceCard(c, a.pos[0]);
+		const to = flag(a, "to")?.toUpperCase();
+		if (card.kind === "video") {
+			if (to && to !== "2K" && to !== "4K") throw new CliError("--to takes 2k or 4k for a clip.", "INVALID_PARAM");
+			return runCalls(
+				a,
+				c,
+				[{ tool: "card_tool", args: defined({ nodeId: card.path, tool: "upscale-video", resolution: to }) }],
+				1200,
+			);
+		}
+		const scale = to
+			? Number(/^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] ?? (to === "4K" ? 4 : to === "2K" ? 2 : Number.NaN))
+			: undefined;
+		if (scale !== undefined && !Number.isFinite(scale))
+			throw new CliError("--to takes 2k, 4k or a scale such as 2x.", "INVALID_PARAM");
+		await runCalls(
 			a,
-			canvas.id,
-			placed.ids,
-			kind === "video" ? 900 : 300,
-			placed.groupId ? { group: placed.groupId.slice(0, 8) } : {},
-			lost,
+			c,
+			[
+				{
+					tool: "upscale_image",
+					args: defined({ source: card.path, scale }),
+					step: { kind: "upscale", label: "upscale" },
+				},
+			],
+			600,
 		);
-	}
-	if (src.kind === "text" && src.prompt && src.model) {
-		const next = parseArgs(["text", src.prompt, "--model", flag(a, "model") ?? src.model, "--near", src.ref]);
-		for (const [k, v] of a.flags) if (k !== "model") next.flags.set(k, v);
-		return cmdText(next);
-	}
-	if (src.kind !== "image" && src.kind !== "video")
-		throw new CliError("vary takes a picture, clip or text card.", "INVALID_PARAM");
-	if (!src.prompt || !src.model) throw new CliError(`${src.ref} has no prompt/model to run again.`, "INVALID_PARAM");
-	// Frames are not references: the first / last frame card goes back as a frame.
-	const frames = [src.data.baseImageNodeId, src.data.lastFrameNodeId].filter(Boolean);
-	const refs = (Array.isArray(src.data.promptReferenceNodes) ? src.data.promptReferenceNodes : [])
-		.map((p) => str(obj(p)?.id))
-		.filter((id): id is string => id !== undefined && !frames.includes(id))
-		.map((id) => cards.find((c) => c.id === id)?.ref)
-		.filter((ref): ref is string => ref !== undefined);
-	const next = parseArgs([
-		src.kind,
-		src.prompt,
-		"--model",
-		flag(a, "model") ?? src.model,
-		"--near",
-		src.ref,
-		...refs.flatMap((r) => ["--ref", r]),
-	]);
-	for (const [k, v] of a.flags) if (k !== "model") next.flags.set(k, v);
-	if (src.ratio && !flag(a, "ratio") && src.kind === "image") next.flags.set("ratio", [src.ratio]);
-	if (src.kind === "image") {
-		if (!next.flags.has("n")) next.flags.set("n", ["1"]);
-		return cmdImage(next);
-	}
-	if (src.data.baseImageNodeId) next.flags.set("first", [String(src.data.baseImageNodeId)]);
-	return cmdVideo(next);
+	});
 }
 
-export async function cmdEdit(a: Args) {
-	const ctx = await context(a);
-	const canvas = await canvasOf(ctx, a);
-	const cards = await readCanvas(ctx.api, canvas.id);
-	const source = findCard(cards, a.pos[0] ?? "");
-	if (source.kind !== "image" || !source.url)
-		throw new CliError(
-			`${source.ref} is not a finished picture. (For clips: video --edit-video ${source.ref} "…".)`,
-			"INVALID_PARAM",
-		);
-	return cmdImage(a, { source });
+/** `cutout <card>`: the canvas's remove-background card tool. */
+export async function cmdCutout(a: Args) {
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const card = await sourceCard(c, a.pos[0]);
+		await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "remove-background" } }], 600);
+	});
 }
 
-export async function cmdTool(a: Args, tool: "upscale" | "cutout" | "expand") {
-	const ctx = await context(a);
-	const canvas = await canvasOf(ctx, a);
-	const cards = await readCanvas(ctx.api, canvas.id);
-	const source = findCard(cards, a.pos[0] ?? "");
-	if (mode.dryRun)
-		return out({
-			tool,
-			source: source.ref,
-			kind: source.kind,
-			...(tool === "expand" ? { ratio: flag(a, "ratio") ?? a.pos[1] } : {}),
-			...(tool === "upscale" ? { to: flag(a, "to") ?? "next size up", quality: flag(a, "quality") ?? "fast" } : {}),
-			note: "Nothing sent. The canvas prices card tools when they run; `spent` shows the charge afterwards.",
+/** `expand <card> --ratio 16:9`: the canvas's expand card tool, out to that frame. */
+export async function cmdExpand(a: Args) {
+	const ratio = flag(a, "ratio") ?? a.pos[1];
+	if (!ratio) throw new CliError("expand <card> --ratio 16:9", "INVALID_PARAM");
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const card = await sourceCard(c, a.pos[0]);
+		await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "expand", aspectRatio: ratio } }], 600);
+	});
+}
+
+/** A card named on the command line: its path, and its facts as the canvas has them (kind, prompt, model, sources). */
+async function sourceCard(
+	c: Canvas,
+	name: string | undefined,
+): Promise<{ path: string; kind: string; card?: Card; cards: Card[] }> {
+	if (!name) throw new CliError("Name the card.", "INVALID_PARAM");
+	const path = await c.path(name);
+	const now = await c.now();
+	const id = now.files.find((file) => file.path === path)?.id;
+	const cards = await readCanvas(c.h.ctx.api, c.id);
+	const card = id ? cards.find((x) => x.id === id) : undefined;
+	const kind =
+		card?.kind ??
+		(/\.(mp4|mov|webm|m4v)$/i.test(path) ? "video" : /\.(png|jpe?g|webp|gif|avif)$/i.test(path) ? "image" : "file");
+	return { path, kind, card, cards };
+}
+
+/** The cards a card was made from (its references, start and end frame), as paths. */
+async function sourcesOf(c: Canvas, card: Card, cards: Card[]) {
+	const ids = [...(card.madeFrom ?? []), ...(card.references ?? [])];
+	const paths: string[] = [];
+	for (const id of [...new Set(ids)]) {
+		const ref = cards.find((x) => x.id === id)?.ref ?? id.slice(0, 8);
+		const path = await c.path(ref).catch(() => undefined);
+		if (path) paths.push(path);
+	}
+	return paths;
+}
+
+/**
+ * The same card made again beside it, from its prompt, model and sources: `vary` (--n of them) and `retry` of a
+ * picture or text card. A clip's retry is the canvas's own (video_action retry, in place).
+ */
+async function againCalls(
+	a: Args,
+	c: Canvas,
+	src: { path: string; kind: string; card?: Card; cards: Card[] },
+	n: number,
+) {
+	const card = src.card;
+	if (!card?.prompt) throw new CliError(`${src.path} has no prompt to make again.`, "INVALID_PARAM");
+	const model = flag(a, "model") ?? card.model;
+	const sources = await sourcesOf(c, card, src.cards);
+	const title = flag(a, "title") ?? card.title ?? titleFrom(card.prompt);
+	if (card.kind === "text")
+		return Array.from({ length: n }, () => ({
+			tool: "generate_text",
+			args: defined({
+				prompt: card.prompt,
+				title,
+				models: model ? [model] : undefined,
+				references: sources.length ? sources : undefined,
+			}),
+		}));
+	if (card.kind === "image")
+		return Array.from({ length: n }, () => ({
+			tool: sources.length ? "edit_image" : "generate_image",
+			args: defined({
+				title,
+				prompt: card.prompt,
+				model,
+				aspectRatio: flag(a, "ratio") ?? card.ratio,
+				...(sources.length ? { sources } : {}),
+				near: src.path,
+			}),
+			step: defined({
+				kind: "image",
+				label: title,
+				model,
+				prompt: card.prompt,
+				aspectRatio: flag(a, "ratio") ?? card.ratio,
+				references: sources.length || undefined,
+			}),
+		}));
+	if (card.kind === "video") {
+		const first = card.data.baseImageNodeId ? src.cards.find((x) => x.id === card.data.baseImageNodeId) : undefined;
+		const startFrame = first ? await c.path(first.ref).catch(() => undefined) : undefined;
+		const references = sources.filter((path) => path !== startFrame);
+		return Array.from({ length: n }, () => ({
+			tool: "generate_video",
+			args: defined({
+				title,
+				prompt: card.prompt,
+				model,
+				startFrame,
+				references: !startFrame && references.length ? references : undefined,
+				aspectRatio: flag(a, "ratio") ?? card.ratio,
+				near: src.path,
+			}),
+			step: defined({
+				kind: "video",
+				label: title,
+				model,
+				prompt: card.prompt,
+				startFrame: startFrame ? true : undefined,
+			}),
+		}));
+	}
+	throw new CliError(
+		`${src.path} is a ${src.kind} card: vary and retry take a picture, clip or text card.`,
+		"INVALID_PARAM",
+	);
+}
+
+/** `vary <card> [--n 3]`: the card's prompt run again (its model, sources and framing), as new cards beside it. */
+export async function cmdVary(a: Args) {
+	if (!a.pos[0]) throw new CliError("vary <card> [--n 3]", "INVALID_PARAM");
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const src = await sourceCard(c, a.pos[0]);
+		const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
+		const calls = await againCalls(a, c, src, n);
+		await runCalls(a, c, calls, src.kind === "video" ? 900 : src.kind === "text" ? 600 : 300);
+	});
+}
+
+/**
+ * `retry [card…]`: failed cards made again (every failed card on the canvas when none is named). A clip is retried in
+ * place by the canvas (video_action retry, in the user's open canvas); a picture or text card is made again beside
+ * it from its prompt, model and sources, and the failed card stays for the user to clear (`delete`).
+ */
+export async function cmdRetry(a: Args) {
+	await hosted(a, async (h) => {
+		const c = await canvasFor(h, a);
+		const cards = await readCanvas(c.h.ctx.api, c.id);
+		const named = a.pos.length ? a.pos : cards.filter((card) => card.status === "failed").map((card) => card.ref);
+		if (!named.length) return out({ canvas: c.id, url: c.url, cards: [], note: "No failed cards on this canvas." });
+		const calls: Call[] = [];
+		let longest = 300;
+		for (const name of named) {
+			const src = await sourceCard(c, name);
+			if (src.card && src.card.status !== "failed" && a.pos.length)
+				throw new CliError(
+					`${src.path} hasn't failed (${src.card.status ?? "no status"}): \`vary\` makes another one.`,
+					"INVALID_PARAM",
+				);
+			if (src.kind === "video") {
+				calls.push({ tool: "video_action", args: { nodeId: src.path, edit: { action: "retry" } } });
+				longest = 900;
+			} else calls.push(...(await againCalls(a, c, src, 1)));
+		}
+		await runCalls(a, c, calls, longest);
+	});
+}
+
+/**
+ * Whether a name `wait` is given is a task (else a card's ref, path or title): a generation's UUID, or the prefixed
+ * ids other work answers with (`mcp_canvas_…` for a step the open canvas runs, `topup_…` for a top-up).
+ */
+export const isTaskId = (s: string) =>
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s) || /^[a-z]+(?:_[a-z]+)*_[\w-]{8,}$/.test(s);
+
+/** `wait [taskId|card…]`: get_task for tasks; cards (all generating ones when none is named) until they finish. */
+export async function cmdWait(a: Args) {
+	const tasks = a.pos.filter(isTaskId);
+	const names = a.pos.filter((p) => !isTaskId(p));
+	await hosted(a, async (h) => {
+		const seconds = waitSeconds(a, 900);
+		const waited = await Promise.all(tasks.map((taskId) => waitTask(h, taskId, seconds)));
+		const cards = names.length || !tasks.length ? await waitCards(a, h, names, seconds) : undefined;
+		out({
+			...(cards ? { canvas: cards.canvas, url: cards.url } : {}),
+			...(tasks.length ? { tasks: waited.map(entryOf) } : {}),
+			...(cards ? { cards: cards.cards } : {}),
 		});
-	let placed: Awaited<ReturnType<typeof cutout>>;
-	if (tool === "upscale")
-		placed =
-			source.kind === "video"
-				? await upscaleVideo(ctx.api, canvas.id, cards, source, flag(a, "to"), flag(a, "quality"))
-				: await upscaleImage(ctx.api, canvas.id, cards, source, flag(a, "to"));
-	else if (tool === "cutout") placed = await cutout(ctx.api, canvas.id, cards, source);
-	else {
-		const ratio = flag(a, "ratio") ?? a.pos[1];
-		if (!ratio) throw new CliError("expand <card> --ratio 16:9", "INVALID_PARAM");
-		placed = await expand(ctx.api, canvas.id, cards, source, ratio);
+		if (waited.some(stopped) || cards?.failed) process.exitCode = 1;
+	});
+}
+
+/** Cards on the canvas waited for until none is generating, or the time is up: each with its status and media. */
+async function waitCards(a: Args, h: Parameters<Parameters<typeof hosted>[1]>[0], names: string[], seconds: number) {
+	const c = await canvasFor(h, a);
+	const ids = new Set<string>();
+	if (names.length) {
+		const now = await c.now();
+		for (const name of names) {
+			const path = await c.path(name);
+			const id = now.files.find((file) => file.path === path)?.id;
+			if (id) ids.add(id);
+		}
 	}
-	log(`${tool} started on ${source.ref} → ${placed.ids[0]!.slice(0, 8)}`);
-	await waitAndReport(ctx, a, canvas.id, placed.ids, source.kind === "video" ? 1200 : 600, {}, [], false);
+	const until = Date.now() + seconds * 1000;
+	let watched: Card[] = [];
+	for (;;) {
+		const all = await readCanvas(h.ctx.api, c.id);
+		watched = names.length
+			? all.filter((card) => ids.has(card.id))
+			: all.filter((card) => card.status === "running" || card.status === "init");
+		if (!names.length) for (const card of watched) ids.add(card.id);
+		if (names.length === 0 && ids.size) watched = all.filter((card) => ids.has(card.id));
+		const going = watched.filter((card) => card.status === "running" || card.status === "init");
+		if (!going.length || Date.now() >= until) break;
+		log(`${watched.length - going.length}/${watched.length} done`);
+		await new Promise((r) => setTimeout(r, 5000));
+	}
+	return {
+		canvas: c.id,
+		url: c.url,
+		failed: watched.some((card) => card.status === "failed"),
+		cards: watched.map((card) =>
+			defined({
+				ref: card.ref,
+				kind: card.kind,
+				title: card.title ?? undefined,
+				status: card.status === "init" ? "running" : card.status,
+				url: card.url,
+				error: card.status === "failed" ? card.error : undefined,
+			}),
+		),
+	};
 }

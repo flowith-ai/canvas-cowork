@@ -46,11 +46,12 @@ desktop host without an embedded browser, `cw open --canvas <url>` can launch th
 ## Sign-in and canvas controls
 
 The CLI login and the browser's Flowith sign-in are separate. A signed-in browser with canvas access
-can show live cards. Commands such as `selection`, `focus` and `tidy` also need the canvas open in the
-browser profile that approved the current CLI session.
+can show live cards. Commands such as `selection`, `focus`, `tidy` and the card tools are run by the
+canvas itself, so they need it open in a browser signed in to the same Flowith account. With none open
+they answer `needs_canvas` with the canvas's `url` and a `handoffUrl` that signs a browser in: open
+`handoffUrl` (once, within `expiresIn` seconds), wait a few seconds, and run the command again.
 
-For first-time setup in an embedded browser, or to connect that browser when those commands are needed,
-run `cw login --no-open` in the background. Read the approval URL and short code from stderr while
+For first-time setup in an embedded browser, run `cw login --no-open` in the background. Read the approval URL and short code from stderr while
 the command waits. Open that exact URL in the visible host browser and have the user enter the code
 and click **Allow**. Keep approval details within the current user session. When approval completes,
 return to the target canvas in the same browser profile. A headless task can use any valid CLI session

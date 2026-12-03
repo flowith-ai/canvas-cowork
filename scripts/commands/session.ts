@@ -1,11 +1,12 @@
 /** Signing in and out, who is signed in, and the credits they have. */
 
 import { type Args, flag, has } from "../cli/args.ts";
-import { context } from "../cli/context.ts";
+import { canvasOf, context } from "../cli/context.ts";
 import { agentName, out } from "../cli/output.ts";
 import { canvasUrl } from "../lib/desk.ts";
 import { worker } from "../lib/http.ts";
 import { forgetOldLogin, jwtClaims, login } from "../lib/session.ts";
+import { hosted, report } from "./hosted.ts";
 
 export async function cmdLogin(a: Args) {
 	const s = await login(agentName(a), (message) => process.stderr.write(`${message}\n`), {
@@ -42,36 +43,41 @@ export async function cmdWhoami(a: Args) {
 	});
 }
 
-/** One grant of credits, as the worker's `/user/credits` lists it. */
-interface CreditGrant {
-	sub_type?: string;
-	remain_quota?: number | string;
-	from_date?: string | null;
-	to_date?: string | null;
-	canceled?: boolean;
-	policy_summary?: unknown;
+/** `credits`: the user's balance as their Flowith page shows it, their ask-above limit and open budgets (credits). */
+export async function cmdCredits(a: Args) {
+	await hosted(a, async (h) => report(await h.call("credits", {}), { tool: "credits" }));
 }
 
-export async function cmdCredits(a: Args) {
+/** A usage record's charge in credits (the worker keeps a thousandth of a credit per token unit). */
+const creditsOf = (r: { tokens_used: number; billing_unit_price: number | null }) =>
+	r.billing_unit_price != null ? (r.tokens_used * r.billing_unit_price) / 1000 : r.tokens_used / 1000;
+
+/** `spent [--since 30m]`: what this canvas has been charged, by model (the worker's usage records). */
+export async function cmdSpent(a: Args) {
 	const ctx = await context(a);
-	const rows = await worker<CreditGrant[]>(ctx.api, "/user/credits");
-	const now = Date.now();
-	const live = (rows ?? []).filter(
-		(r) =>
-			!r.canceled && (!r.from_date || Date.parse(r.from_date) <= now) && (!r.to_date || Date.parse(r.to_date) > now),
-	);
-	// The balance Flowith shows: grants overdrawn by a run that cost more than they held go negative and count.
-	const total = live.reduce((s, r) => s + (Number(r.remain_quota) || 0), 0);
+	const canvas = await canvasOf(ctx, a);
+	const res = await worker<{
+		data?: Array<{ model: string; tokens_used: number; billing_unit_price: number | null; created_at: string }>;
+	}>(ctx.api, `/user/model-usage/group-records?groupIds=${canvas.id}`);
+	const sinceArg = flag(a, "since");
+	const since = sinceArg
+		? Date.now() -
+			(Number(sinceArg.replace(/[^0-9.]/g, "")) || 0) *
+				(/h$/.test(sinceArg) ? 3_600_000 : /s$/.test(sinceArg) ? 1000 : 60_000)
+		: 0;
+	const rows = (res?.data ?? []).filter((r) => Date.parse(r.created_at) >= since);
+	const byModel: Record<string, number> = {};
+	for (const r of rows) byModel[r.model] = (byModel[r.model] ?? 0) + creditsOf(r);
+	const total = Object.values(byModel).reduce((x, y) => x + y, 0);
 	out({
-		credits: Math.round(total * 100) / 100,
-		note: "1 credit = $0.001. Some grants only cover certain model tiers; a negative grant is owed and comes off the rest.",
-		grants: live
-			.filter((r) => Number(r.remain_quota) !== 0)
-			.map((r) => ({
-				kind: r.sub_type,
-				left: r.remain_quota,
-				until: r.to_date?.slice(0, 10),
-				...(r.policy_summary ? { limits: r.policy_summary } : {}),
-			})),
+		canvas: canvas.id,
+		...(sinceArg ? { since: new Date(since).toISOString() } : {}),
+		chargedCredits: Math.round(total * 100) / 100,
+		byModel: Object.fromEntries(
+			Object.entries(byModel)
+				.sort((p, q) => q[1] - p[1])
+				.map(([k, v]) => [k, Math.round(v * 100) / 100]),
+		),
+		note: "Everything charged on this canvas (by you, Flo, other tabs and agents), refunds included; 1 credit = $0.001.",
 	});
 }

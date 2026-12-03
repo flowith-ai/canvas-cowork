@@ -2,10 +2,10 @@
 /**
  * canvas-cowork — work on a Flowith 3.0 canvas from Claude Code, Codex or any agent with a shell.
  *
- * Every command acts on the user's canvas the way their own hands (or the in-app Creator Agent,
- * Flo) would: cards are placed where Flo places them, generations go through the canvas's own
- * routes and pricing, and an open canvas shows each card arrive live. Zero dependencies; Node 22.18+ or Bun, and
- * built into one file for Node 18+ (scripts/build.ts).
+ * Every command that changes or makes something is a call of Flowith's hosted tools (the ones a host's own Flowith
+ * connection has, at agent.flowith.io/mcp), with the same prices and answers, under this CLI's sign-in; signing in,
+ * the folder sync, downloads and the model list stay here. Zero dependencies; Node 22.18+ or Bun, and built into one
+ * file for Node 18+ (scripts/build.ts).
  *
  *   node scripts/index.ts <command> [args] [--flags]     (`help` lists everything)
  *   bun scripts/index.ts …  ·  node dist/canvas-cowork.mjs …  ·  npx -y https://edge.flowith.io/cw/canvas-cowork-<version>.tgz …
@@ -17,7 +17,19 @@ import { type Args, BOOLEAN_FLAGS, flag, has, num, parseArgs } from "./cli/args.
 import { HELP } from "./cli/help.ts";
 import { mode, out } from "./cli/output.ts";
 import { cmdCanvases, cmdNew, cmdOpen, cmdUse } from "./commands/canvases.ts";
-import { cmdEdit, cmdImage, cmdSound, cmdText, cmdTool, cmdVary, cmdVideo } from "./commands/making.ts";
+import {
+	cmdCutout,
+	cmdEdit,
+	cmdExpand,
+	cmdImage,
+	cmdRetry,
+	cmdSound,
+	cmdText,
+	cmdUpscale,
+	cmdVary,
+	cmdVideo,
+	cmdWait,
+} from "./commands/making.ts";
 import { cmdCall, cmdTools } from "./commands/hosted.ts";
 import { cmdModels } from "./commands/models.ts";
 import { ON_CANVAS } from "./commands/on-canvas.ts";
@@ -32,12 +44,10 @@ import {
 	cmdNote,
 	cmdRename,
 	cmdUngroup,
-	cmdWait,
 	cmdWrite,
 } from "./commands/organising.ts";
-import { cmdRetry, cmdSpent } from "./commands/retry.ts";
 import { cmdLook, cmdRead, cmdSave, cmdShots } from "./commands/seeing.ts";
-import { cmdCredits, cmdLogin, cmdWhoami } from "./commands/session.ts";
+import { cmdCredits, cmdLogin, cmdSpent, cmdWhoami } from "./commands/session.ts";
 import { cmdSync } from "./commands/sync.ts";
 import { CliError, forbidWrites } from "./lib/http.ts";
 import { forgetOldLogin, logout } from "./lib/session.ts";
@@ -69,16 +79,16 @@ const COMMANDS: Record<string, (a: Args) => Promise<unknown>> = {
 	read: cmdRead,
 	shots: cmdShots,
 	save: cmdSave,
-	image: (a) => cmdImage(a),
+	image: cmdImage,
 	edit: cmdEdit,
 	vary: cmdVary,
 	video: cmdVideo,
 	text: cmdText,
-	speech: (a) => cmdSound(a, "gen_speech"),
-	music: (a) => cmdSound(a, "gen_music"),
-	upscale: (a) => cmdTool(a, "upscale"),
-	cutout: (a) => cmdTool(a, "cutout"),
-	expand: (a) => cmdTool(a, "expand"),
+	speech: (a) => cmdSound(a, "voiceover"),
+	music: (a) => cmdSound(a, "music"),
+	upscale: cmdUpscale,
+	cutout: cmdCutout,
+	expand: cmdExpand,
 	add: cmdAdd,
 	note: cmdNote,
 	write: cmdWrite,
@@ -110,11 +120,15 @@ const GLOBAL_FLAGS = new Set([
 	"wait",
 	"no-wait",
 	"timeout",
+	"budget",
 ]);
 
 const PLACEMENT = "title near group into";
 
 const IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
+
+/** What `vary` and `retry` change of the card they make again. */
+const AGAIN_FLAGS = "model ratio n title group into";
 
 const COMMAND_FLAGS: Record<string, string> = {
 	login: "site no-open code",
@@ -124,27 +138,28 @@ const COMMAND_FLAGS: Record<string, string> = {
 	new: "open",
 	open: "handoff",
 	look: "kind status by",
-	read: "full",
+
 	shots: "last full out",
 	save: "out",
 	image: IMAGE_FLAGS,
 	edit: IMAGE_FLAGS,
-	vary: `${IMAGE_FLAGS} system duration resolution audio no-audio draft first from last extend edit-video`,
+	vary: AGAIN_FLAGS,
+	retry: AGAIN_FLAGS,
 	video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
-	text: `model ref system ${PLACEMENT}`,
-	speech: "model voice language for",
-	music: "model lyrics duration for instrumental vocals",
-	upscale: "to quality",
+	text: `model ref system title group into`,
+	speech: "voice for duration title",
+	music: "lyrics duration for instrumental vocals title",
+	upscale: "to",
 	expand: "ratio",
-	add: `ratio ${PLACEMENT}`,
-	note: "file title near into",
+	add: "title group into",
+	note: "file title group into",
 	write: "file",
 	move: "to gap right-of left-of below above",
 	arrange: "as cols gap",
+	tidy: "as gap",
 	group: "name",
 	spent: "since",
 	models: "fresh",
-	tidy: "as",
 	split: "rows cols",
 	angles: "angles",
 	relight: "preset",
@@ -209,6 +224,16 @@ const PREVIEWS = new Set([
 	"note",
 	"delete",
 	"sync",
+	"split",
+	"angles",
+	"relight",
+	"lipsync",
+	"motion",
+	"soundtrack",
+	"breakdown",
+	"character",
+	"stage",
+	"shoot",
 ]);
 
 /** Commands that only read Flowith: --dry-run leaves them as they are. */

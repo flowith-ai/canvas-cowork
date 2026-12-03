@@ -30,12 +30,6 @@ export const minimaxH3ReferenceName: MediaNamer = (kind, index) => `<${H3_KIND_W
 export const geminiOmniReferenceName: MediaNamer = (kind, index) => `<${kind.toUpperCase()}_REF_${index - 1}>`;
 /** Kling numbers keyframes first, then references of the same kind. Elements/voices have their own explicit slots. */
 export const klingReferenceName: MediaNamer = (kind, index) => `@${kind}_${index}`;
-/** An image model's pictures, by place in the request's language. */
-export const imageReferenceNameFor =
-	(language: "zh" | "en"): MediaNamer =>
-	(_kind, index) =>
-		language === "zh" ? `图${index}` : `image ${index}`;
-
 const KIND_OF: Record<string, MediaKind> = {
 	image: "image",
 	picture: "image",

@@ -16,9 +16,9 @@ import {
 	getCanvas,
 	resolveCanvas,
 } from "../lib/desk.ts";
-import { failCard, type Ref, type Result, resultOf, send, titleFrom, waitFor } from "../lib/generate.ts";
+import { failCard, type Ref, type Result, resultOf, send, waitFor } from "../lib/generate.ts";
 import { type Api, CliError, serverNow, sleep } from "../lib/http.ts";
-import { chargeOf, fingerprint, noteSent, type Sent, sentOf, usageOf } from "../lib/ledger.ts";
+import { chargeOf, noteSent, type Sent, sentOf, usageOf } from "../lib/ledger.ts";
 import { isUrl, mediaOf, toUrl } from "../lib/media.ts";
 import { activeSession, apiOf, saveSession, type Session, userIdOf } from "../lib/session.ts";
 import type { Placed } from "../lib/write.ts";
@@ -188,7 +188,6 @@ export async function finish(
 	const running = results.filter((r) => r.status === "running");
 	const removed = results.filter((r) => r.status === "removed");
 	const lost = running.filter((r) => r.code === "SENT_UNKNOWN");
-	const unsent = running.filter((r) => r.code === "NOT_SENT");
 	const halted = extra.stopped as { message?: string } | undefined;
 	const charged = opts.charged && !running.length ? await chargedFor(ctx, convId, results, opts.team) : {};
 	const stopped = failed.filter((r) => r.code === "NO_CREDITS" || r.code === "MODEL_LOCKED");
@@ -201,21 +200,18 @@ export async function finish(
 			: []),
 		...(broken.length
 			? [
-					`Failed: ${broken.map((r) => `${r.ref} (${r.error ?? r.code})`).join("; ")}. Transient failures: \`retry <ref>\`; refusals: change the prompt or model.`,
+					`Failed: ${broken.map((r) => `${r.ref} (${r.error ?? r.code})`).join("; ")}. Transient failures: \`retry <ref>\` (a clip is retried in place); refusals: change the prompt or model.`,
 				]
 			: []),
 		...(lost.length
 			? [
-					`No answer came back for ${lost.map((r) => r.ref).join(" ")}: Flowith may have taken it. \`wait ${lost.map((r) => r.ref).join(" ")}\` (it finishes if it was taken); \`retry\` checks the canvas's charges and only sends it again once it is clear it never arrived.`,
+					`No answer came back for ${lost.map((r) => r.ref).join(" ")}: Flowith may have taken it. \`wait ${lost.map((r) => r.ref).join(" ")}\` (it finishes if it was taken). Don't send it again until \`spent\` shows it was never charged.`,
 				]
 			: []),
-		...(unsent.length
-			? [`Claimed for a retry but never sent: \`retry ${unsent.map((r) => r.ref).join(" ")}\` sends it.`]
-			: []),
-		...(running.length > lost.length + unsent.length
+		...(running.length > lost.length
 			? [
 					`Still generating: \`wait ${running
-						.filter((r) => !lost.includes(r) && !unsent.includes(r))
+						.filter((r) => !lost.includes(r))
 						.map((r) => r.ref)
 						.join(" ")}\` later.`,
 				]
@@ -233,7 +229,7 @@ export async function finish(
 		cards: results,
 		...(next.length ? { next: next.join(" ") } : {}),
 	});
-	if (failed.length || lost.length || unsent.length || halted || removed.length) process.exitCode = 1;
+	if (failed.length || lost.length || halted || removed.length) process.exitCode = 1;
 }
 
 /** Waits for the cards Flowith took and reports them all; a card whose send got no answer is reported, not waited on. */
@@ -263,7 +259,7 @@ export async function waitAndReport(
 	const lost = lostIds.length
 		? cardsFrom(await fetchRowsById(ctx.api, lostIds)).map((c) => ({
 				...resultOf(c),
-				...(c.status === "running" ? { code: claimedNotSent(c) ? "NOT_SENT" : "SENT_UNKNOWN" } : {}),
+				...(c.status === "running" ? { code: "SENT_UNKNOWN" } : {}),
 			}))
 		: [];
 	const byId = new Map([...waited, ...lost].map((r) => [r.id, r]));
@@ -287,33 +283,3 @@ export function intoOf(a: Args, cards: Card[]) {
 	const into = flag(a, "into");
 	return into ? findCard(cards, into) : undefined;
 }
-
-/**
- * What this machine's send record says about a card now. A claim for a retry whose answer was lost is read through:
- * it took and the card is untouched since (its mark, its data as the claim wrote it): "unsent", nothing went; it took
- * but the card changed since (it may have been run from the page): a send whose answer was lost, from the claim on; it
- * didn't take: what the record before it says.
- */
-export function sendState(card: Card, record = sentOf([card.id])[0]): Sent | "unsent" | undefined {
-	let s = record;
-	while (s?.answer === "claiming") {
-		if (s.attempt && card.data.agentAttempt === s.attempt)
-			return s.fingerprint === fingerprint(card.data) ? "unsent" : { ...s, answer: "lost" };
-		s = s.prev;
-	}
-	return s;
-}
-
-/** A card this machine claimed for a retry whose request never went. */
-export const claimedNotSent = (card: Card) => sendState(card) === "unsent";
-
-/** A finished text card holding given words, as the canvas marks text a person wrote (frontend user-text-node.ts): its footer names the author, not a model. */
-export const noteData = (text: string, title?: string) => ({
-	value: text,
-	isImage: false,
-	mode: "text",
-	tag: { text: "User Upload" },
-	status: "finished",
-	title: title ?? titleFrom(text),
-	...(title ? { customTitle: title } : {}),
-});

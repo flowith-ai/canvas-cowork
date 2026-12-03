@@ -8,7 +8,6 @@
  * in that span. Anything else (none, or several: the user made the same model on the same canvas at that moment) is
  * unknown, never guessed. Text is charged when its answer finishes, so it is never tied here.
  */
-import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Api, worker } from "./http.ts";
@@ -31,24 +30,6 @@ export interface Sent {
 	/** "claiming": the card's data as the claim wrote it (`fingerprint`), and the send before the claim. */
 	fingerprint?: string;
 	prev?: Sent;
-}
-
-/** Card data in a form that survives the database (jsonb reorders keys): the same data gives the same string. */
-export function fingerprint(data: unknown): string {
-	const canon = (v: unknown): unknown =>
-		Array.isArray(v)
-			? v.map(canon)
-			: v && typeof v === "object"
-				? Object.fromEntries(
-						Object.keys(v)
-							.sort()
-							.map((k) => [k, canon((v as Record<string, unknown>)[k])]),
-					)
-				: v;
-	return createHash("sha256")
-		.update(JSON.stringify(canon(data)))
-		.digest("base64url")
-		.slice(0, 22);
 }
 
 export interface UsageRecord {
@@ -80,39 +61,6 @@ export function noteSent(sent: Sent) {
 			} catch {}
 		}
 	}
-}
-
-/**
- * Claims a card for one retry (a lock file created only if absent; a claim older than a few minutes is stale). False
- * when another command holds it.
- */
-export function claimRetry(card: string): boolean {
-	mkdirSync(dir(), { recursive: true });
-	const lock = fileOf(card).replace(/\.json$/, ".retry");
-	try {
-		if (Date.now() - statSync(lock).mtimeMs < 5 * 60_000) return false;
-		unlinkSync(lock);
-	} catch {}
-	try {
-		writeFileSync(lock, String(process.pid), { flag: "wx" });
-		return true;
-	} catch {
-		return false;
-	}
-}
-
-/** Gives up a retry claim once its send is done. */
-export function releaseRetry(card: string) {
-	try {
-		unlinkSync(fileOf(card).replace(/\.json$/, ".retry"));
-	} catch {}
-}
-
-/** Forgets a card's send record (a send written down ahead that never went). */
-export function forgetSent(card: string) {
-	try {
-		unlinkSync(fileOf(card));
-	} catch {}
 }
 
 export function sentOf(cards: string[]): Sent[] {
@@ -147,16 +95,6 @@ function attemptsOf(records: UsageRecord[]) {
 /** The attempts of `model` that began between `from` and `to` (server time), with slack for the clock. */
 function attemptsBetween(records: UsageRecord[], model: string, from: number, to: number) {
 	return attemptsOf(records).filter((a) => a.model === model && a.at >= from - SLACK_MS && a.at <= to + SLACK_MS);
-}
-
-/**
- * Whether a send whose answer was lost reached Flowith: a charge of its model began on its canvas after it went out.
- * Up to now, not just while it was sent: a clip is charged once the provider has its job, which can be after the CLI
- * gave up waiting for the answer. Any such charge counts (it may be someone else's: then the card is left alone,
- * never sent twice).
- */
-export function chargedSince(s: Sent, records: UsageRecord[], now: number) {
-	return attemptsBetween(records, s.model, s.from, now).length > 0;
 }
 
 export type Charge = { credits: number } | { unknown: string };
@@ -203,6 +141,3 @@ export function chargeOf(all: Sent[], records: UsageRecord[], expected: number):
 	const credits = records.filter((r) => claimed.has(r.req_id)).reduce((sum, r) => sum + creditsOf(r), 0);
 	return { credits: Math.round(credits * 100) / 100 };
 }
-
-/** How long a lost send is given to show up as a charge or a result before it counts as never arrived. */
-export const SETTLE_MS = { image: 10 * 60_000, text: 30 * 60_000, video: 30 * 60_000 } as const;

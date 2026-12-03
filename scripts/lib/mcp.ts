@@ -116,6 +116,8 @@ export class McpClient {
 	}
 
 	private async send(body: unknown, timeoutMs: number, renewed = false): Promise<Response> {
+		// A long command (a clip's wait) asks Flowith again as it goes: a Disconnect stops it within the interval.
+		await this.api.recheck?.();
 		const resp = await fetch(this.url, {
 			method: "POST",
 			headers: this.headers(),

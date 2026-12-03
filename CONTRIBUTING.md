@@ -39,7 +39,11 @@ bun run check          # types, lint and format, generated files, the built CLI,
 - Read what comes over the wire as `unknown` and narrow it (`str`, `obj` in `scripts/lib/desk.ts`); `any` is for
   test fixtures only. With `noUncheckedIndexedAccess`, a `!` says an index you know is there.
 - `scripts/index.ts` is the command table; commands live in `scripts/commands/`, what they share in `scripts/cli/`,
-  and the rest (Flowith's APIs, placement, the realtime relay) in `scripts/lib/`.
+  and the rest (Flowith's APIs, the hosted MCP client, the folder) in `scripts/lib/`.
+- A command that makes or changes something on a canvas is a call of Flowith's hosted tools
+  (`scripts/commands/hosted.ts`), never a second implementation: what the tools lack is added to them
+  (creater-agent's MCP server), and the command follows. Only what happens on this computer (sign-in, `sync`,
+  `shots`, `save`) is the CLI's own.
 - Comments say why, in full sentences. A comment that only restates the code is better left out.
 - A user-facing change gets a test: `scripts/__tests__/cli.test.ts` runs the real CLI against `fake-flowith.ts`.
 

@@ -5,7 +5,7 @@
  * the worker fill the card. Waiting reads the cards until they settle.
  */
 
-import { type Catalog, type Model, imageSizing, videoParams } from "./catalog.ts";
+import { type Catalog, type Model, videoParams } from "./catalog.ts";
 import type { Card } from "./desk.ts";
 import { cardsFrom, fetchRowsById, str } from "./desk.ts";
 import { type Api, CliError, sleep, worker } from "./http.ts";
@@ -14,7 +14,6 @@ import {
 	type MediaKind,
 	type MediaNamer,
 	geminiOmniReferenceName,
-	imageReferenceNameFor,
 	klingReferenceName,
 	minimaxH3ReferenceName,
 	nameMediaReferences,
@@ -81,79 +80,6 @@ export function nameReferences(
 }
 
 // ---------- requests ----------
-
-export interface ImageJob {
-	prompt: string;
-	modelId: string;
-	model: Model;
-	ratio?: string;
-	size?: string;
-	quality?: string;
-	transparent?: boolean;
-	refs: Ref[];
-}
-
-export function imageCardData(job: ImageJob, title: string, ratio: string) {
-	const refCards = job.refs.flatMap((r) => (r.card ? [r.card.id] : []));
-	return {
-		value: "",
-		title,
-		isImage: true,
-		mode: "image_generation",
-		status: "running",
-		model: job.modelId,
-		prompt: job.prompt,
-		aspect_ratio: ratio,
-		...(refCards.length ? { promptReferenceNodes: refCards.map((id) => ({ id, value: "" })) } : {}),
-	};
-}
-
-/** The `/image_gen/async` body: pictures go in the message as Markdown images, named 图N / image N by place. */
-export function imageRequest(job: ImageJob, nodeId: string, convId: string) {
-	const images = job.refs.filter((r) => r.media === "image");
-	if (images.length !== job.refs.length)
-		throw new CliError("Image models take only pictures as references.", "INVALID_PARAM");
-	if (job.model.maxReferenceImages !== undefined && images.length > job.model.maxReferenceImages)
-		throw new CliError(
-			`${job.modelId} takes at most ${job.model.maxReferenceImages} reference pictures; ${images.length} given.`,
-			"INVALID_PARAM",
-		);
-	if (images.length && job.model.supportsImageInput === false)
-		throw new CliError(`${job.modelId} does not take reference pictures.`, "INVALID_PARAM");
-	const sizing = imageSizing(job.modelId, job.model, job.ratio, job.size, job.quality);
-	const words = images.length
-		? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
-				image: images.length,
-				video: 0,
-				audio: 0,
-			})
-		: job.prompt.trim();
-	const content = [
-		words,
-		images.map((r, i) => `![${hasHan(job.prompt) ? `图${i + 1}` : `image ${i + 1}`}](${r.url})`).join("\n"),
-	]
-		.filter(Boolean)
-		.join("\n\n");
-	if (job.transparent && !job.model.supportedImageBackgrounds?.includes("transparent"))
-		throw new CliError(
-			`${job.modelId} can't make transparent backgrounds; use dola-seedream-5-5-261028.`,
-			"INVALID_PARAM",
-		);
-	return {
-		ratio: sizing.ratio,
-		body: {
-			target_feature: "image_generation",
-			model: job.modelId,
-			nodeId,
-			convId,
-			messages: [{ role: "user", content }],
-			...(sizing.aspect_ratio ? { aspect_ratio: sizing.aspect_ratio } : {}),
-			...(sizing.image_size ? { image_size: sizing.image_size } : {}),
-			...(sizing.quality ? { quality: sizing.quality } : {}),
-			...(job.transparent ? { background: "transparent", output_format: "png" } : {}),
-		},
-	};
-}
 
 export interface VideoJob {
 	prompt: string;
@@ -287,65 +213,6 @@ export function videoCardData(
 		...(refCards.length ? { promptReferenceNodes: [...new Set(refCards)].map((id) => ({ id, value: "" })) } : {}),
 	};
 }
-
-export interface TextJob {
-	prompt: string;
-	modelId: string;
-	system?: string;
-	refs: Ref[];
-}
-
-/** A named card keeps its name (`customTitle`); otherwise the worker titles it from the answer. */
-export function textCardData(job: TextJob, title: string, named = false) {
-	const refCards = job.refs.flatMap((r) => (r.card ? [r.card.id] : []));
-	return {
-		value: "",
-		title,
-		...(named ? { customTitle: title } : {}),
-		isImage: false,
-		mode: "General",
-		status: "running",
-		model: job.modelId,
-		prompt: job.prompt,
-		slot: false,
-		...(refCards.length ? { promptReferenceNodes: refCards.map((id) => ({ id, value: "" })) } : {}),
-	};
-}
-
-/** The `/completion/async` body; text cards it reads go first, pictures as Markdown images. */
-export function textRequest(job: TextJob, nodeId: string, convId: string) {
-	const images = job.refs.filter((r) => r.media === "image" && !r.card?.text).length;
-	const prompt = images
-		? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
-				image: images,
-				video: 0,
-				audio: 0,
-			})
-		: job.prompt;
-	const blocks = job.refs.map((r) => {
-		const c = r.card;
-		if (c?.text) return `### ${c.title ?? c.ref}\n${c.text}`;
-		if (r.media === "image") return `![${c?.title ?? r.name}](${r.url})`;
-		return `${c?.title ?? r.name}: ${r.url}`;
-	});
-	let n = 0;
-	const named = blocks.map((b, i) =>
-		job.refs[i]!.media === "image" && !job.refs[i]!.card?.text
-			? b.replace(/^!\[[^\]]*\]/, `![${hasHan(job.prompt) ? `图${++n}` : `image ${++n}`}]`)
-			: b,
-	);
-	const content = [...named, prompt].join("\n\n");
-	return {
-		target_feature: "text_completion",
-		model: job.modelId,
-		nodeId,
-		convId,
-		stream: true,
-		messages: [...(job.system ? [{ role: "system", content: job.system }] : []), { role: "user", content }],
-	};
-}
-
-// ---------- sending and waiting ----------
 
 const PATH = { image: "/image_gen/async", video: "/video/async", text: "/completion/async?mode=general" } as const;
 

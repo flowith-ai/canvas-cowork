@@ -17,7 +17,7 @@ cw() { node dist/canvas-cowork.mjs "$@"; }
 
 cw new "Orange Cat Café"                                  # a canvas (or: cw use <canvas>)
 cw image "an orange cat asleep on a café windowsill, morning light" --ratio 4:3 --title "Window cat"
-cw edit <ref> "give the cat a small red beret, keep everything else"   # a new card beside it
+cw edit <card> "give the cat a small red beret, keep everything else"  # a new card beside it
 cw image "latte with paw-print art" "chalkboard menu reading 「猫咪拿铁」" --group "Café set"
 cw image "café logo" --model dola-seedream-5-5-261028,gpt-image-2.6-flare   # compare models
 cw video "the cat lifts its head and blinks" --first <ref> --duration 5
@@ -32,8 +32,8 @@ cw group <refs…> --name "Finals" · cw arrange <group> · cw move <ref> --righ
 cw models video · cw credits
 ```
 
-`cw help` lists every command, and `cw <command> --help` one of them. Add `--dry-run` to see what a command would
-send, create or charge without doing it. [references/cli.md](../references/cli.md) is the full reference.
+`cw help` lists every command, and `cw <command> --help` one of them. Add `--dry-run` to see the calls a command
+would make and their price without making anything. [references/cli.md](../references/cli.md) is the full reference.
 
 ## How it works
 
@@ -41,29 +41,20 @@ send, create or charge without doing it. [references/cli.md](../references/cli.m
   sign-in of its own, seals it to the CLI's one-time key and hands it over Flowith's realtime service, so no local
   port is opened and it works in every browser. It is kept in `~/.flowith/canvas-session.json`, readable only by
   you. It renews itself, and checks every 2 minutes, also during a long command, that it hasn't been disconnected.
-- **Canvas tools that live in the page** (split, angles, relight, lip-sync, breakdown, characters, the 3D Director
-  Stage, Organize) are handed to your open canvas, sealed with a key that page gave the agent at sign-in.
-  Disconnecting the agent in Flowith revokes it.
-- **Cards** are written to your canvas with your sign-in and labelled with the agent's name. Flowith's change feed
-  shows them in any open tab and brings them into view.
-- **Placement** follows Flo's rules: beside the card a result came from, else in free space; several results of one
-  request form a group.
-- **Generation** goes through the canvas's own routes, so models, limits, prices and credits are exactly the
-  canvas's. Models come live from its catalogue, and every parameter is checked against it.
-
-## Retrying safely
-
-`retry` runs failed cards again in place, and never sends one twice:
-
-- It checks each card again once it holds it on this machine, then claims it in Flowith with one conditional
-  database update: only if the card is still exactly as read (its type and data). Of two `retry` commands on one
-  card, even on different machines, only one claims it; the other sends nothing and says `BUSY`. A card that changed
-  or was removed is left out, and the rest of a batch still goes.
-- If the claim's answer is lost, the card is read back. If it carries this command's claim, it is sent; otherwise
-  nothing is sent, and the next `retry` tells from the card whether the claim took.
-- This holds between copies of this CLI. A retry clicked on the canvas page doesn't take part: don't retry a card
-  from the page and from an agent at the same moment.
-- A send whose answer was lost (`SENT_UNKNOWN`) is sent again only once the canvas's charges show it never arrived.
+- **Every command that makes or changes something is a call of Flowith's hosted tools**, the ones an agent's own
+  Flowith connection has (`agent.flowith.io/mcp`, sent with your sign-in): `image` is `generate_image`, `look` is
+  `list`, `group` is `move`, `tidy` is `layout_canvas`… So prices, limits, refusals, placement and the card each
+  makes are exactly the tools', and Flo's. `cw tools` lists them and `cw call <tool> '{…}'` runs any one.
+- **Canvas tools that live in the page** (selection, focus, layout, split, angles, relight, lip-sync, breakdown,
+  characters, the cut, the 3D Director Stage) are handed by the tools to your open canvas. With none open they answer
+  `needs_canvas` with the canvas's link: open it, then run the command again.
+- **Cards** are files in the canvas's folder, named by path; the CLI also takes a card's ref (the first 8 characters
+  of its id) or its title and finds the path. Cards an agent makes are labelled with its name, and Flowith's change
+  feed shows them in any open tab.
+- **Credits**: work within your ask-above limit runs at once; above it a command stops with `needs_budget` and the
+  price, and runs once you agree (`open_budget`, then `--budget`).
+- **Only what happens on this computer is the CLI's own**: signing in, `sync`, `shots`, `save`, `models`, `spent`.
+  (`video --draft` is too, until the hosted tools on your site take it.)
 
 ## Signing out
 

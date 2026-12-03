@@ -16,19 +16,6 @@ var __export = (target, all) => {
 };
 
 // scripts/lib/http.ts
-var http_exports = {};
-__export(http_exports, {
-  CliError: () => CliError,
-  forbidWrites: () => forbidWrites,
-  guardWrite: () => guardWrite,
-  httpFailure: () => httpFailure,
-  ilikePattern: () => ilikePattern,
-  rest: () => rest,
-  serverNow: () => serverNow,
-  sleep: () => sleep,
-  worker: () => worker,
-  workerResponse: () => workerResponse
-});
 async function parseBody(resp) {
   const text = await resp.text().catch(() => "");
   if (!text) return void 0;
@@ -429,13 +416,13 @@ var init_realtime = __esm({
       }
       async connect() {
         const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
-        await new Promise((resolve4, reject) => {
+        await new Promise((resolve5, reject) => {
           this.ws = typeof WebSocket === "function" ? new WebSocket(ws) : new NodeWebSocket(ws);
           const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15e3);
           this.ws.onopen = () => {
             clearTimeout(timer);
             this.heartbeat = setInterval(() => this.push("phoenix", "heartbeat", {}), 25e3);
-            resolve4();
+            resolve5();
           };
           this.ws.onerror = () => {
             clearTimeout(timer);
@@ -462,7 +449,7 @@ var init_realtime = __esm({
       async join(topic) {
         const full = `realtime:${topic}`;
         const ref = String(++this.ref);
-        await new Promise((resolve4, reject) => {
+        await new Promise((resolve5, reject) => {
           const timer = setTimeout(() => {
             this.listeners.delete(onReply);
             reject(new Error(`Joining ${topic} timed out`));
@@ -471,7 +458,7 @@ var init_realtime = __esm({
             if (m.ref !== ref || m.event !== "phx_reply") return;
             clearTimeout(timer);
             this.listeners.delete(onReply);
-            if (field(m.payload, "status") === "ok") resolve4();
+            if (field(m.payload, "status") === "ok") resolve5();
             else reject(new Error(`Joining ${topic} was refused`));
           };
           this.listeners.add(onReply);
@@ -941,18 +928,11 @@ var write_exports = {};
 __export(write_exports, {
   NODE_TYPE: () => NODE_TYPE,
   anchorRect: () => anchorRect,
-  arrangePoints: () => arrangePoints,
   cardSize: () => cardSize,
-  claim: () => claim,
-  deleteCards: () => deleteCards,
-  link: () => link,
-  moveTo: () => moveTo,
   nearestFree: () => nearestFree,
   obstaclesOf: () => obstaclesOf,
   patch: () => patch,
   placeCards: () => placeCards,
-  rename: () => rename,
-  settled: () => settled,
   tryPatch: () => tryPatch
 });
 function cardSize(kind, ratio) {
@@ -1034,10 +1014,6 @@ async function patch(api, card, fields, opts = {}) {
       "SERVER_ERROR"
     );
 }
-function settled(card, what) {
-  if (card.status === "running" || card.status === "init")
-    throw new CliError(`${card.ref} is still generating; ${what} it once it's done (\`wait ${card.ref}\`).`, "BUSY");
-}
 async function placeCards(api, convId, cards, items, where = {}) {
   if (!items.length) throw new CliError("Nothing to place.", "INVALID_PARAM");
   const ids = items.map(() => crypto.randomUUID());
@@ -1064,9 +1040,9 @@ async function placeCards(api, convId, cards, items, where = {}) {
     await settle(api, convId, rows2[0], rect);
     return { ids, rows: rows2 };
   }
-  const layout = groupLayout(items.map((i) => i.size));
+  const layout2 = groupLayout(items.map((i) => i.size));
   const frame = placeSingle(
-    { width: layout.width, height: layout.height },
+    { width: layout2.width, height: layout2.height },
     { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, where.anchor) }
   );
   const groupId = crypto.randomUUID();
@@ -1077,22 +1053,22 @@ async function placeCards(api, convId, cards, items, where = {}) {
     p_id: convId,
     c_ids: [],
     position: centreTop(frame),
-    width: layout.width,
-    height: layout.height,
+    width: layout2.width,
+    height: layout2.height,
     data: {
       ...stamps(),
       madeBy: api.agent,
       value: "",
       name: where.group || "Group",
-      width: layout.width,
-      height: layout.height,
+      width: layout2.width,
+      height: layout2.height,
       title: `分组 (${items.length} 个节点)`,
       channelGroupInnerNodes: ids,
       layoutMode: "free"
     }
   };
   const members = items.map((item, i) => {
-    const m = layout.members[i];
+    const m = layout2.members[i];
     return {
       ...base3(item, i),
       p_id: groupId,
@@ -1126,15 +1102,15 @@ async function addToGroup(api, cards, group, items, ids, base3) {
   if (group.kind !== "group") throw new CliError(`${group.ref} is not a group.`, "INVALID_PARAM");
   const members = cards.filter((c) => c.groupId === group.id).sort((a, b) => a.rect.y - b.rect.y || a.rect.x - b.rect.x);
   const sizes = [...members.map((m) => ({ width: m.rect.width, height: m.rect.height })), ...items.map((i) => i.size)];
-  const layout = groupLayout(sizes);
-  let frame = { x: group.rect.x, y: group.rect.y, width: layout.width, height: layout.height };
+  const layout2 = groupLayout(sizes);
+  let frame = { x: group.rect.x, y: group.rect.y, width: layout2.width, height: layout2.height };
   const keep = [group.id, ...members.map((m) => m.id)];
   const others = obstaclesOf(cards, keep);
   if (!isClear(frame, others))
-    frame = placeSingle({ width: layout.width, height: layout.height }, { obstacles: others, anchor: group.rect });
+    frame = placeSingle({ width: layout2.width, height: layout2.height }, { obstacles: others, anchor: group.rect });
   const memberIds = [...members.map((m) => m.id), ...ids];
   const at = (i) => {
-    const m = layout.members[i];
+    const m = layout2.members[i];
     return { x: Math.round(m.x + m.width / 2), y: Math.round(m.y) };
   };
   const rows = await insert(
@@ -1148,12 +1124,12 @@ async function addToGroup(api, cards, group, items, ids, base3) {
   );
   await patch(api, group, {
     position: centreTop(frame),
-    width: layout.width,
-    height: layout.height,
+    width: layout2.width,
+    height: layout2.height,
     data: {
       ...group.data,
-      width: layout.width,
-      height: layout.height,
+      width: layout2.width,
+      height: layout2.height,
       channelGroupInnerNodes: memberIds,
       title: `分组 (${memberIds.length} 个节点)`
     }
@@ -1161,66 +1137,7 @@ async function addToGroup(api, cards, group, items, ids, base3) {
   await Promise.all(members.map((m, i) => patch(api, m, { position: at(i) })));
   return { ids, groupId: group.id, rows };
 }
-async function moveTo(api, moves) {
-  for (const { card } of moves)
-    if (card.groupId)
-      throw new CliError(`${card.ref} is inside a group; move the group or ungroup it first.`, "INVALID_PARAM");
-  await Promise.all(
-    moves.map(
-      ({ card, x, y }) => patch(api, card, { position: centreTop({ x, y, width: card.rect.width, height: card.rect.height }) })
-    )
-  );
-}
-function arrangePoints(cards, layout, gap = 32, columns) {
-  const start = { x: cards[0].rect.x, y: cards[0].rect.y };
-  if (layout === "row") {
-    let x = start.x;
-    return cards.map((c) => {
-      const p = { x, y: start.y };
-      x += c.rect.width + gap;
-      return p;
-    });
-  }
-  if (layout === "column") {
-    let y = start.y;
-    return cards.map((c) => {
-      const p = { x: start.x, y };
-      y += c.rect.height + gap;
-      return p;
-    });
-  }
-  const cols = columns ?? Math.ceil(Math.sqrt(cards.length));
-  const colWidth = Array.from(
-    { length: cols },
-    (_, k) => Math.max(...cards.filter((_2, i) => i % cols === k).map((c) => c.rect.width), 0)
-  );
-  const rows = Math.ceil(cards.length / cols);
-  const rowHeight = Array.from(
-    { length: rows },
-    (_, r) => Math.max(...cards.slice(r * cols, r * cols + cols).map((c) => c.rect.height))
-  );
-  const offset = (lengths, i) => lengths.slice(0, i).reduce((s, l) => s + l + gap, 0);
-  return cards.map((_, i) => ({
-    x: start.x + offset(colWidth, i % cols),
-    y: start.y + offset(rowHeight, Math.floor(i / cols))
-  }));
-}
-async function deleteCards(api, convId, ids) {
-  if (!ids.length) return;
-  await worker(api, "/user/d-nodes", { json: { ids, conv_id: convId } });
-}
-async function link(api, to, from, remove = false) {
-  settled(to, "link");
-  const list = Array.isArray(to.data.promptReferenceNodes) ? to.data.promptReferenceNodes : [];
-  const next = remove ? list.filter((p) => p.id !== from.id) : list.some((p) => p.id === from.id) ? list : [...list, { id: from.id, value: "" }];
-  await patch(api, to, { data: { ...to.data, promptReferenceNodes: next } });
-}
-async function rename(api, card, title) {
-  settled(card, "rename");
-  const data = card.kind === "group" ? { ...card.data, name: title } : { ...card.data, customTitle: title, title };
-  await patch(api, card, { data });
-}
-var NODE_TYPE, stamps, centreTop, anchorRect, obstaclesOf, markOf, WHOLE_LIMIT, sorted, claim;
+var NODE_TYPE, stamps, centreTop, anchorRect, obstaclesOf, markOf, WHOLE_LIMIT, sorted;
 var init_write = __esm({
   "scripts/lib/write.ts"() {
     "use strict";
@@ -1240,140 +1157,6 @@ var init_write = __esm({
     sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(
       Object.keys(v).sort().map((k) => [k, sorted(v[k])])
     ) : v;
-    claim = (api, card, fields) => tryPatch(api, card, fields, { type: true, whole: true });
-  }
-});
-
-// scripts/lib/media.ts
-var media_exports = {};
-__export(media_exports, {
-  download: () => download,
-  fileFor: () => fileFor,
-  imageSize: () => imageSize,
-  isUrl: () => isUrl,
-  mediaOf: () => mediaOf,
-  remoteImageSize: () => remoteImageSize,
-  toUrl: () => toUrl,
-  upload: () => upload
-});
-import { mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename, dirname, extname, join as join4, resolve } from "node:path";
-async function upload(api, path, convId) {
-  let size;
-  try {
-    size = statSync2(path).size;
-  } catch {
-    throw new CliError(`No such file: ${path}`, "INVALID_PARAM");
-  }
-  const name = basename(path);
-  const info = EXT[extOf(name)] ?? { mime: "application/octet-stream", media: "file" };
-  if (size > MAX_BYTES[info.media])
-    throw new CliError(
-      `${name} is ${(size / 2 ** 20).toFixed(1)} MB; the limit for ${info.media} is ${MAX_BYTES[info.media] / 2 ** 20} MB.`,
-      "INVALID_PARAM"
-    );
-  const form = new FormData();
-  form.append("file", new Blob([readFileSync5(path)], { type: info.mime }), name);
-  form.append("type", info.media === "image" ? "image" : extOf(name) || "file");
-  if (convId) form.append("conv_id", convId);
-  const out2 = await worker(api, "/file/store", { body: form, timeoutMs: 3e5 });
-  if (!out2?.url) throw new CliError(`Upload of ${name} returned no URL.`, "SERVER_ERROR");
-  return { url: out2.url, name, media: info.media };
-}
-async function toUrl(api, input, convId, hint) {
-  if (isUrl(input)) {
-    const name = input.split("/").pop()?.split(/[?#]/)[0] || "file";
-    const media = mediaOf(name);
-    return { url: input, name, media: media === "file" && hint ? hint : media };
-  }
-  return upload(api, resolve(input), convId);
-}
-async function download(url, path) {
-  const resp = await fetch(url, { signal: AbortSignal.timeout(3e5) });
-  if (!resp.ok) throw new CliError(`Download failed (HTTP ${resp.status}): ${url}`, "SERVER_ERROR");
-  const buf = Buffer.from(await resp.arrayBuffer());
-  mkdirSync4(dirname(path), { recursive: true });
-  writeFileSync4(path, buf);
-  return { file: path, bytes: buf.length };
-}
-function fileFor(dir2, ref, title, url, fallbackExt) {
-  const ext = extOf(url) || fallbackExt;
-  const slug = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return join4(resolve(dir2), `${ref}${slug ? `-${slug}` : ""}.${ext}`);
-}
-function imageSize(buf) {
-  const b = Buffer.from(buf);
-  if (b.length > 24 && b.readUInt32BE(0) === 2303741511)
-    return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
-  if (b.length > 10 && b.toString("ascii", 0, 3) === "GIF")
-    return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };
-  if (b.length > 30 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP") {
-    const chunk = b.toString("ascii", 12, 16);
-    if (chunk === "VP8X") return { width: 1 + b.readUIntLE(24, 3), height: 1 + b.readUIntLE(27, 3) };
-    if (chunk === "VP8 ") return { width: b.readUInt16LE(26) & 16383, height: b.readUInt16LE(28) & 16383 };
-    if (chunk === "VP8L") {
-      const bits = b.readUInt32LE(21);
-      return { width: 1 + (bits & 16383), height: 1 + (bits >> 14 & 16383) };
-    }
-  }
-  if (b.length > 4 && b[0] === 255 && b[1] === 216) {
-    let i = 2;
-    while (i + 9 < b.length) {
-      if (b[i] !== 255) {
-        i++;
-        continue;
-      }
-      const marker = b[i + 1];
-      const len = b.readUInt16BE(i + 2);
-      if (marker >= 192 && marker <= 207 && ![196, 200, 204].includes(marker))
-        return { height: b.readUInt16BE(i + 5), width: b.readUInt16BE(i + 7) };
-      i += 2 + len;
-    }
-  }
-  return void 0;
-}
-async function remoteImageSize(url) {
-  for (const range of ["bytes=0-65535", void 0]) {
-    try {
-      const resp = await fetch(url, { headers: range ? { Range: range } : {}, signal: AbortSignal.timeout(6e4) });
-      if (!resp.ok && resp.status !== 206) continue;
-      const size = imageSize(new Uint8Array(await resp.arrayBuffer()));
-      if (size) return size;
-    } catch {
-    }
-  }
-  return void 0;
-}
-var EXT, isUrl, extOf, mediaOf, MAX_BYTES;
-var init_media = __esm({
-  "scripts/lib/media.ts"() {
-    "use strict";
-    init_http();
-    EXT = {
-      jpg: { mime: "image/jpeg", media: "image" },
-      jpeg: { mime: "image/jpeg", media: "image" },
-      png: { mime: "image/png", media: "image" },
-      webp: { mime: "image/webp", media: "image" },
-      gif: { mime: "image/gif", media: "image" },
-      avif: { mime: "image/avif", media: "image" },
-      heic: { mime: "image/heic", media: "image" },
-      bmp: { mime: "image/bmp", media: "image" },
-      mp4: { mime: "video/mp4", media: "video" },
-      mov: { mime: "video/quicktime", media: "video" },
-      webm: { mime: "video/webm", media: "video" },
-      m4v: { mime: "video/x-m4v", media: "video" },
-      mp3: { mime: "audio/mpeg", media: "audio" },
-      wav: { mime: "audio/wav", media: "audio" },
-      m4a: { mime: "audio/mp4", media: "audio" },
-      aac: { mime: "audio/aac", media: "audio" },
-      flac: { mime: "audio/flac", media: "audio" },
-      ogg: { mime: "audio/ogg", media: "audio" },
-      pdf: { mime: "application/pdf", media: "file" }
-    };
-    isUrl = (s) => /^https?:\/\//i.test(s);
-    extOf = (s) => extname((isUrl(s) ? s.split(/[?#]/)[0] : s) ?? "").slice(1).toLowerCase();
-    mediaOf = (s) => EXT[extOf(s)]?.media ?? "file";
-    MAX_BYTES = { video: 100 << 20, image: 30 << 20, audio: 30 << 20, file: 30 << 20 };
   }
 });
 
@@ -1478,7 +1261,8 @@ var VERSION = (() => {
 var packageUrl = (version) => `https://edge.flowith.io/cw/canvas-cowork-${version}.tgz`;
 
 // scripts/cli/help.ts
-var HELP = `canvas-cowork — work on a Flowith 3.0 canvas. Every card you make shows up live on the user's canvas.
+var HELP = `canvas-cowork — work on a Flowith 3.0 canvas. Every command that makes or changes something is a call of
+Flowith's hosted tools (the ones a host's own Flowith connection has), with the same prices and answers.
 
   node dist/canvas-cowork.mjs <command> [args] [--flags]   (Node 18+ or bun; or npx -y ${packageUrl(VERSION)})
 
@@ -1489,45 +1273,51 @@ FLOWITH     tools [tool…]                Flowith's hosted tools (the ones an a
             call <tool> '{"arg": …}'     run one, answered as the tool answers (- reads the JSON from stdin)
 CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · rename canvas "title"
             open [--handoff]              open in the default browser, or return the URL for the agent's browser
-SEE         look [words] [--kind image] [--status running] [--by codex]  card refs, placement and links
-            read <card…> [--full]        full prompt / text / media of cards
+SEE         look [words] [--kind image] [--status running|failed] [--by codex]   the canvas map, or the cards that match
+            read <card…>                 a card in full: what made it, its text or media (pictures saved to look at)
             shots [card…] [--full]       download previews to look at (Read the files)
             save <card…> [--out dir]     download originals / text
-MAKE        image "prompt" ["prompt"…]   [--model] [--ratio 16:9] [--size 2k] [--n 4] [--ref card|file|url]… [--transparent]
+MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 2K] [--quality low] [--n 4] [--ref card|file|url]…
+                                         [--transparent]
             edit <card> "change" ["change2"…]  new pictures made from that one, beside it [--model] [--ratio] [--size] [--title]
-            vary <card> [--n 3]           run a picture, clip or text card's prompt again, beside it
-            retry [card…]                 run failed cards again in place (all failed cards when none named)
+            vary <card> [--n 3]           a picture, clip or text card's prompt run again, beside it [--model] [--ratio]
+            retry [card…]                 failed cards again (all failed cards when none named): a clip in place, a picture
+                                         or text card beside the failed one
             video "prompt"               [--model] [--first card|file] [--last …] [--ref …]… [--duration 5] [--resolution 720p]
                                          [--ratio] [--no-audio] [--draft] [--extend clip] [--edit-video clip]
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
-            speech "words"  · music "style"   [--model] [--voice id] [--for card] [--lyrics "…"] [--duration s]
+            speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
+            (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
 TOOLS       upscale <card> [--to 4k] · cutout <card> · expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c
             arrange <cards…> --as row|column|grid  ·  arrange <group>  ·  group <cards…> --name "…" · ungroup <group>
-            rename <card> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
-            wait [card…]
-            (note, write, rename, group, ungroup and delete change the cards' files in the canvas folder under your
-            name: write a text card after reading it; a card changed since your read is refused, read it again)
-ON CANVAS   (run by the user's open canvas window, as Flo's operations are)
-            selection (get refs selected in the browser) · focus <refs…> (show cards in the browser)
-            tidy [refs…] [--as row|column|grid|left|top|hdistribute…] (no refs: Organize)
-            split <ref> --rows 2 --cols 2 · angles <ref> [--angles low,closeUp,wide,side,back,high,overShoulder]
-            relight <ref> --preset window|golden|blueHour|neon|rim|noir|studio|candle
-            lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> [--voice "text"]
-            breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <refs…>
-            stage "scene idea" [--cast refs] · shoot <stage> [--shots all] · do <operation> --input '{…}'
+            rename <card|group> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
+            wait [taskId|card…]           work started with --no-wait, or cards still generating
+            (the canvas is a folder, a card a file, a group a folder: note, write, rename, group, ungroup, link, copy and
+            delete change it in your name; write a text card after reading it, and a card changed since is refused)
+ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with the URL to open, then run it again)
+            selection (the cards selected in the browser) · focus <cards…> (show cards in the browser)
+            move, arrange and tidy [cards…] [--as row|column|grid|left|top|hdistribute…] (no cards: Organize)
+            split <card> --rows 2 --cols 2 · angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]
+            relight <card> --preset window|golden|blueHour|neon|rim|noir|studio|candle
+            lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
+            breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
+            stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
 MODELS      models [image|video|text|audio] · models <id>
 FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
             canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
             here with <<<<<<< markers until resolved
 
-Placement   new cards sit beside --near <card> (or the first --ref card), else in free space; several
-            results form one group (--group "name"); --into <group> adds to an existing group.
-Cards       a card is named by its ref (first 8 hex of its id, shown by look), a longer id prefix, or its title.
-References  in prompts, name references @image1 @image2 @video1 @audio1 in --ref order; the CLI rewrites
-            them to each model's own naming (Seedance 图片1, Kling @image_1, image models 图1/image 1).
-Global      --canvas <ref|url>  --json  --quiet  --no-wait  --timeout <s>
-            --dry-run (making commands, add, note, delete: show the request and credits; send nothing)
+Placement   new cards sit beside --near <card>, else beside what they are made from; --group "name" puts the results in
+            one group once made, --into <group> in an existing one.
+Cards       a card is named by its path in the canvas folder (look and read show them), its ref (the first 8 characters of
+            its id), a longer id prefix, or its title.
+References  in prompts, name references @image1 @image2 @video1 @audio1 in --ref order; Flowith gives each model its own
+            naming (Seedance 图片1, Kling @image_1, image models 图1/image 1).
+Paying      work within the user's ask-above limit runs at once; above it the answer is needs_budget with its price: once
+            the user agrees, \`call open_budget '{…}'\` and run it again with --budget <id>.
+Global      --canvas <ref|url>  --json  --quiet  --no-wait  --timeout <s>  --budget <id>
+            --dry-run (making commands, add, note, delete: the calls it would make and their price; nothing is made)
             --agent <claude-code|codex|…> (auto-detected)  ·  env FLOWITH_URL, FLOWITH_CANVAS, FLOWITH_HOME
 `;
 
@@ -1547,8 +1337,8 @@ var log = (m) => {
 var out = (data) => process.stdout.write(`${JSON.stringify(data, null, mode.json ? 0 : 2)}
 `);
 function agentName(a) {
-  const named = flag(a, "agent") ?? flag(a, "bot") ?? process.env.FLOWITH_AGENT;
-  if (named) return named;
+  const named2 = flag(a, "agent") ?? flag(a, "bot") ?? process.env.FLOWITH_AGENT;
+  if (named2) return named2;
   const e = process.env;
   if (e.DSH_SHELL) return "dsh";
   if (e.CLAUDECODE || e.CLAUDE_CODE_ENTRYPOINT) return "claude-code";
@@ -1594,14 +1384,14 @@ var AGENT_NAMES = {
 function agentDisplayName(agent) {
   const known = AGENT_NAMES[agent];
   if (known) return known;
-  const named = agent.split("").filter((ch) => ch >= " " && ch !== "").join("").trim().slice(0, 60);
-  return named && named !== "other" ? named : "Agent";
+  const named2 = agent.split("").filter((ch) => ch >= " " && ch !== "").join("").trim().slice(0, 60);
+  return named2 && named2 !== "other" ? named2 : "Agent";
 }
 var LoopbackUnavailable = class extends Error {
 };
 async function listenLoopback(page) {
   let deliver;
-  const next = new Promise((resolve4) => deliver = resolve4);
+  const next = new Promise((resolve5) => deliver = resolve5);
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname !== "/callback") {
@@ -1619,9 +1409,9 @@ async function listenLoopback(page) {
     }).end(page(callback, String(req.headers["accept-language"] ?? "")));
     deliver(callback);
   });
-  await new Promise((resolve4, reject) => {
+  await new Promise((resolve5, reject) => {
     server.once("error", (error) => reject(new LoopbackUnavailable(error.message)));
-    server.listen(0, "127.0.0.1", () => resolve4());
+    server.listen(0, "127.0.0.1", () => resolve5());
   });
   const address = server.address();
   if (!address || typeof address === "string") {
@@ -1700,15 +1490,15 @@ async function oauthLogin(params) {
       state,
       ...params.resource ? { resource: params.resource } : {}
     }).toString();
-    const link2 = authorize.toString();
-    const opened = params.open && params.openBrowser(link2);
+    const link = authorize.toString();
+    const opened = params.open && params.openBrowser(link);
     log2(
       opened ? [
         "Opened Flowith in the browser. Tell the user in one line: if it asks, sign in and click Allow; you carry on by yourself.",
         "(It connects without a click when they copied Flowith's install line in the last 10 minutes, or allowed this agent on this computer lately.)",
-        `If nothing opened, the user opens this link on this computer: ${link2}`
+        `If nothing opened, the user opens this link on this computer: ${link}`
       ].join("\n") : `Open this link in a browser on this computer, sign in and click Allow:
-${link2}`
+${link}`
     );
     const waitMs = params.waitMs ?? OAUTH_WAIT_MS;
     let timer;
@@ -2089,7 +1879,7 @@ async function loginWithCode(agent, log2, opts = {}) {
       "LOGIN_UNAVAILABLE"
     );
   }
-  return new Promise((resolve4, reject) => {
+  return new Promise((resolve5, reject) => {
     let done = false;
     const finish2 = (fn) => {
       if (done) return;
@@ -2112,7 +1902,7 @@ async function loginWithCode(agent, log2, opts = {}) {
         savedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       saveSession(s);
-      finish2(() => resolve4(s));
+      finish2(() => resolve5(s));
       return true;
     };
     const refuse = (type) => {
@@ -2285,41 +2075,6 @@ function pick(flag2, value, allowed) {
   return hit;
 }
 var usesSizeMatrix = (m) => Boolean(m.sizeMatrix?.sizes && Object.keys(m.sizeMatrix.sizes).length);
-function imageSizing(id, m, ratio, size, quality) {
-  const out2 = {
-    ratio: ratio ?? "1:1"
-  };
-  if (usesSizeMatrix(m)) {
-    const sizes = m.sizeMatrix.sizes;
-    const ratios = m.sizeMatrix.ratios?.length ? m.sizeMatrix.ratios : Object.keys(sizes);
-    const tiers = m.sizeMatrix.resolutions?.length ? m.sizeMatrix.resolutions : Object.keys(sizes[ratios[0]] ?? {});
-    if (ratio && ratio.toLowerCase() !== "auto") {
-      const pixel = Object.values(sizes).flatMap((row) => Object.values(row)).find((px) => px.toLowerCase() === ratio.toLowerCase());
-      if (pixel) {
-        out2.aspect_ratio = pixel;
-        const [w, h] = pixel.split("x").map(Number);
-        if (w && h) out2.ratio = `${w}:${h}`;
-      } else {
-        const key = ratios.find((x) => x.toLowerCase() === ratio.toLowerCase());
-        if (!key)
-          throw new CliError(
-            `--ratio "${ratio}" is not offered by ${id}. Choose one of: ${ratios.join(", ")}`,
-            "INVALID_PARAM"
-          );
-        const tier = pick("size", size, tiers) ?? tiers.find((t) => /^1k$/i.test(t)) ?? tiers[0];
-        out2.aspect_ratio = sizes[key][tier] ?? Object.values(sizes[key])[0];
-      }
-    } else if (size) {
-      throw new CliError(`--size needs a --ratio on ${id} (sizes: ${tiers.join(", ")}).`, "INVALID_PARAM");
-    }
-  } else {
-    out2.aspect_ratio = pick("ratio", ratio, m.supportedAspectRatios);
-    out2.image_size = pick("size", size, m.supportedImageSizes);
-  }
-  if (quality !== void 0) out2.quality = pick("quality", quality, m.supportedQualities);
-  else if (m.supportedQualities?.length) out2.quality = m.supportedQualities[0];
-  return out2;
-}
 function videoParams(id, m, p) {
   const has2 = (list, v) => list?.some((x) => x.toLowerCase() === v) ?? false;
   const ratio = p.ratio ?? (has2(m.supportedAspectRatios, "16:9") ? "16:9" : void 0);
@@ -2339,8 +2094,8 @@ function videoParams(id, m, p) {
 function pictureAtRequest(m, size, refs = 0) {
   const table = m.estimatedPriceBySize;
   if (!table) return void 0;
-  const named = size ? Object.keys(table).find((k) => k !== "default" && k.toLowerCase() === size.toLowerCase()) : void 0;
-  const base3 = table[named ?? "default"];
+  const named2 = size ? Object.keys(table).find((k) => k !== "default" && k.toLowerCase() === size.toLowerCase()) : void 0;
+  const base3 = table[named2 ?? "default"];
   if (typeof base3 !== "number" || !Number.isFinite(base3)) return void 0;
   const added = m.estimatedReferencePrices;
   return base3 + (refs > 0 && added?.length ? added[Math.min(refs, added.length) - 1] ?? 0 : 0);
@@ -2361,22 +2116,6 @@ function estimateCredits(m, p = {}) {
     return m.audioPricing.credits;
   }
   return void 0;
-}
-async function memberRates(api, teamId) {
-  try {
-    const rates = teamId ? (await worker(api, "/team")).teams?.find(
-      (t) => t.id === teamId
-    )?.model_rates ?? {} : (await worker(api, "/user/paid-member")).modelRates;
-    if (!rates || typeof rates !== "object") return void 0;
-    return Object.fromEntries(
-      Object.entries(rates).filter((e) => typeof e[1] === "number" && e[1] > 0 && e[1] < 1)
-    );
-  } catch {
-    return void 0;
-  }
-}
-function atRate(credits, rate = 1) {
-  return rate === 1 ? credits : Math.max(1e-3, Math.round(credits * 1e3 * rate) / 1e3);
 }
 function modelLine(id, m) {
   const cols = [id.padEnd(30), (m.title ?? "").padEnd(24)];
@@ -2415,14 +2154,6 @@ function modelLine(id, m) {
   if (m.newest) flags2.push("new");
   return [...cols, flags2.join(" · ")].join("  ");
 }
-var AUDIO_MODELS = {
-  "elevenlabs-v3": { tool: "gen_speech", id: "elevenlabs/v3/text-to-speech" },
-  "minimax-speech-2.8-hd": { tool: "gen_speech", id: "minimax/speech-2.8-hd" },
-  "qwen-audio-3.1-tts-plus": { tool: "gen_speech", id: "alibaba/qwen-audio-3.1-tts-plus/text-to-speech" },
-  "gemini-3.1-flash-tts": { tool: "gen_speech", id: "google/gemini-3.1-flash-tts" },
-  "suno-chirp-v6": { tool: "gen_music", id: "suno/chirp-v6" },
-  "minimax-music-3.0": { tool: "gen_music", id: "minimax/music-3.0" }
-};
 
 // scripts/cli/context.ts
 init_desk();
@@ -2438,7 +2169,6 @@ var H3_KIND_WORDS = { image: "Picture", video: "Video", audio: "Audio" };
 var minimaxH3ReferenceName = (kind, index) => `<${H3_KIND_WORDS[kind]} ${index}>`;
 var geminiOmniReferenceName = (kind, index) => `<${kind.toUpperCase()}_REF_${index - 1}>`;
 var klingReferenceName = (kind, index) => `@${kind}_${index}`;
-var imageReferenceNameFor = (language) => (_kind, index) => language === "zh" ? `图${index}` : `image ${index}`;
 var KIND_OF = {
   image: "image",
   picture: "image",
@@ -2526,66 +2256,11 @@ function nameReferences(prompt, namer, counts, offset = {}) {
       "INVALID_PARAM"
     );
   }
-  const named = new Set(references.map((r) => `${r.kind}${r.index}`));
+  const named2 = new Set(references.map((r) => `${r.kind}${r.index}`));
   const missing = [];
   for (const kind of ["image", "video", "audio"])
-    for (let i = 1; i <= counts[kind]; i++) if (!named.has(`${kind}${i}`)) missing.push(shifted(kind, i));
+    for (let i = 1; i <= counts[kind]; i++) if (!named2.has(`${kind}${i}`)) missing.push(shifted(kind, i));
   return [text.trim(), missing.join(" ")].filter(Boolean).join(" ");
-}
-function imageCardData(job, title, ratio) {
-  const refCards = job.refs.flatMap((r) => r.card ? [r.card.id] : []);
-  return {
-    value: "",
-    title,
-    isImage: true,
-    mode: "image_generation",
-    status: "running",
-    model: job.modelId,
-    prompt: job.prompt,
-    aspect_ratio: ratio,
-    ...refCards.length ? { promptReferenceNodes: refCards.map((id) => ({ id, value: "" })) } : {}
-  };
-}
-function imageRequest(job, nodeId, convId) {
-  const images = job.refs.filter((r) => r.media === "image");
-  if (images.length !== job.refs.length)
-    throw new CliError("Image models take only pictures as references.", "INVALID_PARAM");
-  if (job.model.maxReferenceImages !== void 0 && images.length > job.model.maxReferenceImages)
-    throw new CliError(
-      `${job.modelId} takes at most ${job.model.maxReferenceImages} reference pictures; ${images.length} given.`,
-      "INVALID_PARAM"
-    );
-  if (images.length && job.model.supportsImageInput === false)
-    throw new CliError(`${job.modelId} does not take reference pictures.`, "INVALID_PARAM");
-  const sizing = imageSizing(job.modelId, job.model, job.ratio, job.size, job.quality);
-  const words = images.length ? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
-    image: images.length,
-    video: 0,
-    audio: 0
-  }) : job.prompt.trim();
-  const content = [
-    words,
-    images.map((r, i) => `![${hasHan(job.prompt) ? `图${i + 1}` : `image ${i + 1}`}](${r.url})`).join("\n")
-  ].filter(Boolean).join("\n\n");
-  if (job.transparent && !job.model.supportedImageBackgrounds?.includes("transparent"))
-    throw new CliError(
-      `${job.modelId} can't make transparent backgrounds; use dola-seedream-5-5-261028.`,
-      "INVALID_PARAM"
-    );
-  return {
-    ratio: sizing.ratio,
-    body: {
-      target_feature: "image_generation",
-      model: job.modelId,
-      nodeId,
-      convId,
-      messages: [{ role: "user", content }],
-      ...sizing.aspect_ratio ? { aspect_ratio: sizing.aspect_ratio } : {},
-      ...sizing.image_size ? { image_size: sizing.image_size } : {},
-      ...sizing.quality ? { quality: sizing.quality } : {},
-      ...job.transparent ? { background: "transparent", output_format: "png" } : {}
-    }
-  };
 }
 function videoRequest(job, nodeId, convId, parentNodeId, position) {
   const { model: m, modelId: id } = job;
@@ -2683,49 +2358,6 @@ function videoCardData(job, title, params, audio) {
     ...refCards.length ? { promptReferenceNodes: [...new Set(refCards)].map((id) => ({ id, value: "" })) } : {}
   };
 }
-function textCardData(job, title, named = false) {
-  const refCards = job.refs.flatMap((r) => r.card ? [r.card.id] : []);
-  return {
-    value: "",
-    title,
-    ...named ? { customTitle: title } : {},
-    isImage: false,
-    mode: "General",
-    status: "running",
-    model: job.modelId,
-    prompt: job.prompt,
-    slot: false,
-    ...refCards.length ? { promptReferenceNodes: refCards.map((id) => ({ id, value: "" })) } : {}
-  };
-}
-function textRequest(job, nodeId, convId) {
-  const images = job.refs.filter((r) => r.media === "image" && !r.card?.text).length;
-  const prompt = images ? nameReferences(job.prompt, imageReferenceNameFor(hasHan(job.prompt) ? "zh" : "en"), {
-    image: images,
-    video: 0,
-    audio: 0
-  }) : job.prompt;
-  const blocks = job.refs.map((r) => {
-    const c = r.card;
-    if (c?.text) return `### ${c.title ?? c.ref}
-${c.text}`;
-    if (r.media === "image") return `![${c?.title ?? r.name}](${r.url})`;
-    return `${c?.title ?? r.name}: ${r.url}`;
-  });
-  let n = 0;
-  const named = blocks.map(
-    (b, i) => job.refs[i].media === "image" && !job.refs[i].card?.text ? b.replace(/^!\[[^\]]*\]/, `![${hasHan(job.prompt) ? `图${++n}` : `image ${++n}`}]`) : b
-  );
-  const content = [...named, prompt].join("\n\n");
-  return {
-    target_feature: "text_completion",
-    model: job.modelId,
-    nodeId,
-    convId,
-    stream: true,
-    messages: [...job.system ? [{ role: "system", content: job.system }] : [], { role: "user", content }]
-  };
-}
 var PATH = { image: "/image_gen/async", video: "/video/async", text: "/completion/async?mode=general" };
 async function send(api, kind, body) {
   await worker(api, PATH[kind], { json: body, timeoutMs: 18e4 });
@@ -2782,10 +2414,10 @@ async function waitFor(api, ids, opts) {
     const results = ids.map(
       (id) => latest.get(id) ?? { ref: id.slice(0, 8), id, kind: "?", status: "running" }
     );
-    const settled3 = results.filter((r) => r.status !== "running").length;
-    opts.onTick?.(settled3, ids.length);
+    const settled2 = results.filter((r) => r.status !== "running").length;
+    opts.onTick?.(settled2, ids.length);
     const timeLeft = deadline - Date.now();
-    if (settled3 === ids.length || timeLeft <= 0) return results;
+    if (settled2 === ids.length || timeLeft <= 0) return results;
     await sleep(Math.min(delay, timeLeft));
     delay = Math.min(delay + 500, 6e3);
   }
@@ -2854,15 +2486,8 @@ init_http();
 
 // scripts/lib/ledger.ts
 init_http();
-import { createHash as createHash3 } from "node:crypto";
 import { mkdirSync as mkdirSync3, readFileSync as readFileSync4, readdirSync, renameSync as renameSync2, statSync, unlinkSync as unlinkSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join3 } from "node:path";
-function fingerprint(data) {
-  const canon = (v) => Array.isArray(v) ? v.map(canon) : v && typeof v === "object" ? Object.fromEntries(
-    Object.keys(v).sort().map((k) => [k, canon(v[k])])
-  ) : v;
-  return createHash3("sha256").update(JSON.stringify(canon(data))).digest("base64url").slice(0, 22);
-}
 var SLACK_MS = 2e3;
 var KEEP_MS = 14 * 24 * 36e5;
 var dir = () => join3(home(), "sent");
@@ -2880,33 +2505,6 @@ function noteSent(sent) {
       } catch {
       }
     }
-  }
-}
-function claimRetry(card) {
-  mkdirSync3(dir(), { recursive: true });
-  const lock = fileOf(card).replace(/\.json$/, ".retry");
-  try {
-    if (Date.now() - statSync(lock).mtimeMs < 5 * 6e4) return false;
-    unlinkSync2(lock);
-  } catch {
-  }
-  try {
-    writeFileSync3(lock, String(process.pid), { flag: "wx" });
-    return true;
-  } catch {
-    return false;
-  }
-}
-function releaseRetry(card) {
-  try {
-    unlinkSync2(fileOf(card).replace(/\.json$/, ".retry"));
-  } catch {
-  }
-}
-function forgetSent(card) {
-  try {
-    unlinkSync2(fileOf(card));
-  } catch {
   }
 }
 function sentOf(cards) {
@@ -2934,9 +2532,6 @@ function attemptsOf(records) {
 }
 function attemptsBetween(records, model, from, to) {
   return attemptsOf(records).filter((a) => a.model === model && a.at >= from - SLACK_MS && a.at <= to + SLACK_MS);
-}
-function chargedSince(s, records, now) {
-  return attemptsBetween(records, s.model, s.from, now).length > 0;
 }
 function chargeOf(all, records, expected) {
   const sends = all.filter((s) => s.answer !== "claiming");
@@ -2967,10 +2562,82 @@ function chargeOf(all, records, expected) {
   const credits = records.filter((r) => claimed.has(r.req_id)).reduce((sum, r) => sum + creditsOf(r), 0);
   return { credits: Math.round(credits * 100) / 100 };
 }
-var SETTLE_MS = { image: 10 * 6e4, text: 30 * 6e4, video: 30 * 6e4 };
+
+// scripts/lib/media.ts
+init_http();
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync5, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename, dirname, extname, join as join4, resolve } from "node:path";
+var EXT = {
+  jpg: { mime: "image/jpeg", media: "image" },
+  jpeg: { mime: "image/jpeg", media: "image" },
+  png: { mime: "image/png", media: "image" },
+  webp: { mime: "image/webp", media: "image" },
+  gif: { mime: "image/gif", media: "image" },
+  avif: { mime: "image/avif", media: "image" },
+  heic: { mime: "image/heic", media: "image" },
+  bmp: { mime: "image/bmp", media: "image" },
+  mp4: { mime: "video/mp4", media: "video" },
+  mov: { mime: "video/quicktime", media: "video" },
+  webm: { mime: "video/webm", media: "video" },
+  m4v: { mime: "video/x-m4v", media: "video" },
+  mp3: { mime: "audio/mpeg", media: "audio" },
+  wav: { mime: "audio/wav", media: "audio" },
+  m4a: { mime: "audio/mp4", media: "audio" },
+  aac: { mime: "audio/aac", media: "audio" },
+  flac: { mime: "audio/flac", media: "audio" },
+  ogg: { mime: "audio/ogg", media: "audio" },
+  pdf: { mime: "application/pdf", media: "file" }
+};
+var isUrl = (s) => /^https?:\/\//i.test(s);
+var extOf = (s) => extname((isUrl(s) ? s.split(/[?#]/)[0] : s) ?? "").slice(1).toLowerCase();
+var mediaOf = (s) => EXT[extOf(s)]?.media ?? "file";
+var mimeOf = (s) => EXT[extOf(s)]?.mime ?? "application/octet-stream";
+var MAX_BYTES = { video: 100 << 20, image: 30 << 20, audio: 30 << 20, file: 30 << 20 };
+async function upload(api, path, convId) {
+  let size;
+  try {
+    size = statSync2(path).size;
+  } catch {
+    throw new CliError(`No such file: ${path}`, "INVALID_PARAM");
+  }
+  const name = basename(path);
+  const info = EXT[extOf(name)] ?? { mime: "application/octet-stream", media: "file" };
+  if (size > MAX_BYTES[info.media])
+    throw new CliError(
+      `${name} is ${(size / 2 ** 20).toFixed(1)} MB; the limit for ${info.media} is ${MAX_BYTES[info.media] / 2 ** 20} MB.`,
+      "INVALID_PARAM"
+    );
+  const form = new FormData();
+  form.append("file", new Blob([readFileSync5(path)], { type: info.mime }), name);
+  form.append("type", info.media === "image" ? "image" : extOf(name) || "file");
+  if (convId) form.append("conv_id", convId);
+  const out2 = await worker(api, "/file/store", { body: form, timeoutMs: 3e5 });
+  if (!out2?.url) throw new CliError(`Upload of ${name} returned no URL.`, "SERVER_ERROR");
+  return { url: out2.url, name, media: info.media };
+}
+async function toUrl(api, input, convId, hint) {
+  if (isUrl(input)) {
+    const name = input.split("/").pop()?.split(/[?#]/)[0] || "file";
+    const media = mediaOf(name);
+    return { url: input, name, media: media === "file" && hint ? hint : media };
+  }
+  return upload(api, resolve(input), convId);
+}
+async function download(url, path) {
+  const resp = await fetch(url, { signal: AbortSignal.timeout(3e5) });
+  if (!resp.ok) throw new CliError(`Download failed (HTTP ${resp.status}): ${url}`, "SERVER_ERROR");
+  const buf = Buffer.from(await resp.arrayBuffer());
+  mkdirSync4(dirname(path), { recursive: true });
+  writeFileSync4(path, buf);
+  return { file: path, bytes: buf.length };
+}
+function fileFor(dir2, ref, title, url, fallbackExt) {
+  const ext = extOf(url) || fallbackExt;
+  const slug = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return join4(resolve(dir2), `${ref}${slug ? `-${slug}` : ""}.${ext}`);
+}
 
 // scripts/cli/context.ts
-init_media();
 async function context(a) {
   const session = await activeSession();
   return { session, api: apiOf(session, agentName(a)), userId: userIdOf(session), site: session.site };
@@ -3081,24 +2748,22 @@ async function finish(ctx, convId, results, extra = {}, opts = {}) {
   const running = results.filter((r) => r.status === "running");
   const removed = results.filter((r) => r.status === "removed");
   const lost = running.filter((r) => r.code === "SENT_UNKNOWN");
-  const unsent = running.filter((r) => r.code === "NOT_SENT");
   const halted = extra.stopped;
   const charged = opts.charged && !running.length ? await chargedFor(ctx, convId, results, opts.team) : {};
-  const stopped = failed.filter((r) => r.code === "NO_CREDITS" || r.code === "MODEL_LOCKED");
+  const stopped2 = failed.filter((r) => r.code === "NO_CREDITS" || r.code === "MODEL_LOCKED");
   const broken = failed.filter((r) => r.code !== "NO_CREDITS" && r.code !== "MODEL_LOCKED");
   const next = [
-    ...stopped.length ? [
+    ...stopped2.length ? [
       "Stop: not enough credits, or the plan doesn't include this model. Tell the user (https://flowith.io/pricing); don't retry or switch models unasked."
     ] : [],
     ...broken.length ? [
-      `Failed: ${broken.map((r) => `${r.ref} (${r.error ?? r.code})`).join("; ")}. Transient failures: \`retry <ref>\`; refusals: change the prompt or model.`
+      `Failed: ${broken.map((r) => `${r.ref} (${r.error ?? r.code})`).join("; ")}. Transient failures: \`retry <ref>\` (a clip is retried in place); refusals: change the prompt or model.`
     ] : [],
     ...lost.length ? [
-      `No answer came back for ${lost.map((r) => r.ref).join(" ")}: Flowith may have taken it. \`wait ${lost.map((r) => r.ref).join(" ")}\` (it finishes if it was taken); \`retry\` checks the canvas's charges and only sends it again once it is clear it never arrived.`
+      `No answer came back for ${lost.map((r) => r.ref).join(" ")}: Flowith may have taken it. \`wait ${lost.map((r) => r.ref).join(" ")}\` (it finishes if it was taken). Don't send it again until \`spent\` shows it was never charged.`
     ] : [],
-    ...unsent.length ? [`Claimed for a retry but never sent: \`retry ${unsent.map((r) => r.ref).join(" ")}\` sends it.`] : [],
-    ...running.length > lost.length + unsent.length ? [
-      `Still generating: \`wait ${running.filter((r) => !lost.includes(r) && !unsent.includes(r)).map((r) => r.ref).join(" ")}\` later.`
+    ...running.length > lost.length ? [
+      `Still generating: \`wait ${running.filter((r) => !lost.includes(r)).map((r) => r.ref).join(" ")}\` later.`
     ] : [],
     ...halted?.message ? [`Stopped before the rest: ${halted.message}`] : [],
     ...removed.length ? [`No longer on the canvas: ${removed.map((r) => r.ref).join(" ")}. Run \`look\` to see what is there now.`] : []
@@ -3111,7 +2776,7 @@ async function finish(ctx, convId, results, extra = {}, opts = {}) {
     cards: results,
     ...next.length ? { next: next.join(" ") } : {}
   });
-  if (failed.length || lost.length || unsent.length || halted || removed.length) process.exitCode = 1;
+  if (failed.length || lost.length || halted || removed.length) process.exitCode = 1;
 }
 async function waitAndReport(ctx, a, convId, ids, fallbackSec, extra = {}, lostIds = [], charged = true) {
   const team = charged ? !!(await getCanvas(ctx.api, convId).catch(() => null))?.team_id : false;
@@ -3126,7 +2791,7 @@ async function waitAndReport(ctx, a, convId, ids, fallbackSec, extra = {}, lostI
   });
   const lost = lostIds.length ? cardsFrom(await fetchRowsById(ctx.api, lostIds)).map((c) => ({
     ...resultOf(c),
-    ...c.status === "running" ? { code: claimedNotSent(c) ? "NOT_SENT" : "SENT_UNKNOWN" } : {}
+    ...c.status === "running" ? { code: "SENT_UNKNOWN" } : {}
   })) : [];
   const byId = new Map([...waited, ...lost].map((r) => [r.id, r]));
   await finish(
@@ -3146,57 +2811,585 @@ function intoOf(a, cards) {
   const into = flag(a, "into");
   return into ? findCard(cards, into) : void 0;
 }
-function sendState(card, record = sentOf([card.id])[0]) {
-  let s = record;
-  while (s?.answer === "claiming") {
-    if (s.attempt && card.data.agentAttempt === s.attempt)
-      return s.fingerprint === fingerprint(card.data) ? "unsent" : { ...s, answer: "lost" };
-    s = s.prev;
-  }
-  return s;
-}
-var claimedNotSent = (card) => sendState(card) === "unsent";
-var noteData = (text, title) => ({
-  value: text,
-  isImage: false,
-  mode: "text",
-  tag: { text: "User Upload" },
-  status: "finished",
-  title: title ?? titleFrom(text),
-  ...title ? { customTitle: title } : {}
-});
 
 // scripts/commands/canvases.ts
 init_desk();
 init_http();
-async function cmdCanvases(a) {
-  const ctx = await context(a);
-  const list = await listCanvases(ctx.api, ctx.userId, a.pos.join(" ") || void 0, num(a, "limit") ?? 20);
-  if (mode.json)
-    return out(list.map((c) => ({ id: c.id, title: c.title, updated: c.updated_at, url: canvasUrl(ctx.site, c.id) })));
-  const active = ctx.session.canvas;
-  for (const c of list)
-    console.log(
-      `${c.id === active ? "*" : " "} ${c.id.slice(0, 8)}  ${c.updated_at.slice(0, 16).replace("T", " ")}  ${c.title ?? "(untitled)"}`
+
+// scripts/commands/hosted.ts
+import { mkdirSync as mkdirSync5, readFileSync as readFileSync6, statSync as statSync3, writeFileSync as writeFileSync5 } from "node:fs";
+import { basename as basename2, join as join5, resolve as resolve3 } from "node:path";
+init_desk();
+
+// scripts/lib/folder-cards.ts
+init_http();
+var base = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
+async function folderNow(api, canvasId) {
+  const listing = await worker(
+    api,
+    `${base(canvasId)}/files`
+  );
+  return { seq: listing.seq ?? null, files: listing.files ?? [] };
+}
+var nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+var stemOf = (name) => name.replace(/(\.(?:agent|slides|character|stage|chat)\.md|\.[^./]+)$/iu, "");
+function foldersOf(now) {
+  const dirs = /* @__PURE__ */ new Set();
+  for (const file of now.files) {
+    const parts = file.path.split("/");
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join("/"));
+  }
+  return [...dirs];
+}
+var listed = (paths) => `${paths.slice(0, 6).join(", ")}${paths.length > 6 ? `, and ${paths.length - 6} more` : ""}`;
+function pathOf(now, name, opts = {}) {
+  const q = name.trim().replace(/^\/+|\/+$/g, "");
+  if (!q) throw new CliError("Name the card.", "INVALID_PARAM");
+  const lower = q.toLowerCase();
+  const folders = foldersOf(now);
+  if (opts.folder) {
+    const exact2 = folders.find((dir2) => dir2 === q) ?? folders.find((dir2) => dir2.toLowerCase() === lower);
+    if (exact2) return exact2;
+    const named3 = folders.filter((dir2) => nameOf(dir2).toLowerCase() === lower);
+    if (named3.length === 1) return named3[0];
+    if (named3.length > 1)
+      throw new CliError(`"${name}" names several groups: ${listed(named3)}. Give its path.`, "AMBIGUOUS");
+    throw new CliError(`No group "${name}" on this canvas. \`look\` lists its groups (folders).`, "NOT_FOUND");
+  }
+  const exact = now.files.find((file) => file.path === q) ?? now.files.find((f) => f.path.toLowerCase() === lower);
+  if (exact) return exact.path;
+  if (/^[0-9a-f-]{4,36}$/i.test(q)) {
+    const byId = now.files.filter((file) => file.id?.toLowerCase().startsWith(lower));
+    if (byId.length === 1) return byId[0].path;
+    if (byId.length > 1)
+      throw new CliError(
+        `"${name}" fits several cards: ${listed(byId.map((f) => f.path))}. Give more of its id.`,
+        "AMBIGUOUS"
+      );
+  }
+  const named2 = now.files.filter((file) => {
+    const own = nameOf(file.path).toLowerCase();
+    return own === lower || stemOf(own) === lower;
+  });
+  if (named2.length === 1) return named2[0].path;
+  if (named2.length > 1)
+    throw new CliError(
+      `"${name}" names several cards: ${listed(named2.map((f) => f.path))}. Give its path.`,
+      "AMBIGUOUS"
     );
-  if (!list.length) console.log("No canvases.");
+  throw new CliError(
+    `No card "${name}" on this canvas. \`look\` lists its cards (\`look "words"\` finds them); name one by its path, ref or title.`,
+    "NOT_FOUND"
+  );
+}
+var join22 = (dir2, name) => dir2 ? `${dir2}/${name}` : name;
+function taken(now, path) {
+  const lower = path.toLowerCase();
+  return now.files.some((file) => {
+    const at = file.path.toLowerCase();
+    return at === lower || at.startsWith(`${lower}/`) || lower.startsWith(`${at}/`);
+  });
+}
+function nameFromTitle(title) {
+  const name = title.replace(/[\r\n\t]+/g, " ").replace(/\//g, "／").split("\0").join("").trim().slice(0, 200);
+  return !name || name === "." || name === ".." ? "Untitled" : name;
+}
+function moveInto(paths, folder) {
+  const top = !folder || folder === "/";
+  if (paths.length !== 1) return { from: paths, to: top ? "/" : folder };
+  const name = nameOf(paths[0]);
+  return { from: paths[0], to: top ? name : `${folder}/${name}` };
+}
+function freeName(now, dir2, name) {
+  const own = nameFromTitle(name);
+  const dot = own.lastIndexOf(".");
+  const [stem, ext] = dot > 0 ? [own.slice(0, dot), own.slice(dot)] : [own, ""];
+  for (let n = 1; ; n++) {
+    const candidate = join22(dir2, n > 1 ? `${stem} (${n})${ext}` : own);
+    if (!taken(now, candidate)) return candidate;
+  }
+}
+function renamed(name, title) {
+  const media = /\.(md|markdown|txt|png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v|mp3|wav|m4a|ogg|aac|flac|opus|url)$/i;
+  if (!media.test(name)) return nameFromTitle(title);
+  const suffix = /^.+?(\.(?:agent|slides|character|stage|chat)\.md|\.[^.]+)$/u.exec(name)?.[1] ?? "";
+  const stem = nameFromTitle(title);
+  return stem.toLowerCase().endsWith(suffix.toLowerCase()) ? stem : `${stem}${suffix}`;
+}
+
+// scripts/commands/hosted.ts
+init_http();
+
+// scripts/lib/mcp.ts
+init_http();
+var MCP_PROTOCOL_VERSION = "2025-06-18";
+async function answerOf(resp, id) {
+  const type = resp.headers.get("content-type") ?? "";
+  if (type.includes("application/json")) {
+    const body = await resp.json().catch(() => void 0);
+    return (Array.isArray(body) ? body : [body]).find((m) => m?.id === id);
+  }
+  if (!type.includes("text/event-stream") || !resp.body) return void 0;
+  const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    for (; ; ) {
+      const { done, value } = await reader.read();
+      if (value) buffer += value;
+      for (let end = buffer.search(/\r?\n\r?\n/); end >= 0; end = buffer.search(/\r?\n\r?\n/)) {
+        const event = buffer.slice(0, end);
+        buffer = buffer.slice(end).replace(/^\r?\n\r?\n/, "");
+        const data = event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
+        if (!data) continue;
+        try {
+          const message = JSON.parse(data);
+          if (message.id === id && (message.result || message.error)) return message;
+        } catch {
+        }
+      }
+      if (done) return void 0;
+    }
+  } finally {
+    reader.cancel().catch(() => void 0);
+  }
+}
+var McpClient = class {
+  sessionId;
+  protocol = MCP_PROTOCOL_VERSION;
+  nextId = 1;
+  /** What the server tells every agent before anything else (its `instructions`). */
+  instructions;
+  api;
+  url;
+  client;
+  constructor(api, url, client) {
+    this.api = api;
+    this.url = url;
+    this.client = client;
+  }
+  headers() {
+    return {
+      Authorization: `Bearer ${this.api.accessToken}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": this.protocol,
+      "x-flowith-mcp-client": this.client.agent,
+      "x-flowith-plugin-version": this.client.version,
+      "x-flowith-install-source": "cli",
+      ...this.sessionId ? { "Mcp-Session-Id": this.sessionId } : {}
+    };
+  }
+  async send(body, timeoutMs, renewed = false) {
+    await this.api.recheck?.();
+    const resp = await fetch(this.url, {
+      method: "POST",
+      headers: this.headers(),
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs)
+    }).catch((e) => {
+      throw new CliError(
+        e.name === "TimeoutError" ? `Flowith's tools didn't answer within ${Math.round(timeoutMs / 1e3)} s.` : `Couldn't reach Flowith's tools (${e.message}).`,
+        e.name === "TimeoutError" ? "TIMEOUT" : "NETWORK"
+      );
+    });
+    if (resp.status === 401 && !renewed && this.api.renew) {
+      await this.api.renew();
+      return this.send(body, timeoutMs, true);
+    }
+    if (resp.status === 401)
+      throw new CliError("Flowith's tools refused this sign-in. Run `login` again.", "NOT_LOGGED_IN");
+    if (resp.status === 404 && this.sessionId)
+      throw new CliError("Flowith's tools ended this session. Run the command again.", "NETWORK");
+    if (resp.status === 429) throw new CliError("Too many requests to Flowith's tools. Wait a minute.", "RATE_LIMITED");
+    return resp;
+  }
+  async request(method, params, timeoutMs = 6e4) {
+    const id = this.nextId++;
+    const resp = await this.send({ jsonrpc: "2.0", id, method, params }, timeoutMs);
+    if (!resp.ok && resp.status !== 202) {
+      const text = await resp.text().catch(() => "");
+      throw new CliError(
+        `Flowith's tools answered ${resp.status} to ${method}${text ? `: ${text.slice(0, 300)}` : ""}.`,
+        "NETWORK"
+      );
+    }
+    const session = resp.headers.get("mcp-session-id");
+    if (session) this.sessionId = session;
+    const answer = await answerOf(resp, id);
+    if (!answer) throw new CliError(`Flowith's tools gave no answer to ${method}.`, "NETWORK");
+    if (answer.error)
+      throw new CliError(
+        answer.error.message || `Flowith's tools refused ${method}.`,
+        "INVALID_PARAM",
+        answer.error.data
+      );
+    return answer.result ?? {};
+  }
+  async notify(method) {
+    const resp = await this.send({ jsonrpc: "2.0", method }, 2e4);
+    await resp.body?.cancel().catch(() => void 0);
+  }
+  async initialize() {
+    const result = await this.request("initialize", {
+      protocolVersion: MCP_PROTOCOL_VERSION,
+      capabilities: {},
+      clientInfo: { name: this.client.name, version: this.client.version }
+    });
+    if (typeof result.protocolVersion === "string") this.protocol = result.protocolVersion;
+    if (typeof result.instructions === "string") this.instructions = result.instructions;
+    await this.notify("notifications/initialized");
+  }
+  async listTools() {
+    const tools = [];
+    let cursor;
+    do {
+      const page = await this.request("tools/list", cursor ? { cursor } : {});
+      tools.push(...page.tools ?? []);
+      cursor = typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : void 0;
+    } while (cursor);
+    return tools;
+  }
+  /** One tool call; a long one (a clip's wait) answers within `timeoutMs`. */
+  async callTool(name, args, timeoutMs = 15 * 6e4) {
+    return await this.request("tools/call", { name, arguments: args }, timeoutMs);
+  }
+  /** Ends the session on the server (best effort: it also ends by itself). */
+  async close() {
+    if (!this.sessionId) return;
+    await fetch(this.url, { method: "DELETE", headers: this.headers(), signal: AbortSignal.timeout(5e3) }).catch(
+      () => void 0
+    );
+  }
+};
+
+// scripts/commands/hosted.ts
+var READ_TOOLS = /* @__PURE__ */ new Set([
+  "list_canvases",
+  "list",
+  "read",
+  "view_canvas",
+  "read_selection",
+  "credits",
+  "quote_plan",
+  "get_task"
+]);
+async function hosted(a, use) {
+  const ctx = await context(a);
+  const url = mcpUrlFor(ctx.site);
+  if (!url)
+    throw new CliError(
+      `${ctx.site} has no hosted Flowith tools. Log in to flowith.io (\`login\`) or next-gen.flowith.io (\`login --site next-gen.flowith.io\`).`,
+      "NOT_FOUND"
+    );
+  const agent = agentName(a);
+  const client = new McpClient(ctx.api, url, { agent, name: agentDisplayName(agent), version: VERSION });
+  await client.initialize();
+  let listed2;
+  const h = {
+    ctx,
+    instructions: client.instructions,
+    call: async (name, args, timeoutMs) => {
+      if (!READ_TOOLS.has(name)) guardWrite("CALL", name);
+      return answerOf2(await client.callTool(name, args, timeoutMs));
+    },
+    tools: async () => {
+      listed2 ??= await client.listTools();
+      return listed2;
+    }
+  };
+  try {
+    return await use(h);
+  } finally {
+    await client.close();
+  }
+}
+async function takes(h, tool, field2) {
+  const found = (await h.tools()).find((t) => t.name === tool);
+  if (!found || !field2) return !!found;
+  const properties = found.inputSchema?.properties;
+  return !!properties && field2 in properties;
+}
+function savePictures(result) {
+  const pictures = (result.content ?? []).filter((c) => c.type === "image" && typeof c.data === "string");
+  if (!pictures.length) return [];
+  const dir2 = join5(home(), "tool-pictures", (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+  mkdirSync5(dir2, { recursive: true });
+  const stamp = `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
+  return pictures.map((picture, i) => {
+    const ext = (picture.mimeType ?? "image/png").split("/")[1]?.replace("jpeg", "jpg") ?? "png";
+    const file = join5(dir2, `${stamp}-${i + 1}.${ext}`);
+    writeFileSync5(file, Buffer.from(picture.data, "base64"));
+    return file;
+  });
+}
+function answerOf2(result) {
+  const texts = (result.content ?? []).filter((c) => c.type === "text" && typeof c.text === "string").map((c) => c.text);
+  let answer = result.structuredContent;
+  if (answer === void 0 && texts.length) {
+    try {
+      answer = JSON.parse(texts.join("\n"));
+    } catch {
+      try {
+        answer = JSON.parse(texts[0]);
+      } catch {
+        answer = texts.join("\n");
+      }
+    }
+  }
+  const pictures = savePictures(result);
+  return {
+    answer: answer ?? null,
+    ...result.isError ? { isError: true } : {},
+    ...pictures.length ? { pictures } : {}
+  };
+}
+async function callHosted(a, name, args) {
+  return hosted(a, async (h) => {
+    log(`Calling ${name}…`);
+    const answer = await h.call(name, args);
+    if (answer.isError) process.exitCode = 1;
+    return answer;
+  });
+}
+var statusOf = (answer) => {
+  const status = answer && typeof answer === "object" ? answer.status : void 0;
+  return typeof status === "string" ? status : void 0;
+};
+var messageOf = (answer) => {
+  if (typeof answer === "string") return answer;
+  const message = answer && typeof answer === "object" ? answer.message : void 0;
+  return typeof message === "string" ? message : void 0;
+};
+var STOPPED = /* @__PURE__ */ new Set([
+  "needs_budget",
+  "over_budget",
+  "needs_approval",
+  "needs_top_up",
+  "needs_canvas",
+  "not_started",
+  "not_open",
+  "quoted",
+  "failed",
+  "cancelled",
+  "refused"
+]);
+var GOING = /* @__PURE__ */ new Set(["generating", "running", "waiting", "importing", "queued"]);
+var isGoing = (answer) => GOING.has(statusOf(answer) ?? "");
+var stopped = (answer) => !!answer.isError || STOPPED.has(statusOf(answer.answer) ?? "");
+function entryOf(answer) {
+  const body = answer.answer;
+  const fields = answer.isError ? { status: "refused", message: messageOf(body) ?? body } : body && typeof body === "object" && !Array.isArray(body) ? { ...body } : { answer: body };
+  delete fields.canvasId;
+  return { ...fields, ...answer.pictures ? { pictures: answer.pictures } : {} };
+}
+function report(answer, extra = {}) {
+  if (typeof answer.answer === "string" && !answer.isError && !mode.json) {
+    process.stdout.write(`${answer.answer}
+${answer.pictures ? `
+Pictures: ${answer.pictures.join(" ")}
+` : ""}`);
+    return;
+  }
+  out({ ...extra, ...entryOf(answer) });
+  if (stopped(answer)) process.exitCode = 1;
+}
+var waitSeconds = (a, fallback) => num(a, "timeout") ?? fallback;
+async function waitTask(h, taskId, seconds) {
+  const until = Date.now() + seconds * 1e3;
+  for (; ; ) {
+    const left = Math.max(1, Math.round((until - Date.now()) / 1e3));
+    const answer = await h.call("get_task", { taskId, waitSeconds: Math.min(50, left) }, 12e4);
+    if (answer.isError || !isGoing(answer.answer) || Date.now() >= until) return answer;
+  }
+}
+var budgetOf = (a) => flag(a, "budget") ? { budgetId: flag(a, "budget") } : {};
+function canvasAt(h, id, title, created = false) {
+  let listing;
+  const unmade = created && mode.dryRun;
+  const now = (fresh = false) => {
+    if (fresh || !listing) listing = unmade ? Promise.resolve({ seq: null, files: [] }) : folderNow(h.ctx.api, id);
+    return listing;
+  };
+  return {
+    h,
+    id,
+    title,
+    url: unmade ? "" : canvasUrl(h.ctx.site, id),
+    ...created ? { created: true } : {},
+    path: async (name) => unmade ? name : pathOf(await now(), name),
+    folder: async (name) => unmade ? name : pathOf(await now(), name, { folder: true }),
+    now
+  };
+}
+async function canvasFor(h, a, create) {
+  try {
+    const c = await canvasOf(h.ctx, a);
+    return canvasAt(h, c.id, c.title);
+  } catch (e) {
+    if (create === void 0 || !(e instanceof CliError && e.code === "NO_CANVAS")) throw e;
+  }
+  const title = create.trim().slice(0, 60) || "Untitled";
+  if (mode.dryRun) return canvasAt(h, "(a new canvas)", title, true);
+  const made = await h.call("create_canvas", { title });
+  const id = made.answer?.canvasId;
+  if (made.isError || typeof id !== "string")
+    throw new CliError(messageOf(made.answer) ?? "Couldn't start a canvas.", "ERROR");
+  h.ctx.session.canvas = id;
+  saveSession(h.ctx.session);
+  log(`New canvas "${title}": ${canvasUrl(h.ctx.site, id)}`);
+  return canvasAt(h, id, title, true);
+}
+function titleFrom2(text, max = 40) {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= max) return line || "Untitled";
+  const cut = line.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trim()}…`;
+}
+var MEDIA_EXT = /\.(png|jpe?g|webp|gif|avif|heic|bmp|mp4|mov|webm|m4v|mp3|wav|m4a|aac|flac|ogg)$/i;
+var extOf2 = (name) => name.slice(name.lastIndexOf("."));
+async function addFile(c, input, dir2 = "", title) {
+  const now = await c.now();
+  if (isUrl(input)) {
+    const own2 = decodeURIComponent(input.split(/[?#]/)[0].split("/").pop() || "");
+    if (!MEDIA_EXT.test(own2))
+      throw new CliError(`${input}: name a picture, clip or sound by its file (…png, …mp4, …mp3).`, "INVALID_PARAM");
+    const path2 = freeName(now, dir2, title ? `${title}${extOf2(own2)}` : own2);
+    if (mode.dryRun) return path2;
+    const answer = await c.h.call("write", { canvasId: c.id, path: path2, url: input, expect: "none" });
+    if (answer.isError) throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${input}.`, "ERROR");
+    now.files.push({ path: path2, hash: "", size: 0 });
+    log(`Added ${path2}`);
+    return path2;
+  }
+  const file = resolve3(input);
+  let size;
+  try {
+    size = statSync3(file).size;
+  } catch {
+    throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
+  }
+  const own = basename2(file);
+  if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
+  const path = freeName(now, dir2, title ? `${title}${extOf2(own)}` : own);
+  if (mode.dryRun) return path;
+  const asked = await c.h.call("write", {
+    canvasId: c.id,
+    path,
+    upload: { fileName: own, contentType: mimeOf(own), sizeBytes: size }
+  });
+  const ticket = asked.answer;
+  if (asked.isError || !ticket?.uploadId || !ticket.uploadUrl)
+    throw new CliError(messageOf(asked.answer) ?? `Couldn't upload ${own}.`, "ERROR");
+  log(`Uploading ${own}…`);
+  const put = await fetch(ticket.uploadUrl, {
+    method: "PUT",
+    headers: ticket.headers ?? { "Content-Type": mimeOf(own) },
+    body: readFileSync6(file),
+    signal: AbortSignal.timeout(6e5)
+  }).catch((e) => {
+    throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");
+  });
+  if (!put.ok) throw new CliError(`The upload of ${own} was refused (HTTP ${put.status}).`, "NETWORK");
+  const made = await c.h.call("write", { canvasId: c.id, path, uploadId: ticket.uploadId });
+  if (made.isError) throw new CliError(messageOf(made.answer) ?? `Couldn't add ${own}.`, "ERROR");
+  now.files.push({ path, hash: "", size });
+  log(`Added ${path}`);
+  return path;
+}
+var isFile = (input) => {
+  try {
+    return statSync3(resolve3(input)).isFile();
+  } catch {
+    return false;
+  }
+};
+async function cardsOf(c, inputs) {
+  const paths = [];
+  for (const input of inputs)
+    paths.push(
+      isUrl(input) || MEDIA_EXT.test(input) && isFile(input) ? await addFile(c, input) : await c.path(input)
+    );
+  return paths;
+}
+async function cmdTools(a) {
+  await hosted(a, async (h) => {
+    const tools = await h.tools();
+    const named2 = a.pos.length ? tools.filter((t) => a.pos.includes(t.name)) : tools;
+    const unknown = a.pos.filter((name) => !tools.some((t) => t.name === name));
+    if (unknown.length)
+      throw new CliError(
+        `No tool named ${unknown.join(", ")}. Tools: ${tools.map((t) => t.name).join(", ")}.`,
+        "NOT_FOUND"
+      );
+    out({
+      ...a.pos.length ? {} : { instructions: h.instructions ?? null },
+      call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
+      tools: named2.map((t) => ({
+        name: t.name,
+        description: t.description ?? "",
+        input: t.inputSchema ?? {},
+        ...t.annotations?.readOnlyHint ? { readOnly: true } : {}
+      }))
+    });
+  });
+}
+async function readStdin() {
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+async function argumentsOf(a) {
+  const file = flag(a, "input-file");
+  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync6(file, "utf8") : a.pos[1];
+  if (raw === void 0 || raw.trim() === "") return {};
+  try {
+    const value = JSON.parse(raw);
+    if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  } catch {
+  }
+  throw new CliError(`The tool's arguments must be one JSON object, e.g. '{"canvasId": "…"}'.`, "INVALID_PARAM");
+}
+async function cmdCall(a) {
+  const name = a.pos[0];
+  if (!name) throw new CliError("Name the tool: `call <tool> '{…}'` (`tools` lists them).", "INVALID_PARAM");
+  out({ tool: name, ...await callHosted(a, name, await argumentsOf(a)) });
+}
+
+// scripts/commands/canvases.ts
+async function cmdCanvases(a) {
+  await hosted(a, async (h) => {
+    const query = a.pos.join(" ").trim();
+    const answer = await h.call("list_canvases", { ...query ? { query } : {}, limit: num(a, "limit") ?? 20 });
+    const list = answer.answer?.canvases;
+    if (mode.json || answer.isError || !Array.isArray(list)) return report(answer, { tool: "list_canvases" });
+    const active = h.ctx.session.canvas;
+    for (const c of list)
+      console.log(
+        `${c.canvasId === active ? "*" : " "} ${(c.canvasId ?? "").slice(0, 8)}  ${(c.updatedAt ?? "").slice(0, 16).replace("T", " ")}  ${c.title ?? "(untitled)"}`
+      );
+    if (!list.length) console.log("No canvases.");
+  });
 }
 function browserHandoff(url) {
   return { url, preferredMode: "codex-internal-browser" };
 }
 async function cmdNew(a) {
-  const ctx = await context(a);
   const title = a.pos.join(" ").trim() || "Untitled";
-  const c = await createCanvas(ctx.api, ctx.userId, title);
-  ctx.session.canvas = c.id;
-  saveSession(ctx.session);
-  const url = canvasUrl(ctx.site, c.id);
-  const result = { canvas: c.id, title: c.title, url, active: true };
-  if (has(a, "open")) {
-    openUrl(url);
-    return out(result);
-  }
-  out({ ...result, browserHandoff: browserHandoff(url) });
+  await hosted(a, async (h) => {
+    const made = await h.call("create_canvas", { title });
+    const id = made.answer?.canvasId;
+    if (made.isError || typeof id !== "string") return report(made, { tool: "create_canvas" });
+    h.ctx.session.canvas = id;
+    saveSession(h.ctx.session);
+    const url = canvasUrl(h.ctx.site, id);
+    const result = { canvas: id, title: made.answer.title ?? title, url, active: true };
+    if (has(a, "open")) {
+      openUrl(url);
+      return out(result);
+    }
+    out({ ...result, browserHandoff: browserHandoff(url) });
+  });
 }
 async function cmdUse(a) {
   const ctx = await context(a);
@@ -3220,269 +3413,7 @@ async function cmdOpen(a) {
 init_desk();
 init_http();
 
-// scripts/lib/tools.ts
-init_http();
-init_media();
-init_write();
-init_placement();
-init_write();
-var finishedMedia = (card, kind) => {
-  if (card.kind !== kind || !card.url || card.status === "running")
-    throw new CliError(`${card.ref} is not a finished ${kind === "image" ? "picture" : "clip"} card.`, "INVALID_PARAM");
-  return card.url;
-};
-async function resultCard(api, convId, cards, source, kind, ratio, data) {
-  return placeCards(
-    api,
-    convId,
-    cards,
-    [{ kind, size: cardSize(kind, ratio), data: { value: "", status: "running", ...data } }],
-    { anchor: source }
-  );
-}
-async function submit(api, placed, path, json) {
-  try {
-    await worker(api, path, { json, timeoutMs: 12e4 });
-  } catch (e) {
-    const row = placed.rows.find((r) => r.id === placed.ids[0]);
-    if (row)
-      await failCard(
-        api,
-        { id: row.id, createdAt: row.created_at, type: row.type },
-        row.data ?? {},
-        e
-      );
-    throw e;
-  }
-}
-var UPSCALE_LONG_EDGE = { "2k": 2048, "4k": 4096, "8k": 8192 };
-async function upscaleImage(api, convId, cards, source, to) {
-  const url = finishedMedia(source, "image");
-  const size = await remoteImageSize(url);
-  if (!size) throw new CliError("Couldn't read the picture's size.", "SERVER_ERROR");
-  const long = Math.max(size.width, size.height);
-  const tier = to?.toLowerCase() ?? (long < 2048 ? "2k" : long < 4096 ? "4k" : "8k");
-  if (!(tier in UPSCALE_LONG_EDGE)) throw new CliError("--to takes 2k, 4k or 8k for pictures.", "INVALID_PARAM");
-  if (UPSCALE_LONG_EDGE[tier] <= long)
-    throw new CliError(`The picture is already ${size.width}×${size.height}; choose a larger --to.`, "INVALID_PARAM");
-  const ratio = `${size.width}:${size.height}`;
-  const placed = await resultCard(api, convId, cards, source, "image", ratio, {
-    title: `${source.title ?? "Picture"} · ${tier.toUpperCase()}`,
-    isImage: true,
-    mode: "image_generation",
-    model: "seedvr2-upscale",
-    aspect_ratio: ratio,
-    baseImageNodeId: source.id,
-    baseImageUrl: url,
-    targetFeature: "image_upscale"
-  });
-  await submit(api, placed, "/image_edit/submit", {
-    operation: "upscale",
-    convId,
-    nodeId: placed.ids[0],
-    imageUrl: url,
-    source_width: size.width,
-    source_height: size.height,
-    upscale_tier: tier
-  });
-  return placed;
-}
-var CUTOUT_PROMPT = "Remove the background and preserve the foreground subject with clean edges.";
-async function cutout(api, convId, cards, source) {
-  if (source.kind === "video") {
-    const url2 = finishedMedia(source, "video");
-    const placed2 = await resultCard(api, convId, cards, source, "video", source.ratio ?? "16:9", {
-      title: `${source.title ?? "Clip"} · cut out`,
-      isImage: false,
-      mode: "video_generation",
-      model: "video-background-removal",
-      baseVideoNodeId: source.id
-    });
-    await submit(api, placed2, "/video_edit/remove-background/submit", {
-      convId,
-      nodeId: placed2.ids[0],
-      sourceNodeId: source.id,
-      video_url: url2
-    });
-    return placed2;
-  }
-  const url = finishedMedia(source, "image");
-  const placed = await resultCard(api, convId, cards, source, "image", source.ratio ?? "1:1", {
-    title: `${source.title ?? "Picture"} · cut out`,
-    isImage: true,
-    mode: "image_generation",
-    model: "image-edit-background-removal",
-    prompt: CUTOUT_PROMPT,
-    baseImageNodeId: source.id,
-    baseImageUrl: url,
-    targetFeature: "image_background_removal"
-  });
-  await submit(api, placed, "/image_edit/submit", {
-    operation: "edit",
-    convId,
-    nodeId: placed.ids[0],
-    imageUrl: url,
-    prompt: CUTOUT_PROMPT,
-    target_feature: "image_background_removal"
-  });
-  return placed;
-}
-function expandFrame(ratio, w, h) {
-  const target = ratio.width / ratio.height;
-  const wider = w / h > target;
-  const boxW = wider ? w : h * target;
-  const boxH = wider ? w / target : h;
-  const fit = Math.min(1, 2560 / boxW, 2560 / boxH, Math.sqrt(2048 * 2048 / (boxW * boxH)));
-  const scale = Math.max(fit, 64 / Math.min(boxW, boxH));
-  const sourceWidth = Math.max(1, Math.floor(w * scale));
-  const sourceHeight = Math.max(1, Math.floor(h * scale));
-  const outputWidth = Math.max(64, sourceWidth, Math.floor(boxW * scale));
-  const outputHeight = Math.max(64, sourceHeight, Math.floor(boxH * scale));
-  return {
-    outputWidth,
-    outputHeight,
-    sourceWidth,
-    sourceHeight,
-    offsetX: Math.floor((outputWidth - sourceWidth) / 2),
-    offsetY: Math.floor((outputHeight - sourceHeight) / 2)
-  };
-}
-async function expand(api, convId, cards, source, ratioText) {
-  const url = finishedMedia(source, "image");
-  const m = /^(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)$/.exec(ratioText);
-  if (!m) throw new CliError("--ratio takes a ratio such as 16:9, 9:16, 4:5 or 1:1.", "INVALID_PARAM");
-  const size = await remoteImageSize(url);
-  if (!size) throw new CliError("Couldn't read the picture's size.", "SERVER_ERROR");
-  const ratio = { width: Number(m[1]), height: Number(m[2]) };
-  if (Math.abs(Math.log(ratio.width / ratio.height / (size.width / size.height))) < 0.04)
-    throw new CliError(`The picture is already about ${ratioText}; nothing to expand.`, "INVALID_PARAM");
-  const f = expandFrame(ratio, size.width, size.height);
-  const prompt = [
-    `Extend this image to ${f.outputWidth}x${f.outputHeight} pixels (from ${f.sourceWidth}x${f.sourceHeight}).`,
-    "Keep the original content unchanged and centered; generate only the new area around it, continuing the scene, lighting, perspective and texture so the result reads as one photograph.",
-    "Do not add borders, letterboxing or duplicated subjects."
-  ].join(" ");
-  const aspect = `${f.outputWidth}:${f.outputHeight}`;
-  const placed = await resultCard(api, convId, cards, source, "image", aspect, {
-    title: `${source.title ?? "Picture"} · ${ratioText}`,
-    isImage: true,
-    mode: "image_generation",
-    model: "flux-2",
-    prompt,
-    aspect_ratio: aspect,
-    ratio: aspect,
-    baseImageNodeId: source.id,
-    baseImageUrl: url,
-    expandMode: "free",
-    expandOriginalWidth: size.width,
-    expandOriginalHeight: size.height,
-    expandOutputWidth: f.outputWidth,
-    expandOutputHeight: f.outputHeight,
-    expandReferenceWidth: f.sourceWidth,
-    expandReferenceHeight: f.sourceHeight,
-    expandReferenceOffsetX: f.offsetX,
-    expandReferenceOffsetY: f.offsetY,
-    targetFeature: "image_expand"
-  });
-  await submit(api, placed, "/image_edit/submit", {
-    operation: "outpaint",
-    convId,
-    nodeId: placed.ids[0],
-    imageUrl: url,
-    prompt,
-    width: f.outputWidth,
-    height: f.outputHeight,
-    reference_width: f.sourceWidth,
-    reference_height: f.sourceHeight,
-    reference_offset_x: f.offsetX,
-    reference_offset_y: f.offsetY,
-    target_feature: "image_expand"
-  });
-  return placed;
-}
-var VIDEO_UPSCALERS = {
-  fast: "bytedance-video-upscale",
-  best: "topaz-starlight-video-upscale",
-  seedvr2: "seedvr2-video-upscale"
-};
-async function upscaleVideo(api, convId, cards, source, to, quality) {
-  const url = finishedMedia(source, "video");
-  const target = !to || /^(2k|1440p?)$/i.test(to) ? "1440p" : /^(4k|2160p?)$/i.test(to) ? "2160p" : void 0;
-  if (!target) throw new CliError("--to takes 2k (1440p) or 4k (2160p) for clips.", "INVALID_PARAM");
-  const model = VIDEO_UPSCALERS[quality ?? "fast"];
-  if (!model) throw new CliError("--quality takes fast (ByteDance) or best (Topaz Starlight).", "INVALID_PARAM");
-  const placed = await resultCard(api, convId, cards, source, "video", source.ratio ?? "16:9", {
-    title: `${source.title ?? "Clip"} · ${target === "2160p" ? "4K" : "2K"}`,
-    isImage: false,
-    mode: "video_generation",
-    model,
-    baseVideoNodeId: source.id
-  });
-  await submit(api, placed, "/video_edit/submit", {
-    convId,
-    nodeId: placed.ids[0],
-    sourceNodeId: source.id,
-    target_resolution: target,
-    video_url: url,
-    model
-  });
-  return placed;
-}
-async function makeSound(api, convId, cards, source, action, opts) {
-  const size = cardSize("audio");
-  const rect = placeSingle(
-    { width: 320, height: 104 },
-    { obstacles: obstaclesOf(cards), anchor: anchorRect(cards, source) }
-  );
-  const position = { x: Math.round(rect.x + size.width / 2), y: Math.round(rect.y) };
-  const id = crypto.randomUUID();
-  let submitted = false;
-  const deadline = Date.now() + opts.timeoutMs;
-  for (; ; ) {
-    let task;
-    try {
-      task = submitted ? await worker(api, `/canvas-agent/tasks/${id}`) : await worker(api, "/canvas-agent/tasks", {
-        json: { id, kind: "tool", input: { convId, sourceId: source.id, action, position } }
-      });
-    } catch (e) {
-      if (e instanceof CliError && ["NOT_LOGGED_IN", "NO_CREDITS", "FORBIDDEN", "BAD_REQUEST"].includes(e.code))
-        throw e;
-      if (Date.now() > deadline) throw e;
-      await sleep(3e3);
-      continue;
-    }
-    submitted = true;
-    opts.onTick?.(task.status);
-    if (task.response) {
-      const body = task.response.body ?? {};
-      if (task.response.status >= 400 || body.error) {
-        const code = typeof body.error === "string" ? body.error : typeof body.code === "string" ? body.code : "canvasToolFailed";
-        throw new CliError(
-          code === "insufficientCredits" ? "Not enough credits for this sound." : `The ${action.name === "gen_music" ? "music" : "speech"} tool failed: ${code}`,
-          code === "insufficientCredits" ? "NO_CREDITS" : "GENERATION_FAILED",
-          body
-        );
-      }
-      const nodes = body.result?.nodes ?? [];
-      if (!nodes.length) throw new CliError("The sound tool finished without a card.", "GENERATION_FAILED", body);
-      return { ids: nodes.map((n) => n.id), taskId: id };
-    }
-    if (task.status === "failed" || task.status === "cancelled")
-      throw new CliError(`The sound task ${task.status}.`, "GENERATION_FAILED");
-    if (Date.now() > deadline)
-      throw new CliError(
-        `Still making the sound after ${Math.round(opts.timeoutMs / 1e3)} s; it lands on the canvas when done.`,
-        "TIMEOUT",
-        { taskId: id }
-      );
-    await sleep(3e3);
-  }
-}
-
-// scripts/commands/making.ts
-init_write();
-
-// scripts/commands/retry.ts
+// scripts/commands/draft.ts
 init_desk();
 init_http();
 init_write();
@@ -3490,244 +3421,6 @@ function requestTemplate(body) {
   const { nodeId: _n, convId: _c, parentNodeId: _p, position: _pos, ...rest2 } = body;
   return rest2;
 }
-async function cmdRetry(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const requestOf = (c) => c.data.agentRequest;
-  const claimedLive = (c) => (c.status === "running" || c.status === "init") && serverNow() - Date.parse(String(c.data.agentAttemptAt ?? "")) < 2 * 36e5;
-  const failed = (c) => c.status === "failed" || (c.type === "22" || c.type === "25") && !claimedLive(c);
-  const named = [...new Map(a.pos.map((r) => findCard(cards, r)).map((c) => [c.id, c])).values()];
-  const candidates = named.length ? named : cards.filter(failed);
-  const chosen = candidates.filter((c) => requestOf(c)?.kind && requestOf(c)?.body);
-  const skipped = candidates.filter((c) => !chosen.includes(c)).map((c) => c.ref);
-  if (named.length && skipped.length)
-    throw new CliError(
-      `${skipped.join(", ")} weren't made by this CLI's generation, so their request isn't on the card. Use \`vary\` or make them again.`,
-      "INVALID_PARAM"
-    );
-  if (!chosen.length)
-    return out({
-      canvas: canvas.id,
-      note: skipped.length ? `Nothing to retry here (${skipped.join(", ")} weren't made by this CLI).` : "Nothing failed."
-    });
-  const whyNot = (card, records) => {
-    const req = requestOf(card);
-    if (!req?.kind || !req.body)
-      return new CliError(`${card.ref}'s request is no longer on the card.`, "INVALID_PARAM");
-    if (failed(card)) return;
-    if (card.status === "finished")
-      return new CliError(
-        `${card.ref} is finished; \`vary ${card.ref}\` makes another take beside it.`,
-        "INVALID_PARAM"
-      );
-    const sent = sendState(card);
-    if (sent === "unsent") return;
-    if (sent?.answer !== "lost") return new CliError(`${card.ref} is still generating: \`wait ${card.ref}\`.`, "BUSY");
-    if (canvas.team)
-      return new CliError(
-        `No answer came back for ${card.ref}, and on a team canvas the team's charges can't be read to tell whether it arrived, so it isn't sent again. \`wait ${card.ref}\`; if it never finishes, delete it and make it again.`,
-        "BUSY"
-      );
-    if (chargedSince(sent, records, serverNow()))
-      return new CliError(
-        `${card.ref} did reach Flowith (a ${sent.model} charge began on this canvas after it was sent): \`wait ${card.ref}\` for the result.`,
-        "BUSY"
-      );
-    const left = sent.to + SETTLE_MS[req.kind] - serverNow();
-    if (left > 0)
-      return new CliError(
-        `No charge for ${card.ref} so far, but it may still be on its way. \`wait ${card.ref}\`; if it is still generating in ${Math.ceil(left / 6e4)} min, retry then.`,
-        "BUSY"
-      );
-  };
-  const chargesFor = (list) => list.some((c) => !failed(c)) ? usageOf(ctx.api, canvas.id) : Promise.resolve([]);
-  const first = await chargesFor(chosen);
-  for (const card of chosen) {
-    const why = whyNot(card, first);
-    if (why) throw why;
-  }
-  if (mode.dryRun)
-    return out({
-      retry: chosen.map((c) => ({ ref: c.ref, kind: requestOf(c).kind, model: requestOf(c).body.model })),
-      ...skipped.length ? { skipped } : {}
-    });
-  const claimed = [];
-  const busy = chosen.find((c) => {
-    if (!claimRetry(c.id)) return true;
-    claimed.push(c.id);
-    return false;
-  });
-  if (busy) {
-    claimed.forEach(releaseRetry);
-    throw new CliError(`${busy.ref} is being retried by another command: \`wait ${busy.ref}\`.`, "BUSY");
-  }
-  const ids = [];
-  const lost = [];
-  const notSent = [];
-  let stopped;
-  try {
-    const fresh = cardsFrom(
-      await fetchRowsById(
-        ctx.api,
-        chosen.map((c) => c.id)
-      )
-    );
-    for (const c of chosen)
-      if (!fresh.some((f) => f.id === c.id))
-        notSent.push(new CliError(`${c.ref} is no longer on the canvas.`, "NOT_FOUND"));
-    const records = await chargesFor(fresh);
-    for (const card of fresh) {
-      const why = whyNot(card, records);
-      if (why) {
-        notSent.push(why);
-        continue;
-      }
-      const req = requestOf(card);
-      const {
-        error: _e,
-        error_type: _t,
-        error_code: _c,
-        request_id: _r,
-        errorMessage: _m,
-        creditFailureReason: _cr,
-        creditFailureStage: _cs,
-        creditFailureCode: _cc,
-        httpCode: _h,
-        attemptedModel: _a,
-        ...rest2
-      } = card.data;
-      const data = {
-        ...rest2,
-        value: "",
-        status: "running",
-        agentAttempt: crypto.randomUUID(),
-        agentAttemptAt: new Date(serverNow()).toISOString(),
-        ...req.kind === "video" ? { videoId: null } : {}
-      };
-      const type = card.type === "22" || card.type === "25" ? req.kind === "video" ? "13" : "2" : card.type;
-      const before = sentOf([card.id])[0];
-      const putBack = () => before ? noteSent(before) : forgetSent(card.id);
-      const at = serverNow();
-      const state = sendState(card, before);
-      const prev = state === "unsent" ? { ...before, prev: void 0 } : state;
-      noteSent({
-        card: card.id,
-        conv: canvas.id,
-        model: String(req.body.model),
-        kind: req.kind,
-        from: at,
-        to: at,
-        answer: "claiming",
-        attempt: data.agentAttempt,
-        fingerprint: fingerprint(data),
-        ...prev ? { prev } : {}
-      });
-      let outcome;
-      try {
-        outcome = await claim(ctx.api, card, { ...type !== card.type ? { type } : {}, data });
-      } catch (e) {
-        if (e instanceof CliError && (e.status === void 0 || e.status < 500)) {
-          putBack();
-          stopped = e;
-          break;
-        }
-        const back = await fetchRowsById(ctx.api, [card.id]).then(cardsFrom).catch(() => void 0);
-        if (back?.[0]?.data.agentAttempt === data.agentAttempt) outcome = "done";
-        else if (back) {
-          notSent.push(
-            new CliError(
-              `No answer came back while claiming ${card.ref}, and the claim hasn't taken; nothing was sent. \`retry ${card.ref}\` again.`,
-              "SERVER_ERROR"
-            )
-          );
-          continue;
-        } else {
-          stopped = new CliError(
-            `No answer came back while claiming ${card.ref} (${e instanceof Error ? e.message : String(e)}); nothing was sent. \`retry ${card.ref}\` again: it carries on from here.`,
-            "SERVER_ERROR"
-          );
-          break;
-        }
-      }
-      if (outcome !== "done") {
-        putBack();
-        if (outcome === "forbidden") {
-          stopped = new CliError(
-            `${card.ref} couldn't be changed: it isn't yours to edit on this canvas.`,
-            "FORBIDDEN"
-          );
-          break;
-        }
-        notSent.push(
-          outcome === "gone" ? new CliError(`${card.ref} is no longer on the canvas.`, "NOT_FOUND") : outcome === "unchecked" ? new CliError(
-            `${card.ref} wasn't claimed, and reading it back to tell why failed; nothing was sent: retry it again.`,
-            "SERVER_ERROR"
-          ) : new CliError(
-            `${card.ref} changed since it was read (another retry, on another machine, ran it first; or its result came in).`,
-            "BUSY"
-          )
-        );
-        continue;
-      }
-      const body = {
-        ...req.body,
-        nodeId: card.id,
-        convId: canvas.id,
-        ...req.kind === "video" ? { parentNodeId: card.row.p_id ?? canvas.id, position: card.row.position ?? { x: 0, y: 0 }, rerun: true } : {}
-      };
-      log(`Retrying ${card.ref} (${req.kind}, ${String(req.body.model)})…`);
-      try {
-        if (await sendFor(ctx, req.kind, body, { id: card.id, createdAt: card.createdAt, type, data }) === "lost")
-          lost.push(card.id);
-        ids.push(card.id);
-      } catch (e) {
-        stopped = e instanceof CliError ? e : new CliError(String(e), "SERVER_ERROR");
-        break;
-      }
-    }
-  } finally {
-    claimed.forEach(releaseRetry);
-  }
-  if (!ids.length) {
-    if (stopped) throw stopped;
-    throw notSent.length === 1 ? notSent[0] : new CliError(`Nothing was sent. ${notSent.map((e) => e.message).join(" ")}`, "BUSY");
-  }
-  await waitAndReport(
-    ctx,
-    a,
-    canvas.id,
-    ids,
-    chosen.some((c) => c.kind === "video") ? 900 : 300,
-    {
-      ...notSent.length ? { notRetried: notSent.map((e) => e.message) } : {},
-      ...stopped ? { stopped: { error: stopped.code, message: stopped.message } } : {}
-    },
-    lost
-  );
-}
-async function cmdSpent(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const res = await worker(ctx.api, `/user/model-usage/group-records?groupIds=${canvas.id}`);
-  const sinceArg = flag(a, "since");
-  const since = sinceArg ? Date.now() - (Number(sinceArg.replace(/[^0-9.]/g, "")) || 0) * (/h$/.test(sinceArg) ? 36e5 : /s$/.test(sinceArg) ? 1e3 : 6e4) : 0;
-  const rows = (res?.data ?? []).filter((r) => Date.parse(r.created_at) >= since);
-  const byModel = {};
-  for (const r of rows) byModel[r.model] = (byModel[r.model] ?? 0) + creditsOf(r);
-  const total = Object.values(byModel).reduce((x, y) => x + y, 0);
-  out({
-    canvas: canvas.id,
-    ...sinceArg ? { since: new Date(since).toISOString() } : {},
-    chargedCredits: Math.round(total * 100) / 100,
-    byModel: Object.fromEntries(
-      Object.entries(byModel).sort((p, q) => q[1] - p[1]).map(([k, v]) => [k, Math.round(v * 100) / 100])
-    ),
-    note: "Everything charged on this canvas (by you, Flo, other tabs and agents), refunds included; 1 credit = $0.001."
-  });
-}
-
-// scripts/commands/making.ts
 async function prepare(a, firstPrompt) {
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a, { create: titleFrom(firstPrompt, 24) });
@@ -3737,95 +3430,8 @@ async function prepare(a, firstPrompt) {
   ]);
   return { ctx, canvas, cards, catalog };
 }
-async function cmdImage(a, base3) {
-  const prompts = (base3 ? a.pos.slice(1) : a.pos).map((p) => p.trim()).filter(Boolean);
-  if (!prompts.length || !prompts[0])
-    throw new CliError(base3 ? 'edit <card> "what to change"' : 'image "prompt" ["prompt" …]', "INVALID_PARAM");
-  const { ctx, canvas, cards, catalog } = await prepare(a, prompts[0]);
-  const wanted = flags(a, "model");
-  const models = (wanted.length ? wanted : [void 0]).map((w) => resolveModel(catalog, "image", w));
-  const modelId = models.map((m) => m.id).join(", ");
-  const rates = memberRates(ctx.api, canvas.teamId);
-  const extraRefs = await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun);
-  const sourceRef = base3 ? [{ url: base3.source.url, name: base3.source.title ?? base3.source.ref, media: "image", card: base3.source }] : [];
-  const refs = [...sourceRef, ...extraRefs];
-  const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
-  const jobs = prompts.flatMap(
-    (p) => models.flatMap(
-      ({ id, model }) => Array.from({ length: n }, () => ({
-        prompt: p,
-        modelId: id,
-        model,
-        ratio: flag(a, "ratio") ?? (base3 ? base3.source.ratio : void 0),
-        size: flag(a, "size"),
-        quality: flag(a, "quality"),
-        transparent: has(a, "transparent"),
-        refs
-      }))
-    )
-  );
-  const built = jobs.map((j) => imageRequest(j, "00000000-0000-0000-0000-000000000000", canvas.id));
-  const rate = await rates;
-  const estimates = jobs.map((j, i) => {
-    const body = built[i].body;
-    const pixels = /^\d+x\d+$/.test(body.aspect_ratio ?? "") ? body.aspect_ratio : void 0;
-    const list = estimateCredits(j.model, {
-      quality: body.quality,
-      pixels,
-      size: body.image_size,
-      refs: j.refs.length
-    });
-    return list === void 0 ? void 0 : atRate(list, rate?.[j.modelId]);
-  });
-  const credits = estimates.some((estimate) => estimate === void 0) ? null : Math.round(estimates.reduce((sum, estimate) => sum + (estimate ?? 0), 0) * 1e3) / 1e3;
-  const pricing = {
-    estimatedCredits: credits,
-    ...credits === null ? {
-      estimateNote: "The catalogue has no price for at least one image request. Ask the user before running this batch."
-    } : !rate ? { estimateNote: "At list price: the user's member discounts couldn't be read, so the charge may be lower." } : {}
-  };
-  if (has(a, "dry-run"))
-    return out({ model: modelId, jobs: jobs.length, ...pricing, requests: built.map((b) => b.body) });
-  const title = flag(a, "title");
-  const items = jobs.map((j, i) => {
-    const ratio = built[i].ratio;
-    const t = title ? models.length > 1 ? `${title} · ${j.model.title ?? j.modelId}` : jobs.length > 1 ? `${title} ${i + 1}` : title : titleFrom(j.prompt);
-    return {
-      kind: "image",
-      size: cardSize("image", ratio),
-      data: {
-        ...imageCardData(j, t, ratio),
-        ...title ? { customTitle: t } : {},
-        ...base3 ? { baseImageNodeId: base3.source.id, baseImageUrl: base3.source.url } : {},
-        agentRequest: { kind: "image", body: requestTemplate(built[i].body) }
-      }
-    };
-  });
-  const groupName = flag(a, "group") ?? (items.length > 1 ? title ?? titleFrom(prompts[0], 20) : void 0);
-  const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-    anchor: anchorOf(a, cards, refs),
-    group: groupName,
-    into: intoOf(a, cards)
-  });
-  log(
-    `Placed ${placed.ids.length} image card${placed.ids.length > 1 ? "s" : ""} (${modelId}, ${credits === null ? "no price estimate" : `~${credits} credits`}); generating…`
-  );
-  const lost = await sendAll(ctx, placed, (id) => ({
-    kind: "image",
-    body: imageRequest(jobs[placed.ids.indexOf(id)], id, canvas.id).body
-  }));
-  await waitAndReport(
-    ctx,
-    a,
-    canvas.id,
-    placed.ids,
-    300,
-    { model: modelId, ...pricing, ...placed.groupId ? { group: placed.groupId.slice(0, 8) } : {} },
-    lost
-  );
-}
 var UNPRICED = "Unknown until it is made (it depends on a source clip's length the CLI can't read, or on what the provider measures). Ask the user before running it.";
-async function cmdVideo(a) {
+async function cmdVideoOnPage(a) {
   let prompt = a.pos.join(" ").trim();
   const extend = flag(a, "extend");
   const editVideo = flag(a, "edit-video");
@@ -3930,456 +3536,496 @@ ${sound}` : zh ? `修改@video1：${prompt.replace(/[。.！!？?\s]+$/u, "")}�
     lost
   );
 }
-async function cmdText(a) {
-  const prompt = a.pos.join(" ").trim();
-  if (!prompt) throw new CliError('text "prompt" [--model a,b] [--ref card]', "INVALID_PARAM");
-  const { ctx, canvas, cards, catalog } = await prepare(a, prompt);
-  const wanted = flags(a, "model");
-  const models = (wanted.length ? wanted : [void 0]).map((w) => resolveModel(catalog, "text", w));
-  const refs = await toRefs(ctx, canvas.id, cards, flags(a, "ref"), mode.dryRun);
-  const title = flag(a, "title") ?? titleFrom(prompt);
-  const jobs = models.map((m) => ({ prompt, modelId: m.id, system: flag(a, "system"), refs }));
-  if (has(a, "dry-run"))
-    return out({ requests: jobs.map((j) => textRequest(j, "00000000-0000-0000-0000-000000000000", canvas.id)) });
-  const items = jobs.map((j) => ({
-    kind: "text",
-    size: cardSize("text"),
-    data: {
-      ...textCardData(
-        j,
-        models.length > 1 ? `${flag(a, "title") ?? titleFrom(prompt, 10)} · ${catalog[j.modelId]?.title ?? j.modelId}` : title,
-        Boolean(flag(a, "title")) || models.length > 1
-      ),
-      agentRequest: { kind: "text", body: requestTemplate(textRequest(j, "x", "x")) }
-    }
-  }));
-  const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-    anchor: anchorOf(a, cards, refs),
-    group: flag(a, "group") ?? (items.length > 1 ? title : void 0),
-    into: intoOf(a, cards)
-  });
-  log(
-    `Placed ${items.length} text card${items.length > 1 ? "s" : ""} (${models.map((m) => m.id).join(", ")}); writing…`
-  );
-  const lost = await sendAll(ctx, placed, (id) => ({
-    kind: "text",
-    body: textRequest(jobs[placed.ids.indexOf(id)], id, canvas.id)
-  }));
-  await waitAndReport(ctx, a, canvas.id, placed.ids, 600, {}, lost);
+
+// scripts/commands/making.ts
+var defined = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== void 0 && value !== ""));
+function unitsOf(answer) {
+  const body = answer.answer;
+  if (!answer.isError && Array.isArray(body?.tasks))
+    return body.tasks.map((task) => ({ answer: { status: body.status, ...task } }));
+  return [answer];
 }
-async function cmdSound(a, tool) {
+var taskIdOf = (answer) => {
+  const id = answer.answer?.taskId;
+  return typeof id === "string" ? id : void 0;
+};
+var cardRefOf = (answer) => {
+  const card = answer.answer?.card;
+  return typeof card === "string" ? card : void 0;
+};
+async function runCalls(a, c, calls, seconds) {
+  const tool = [...new Set(calls.map((call) => call.tool))].join(", ");
+  if (mode.dryRun) {
+    const steps = calls.flatMap((call) => call.step ? [call.step] : []);
+    const quote = steps.length && !c.created ? await c.h.call("quote_plan", { canvasId: c.id, steps }) : void 0;
+    return out({
+      dryRun: true,
+      canvas: c.created ? null : c.id,
+      calls: calls.map((call) => ({ tool: call.tool, args: { canvasId: c.created ? "(new)" : c.id, ...call.args } })),
+      ...quote ? { quote: entryOf(quote) } : {},
+      note: steps.length ? "Nothing was made or charged." : "Nothing was made or charged. This tool's price is given when it runs (within the user's ask-above limit it runs at once; above it, it answers needs_budget with the price)."
+    });
+  }
+  let units = [];
+  for (const call of calls) {
+    log(`Calling ${call.tool}…`);
+    const answer = await c.h.call(call.tool, { canvasId: c.id, ...call.args, ...budgetOf(a) });
+    units.push(...unitsOf(answer));
+    if (stopped(answer)) break;
+  }
+  if (!has(a, "no-wait")) {
+    const going = units.filter((unit) => isGoing(unit.answer) && taskIdOf(unit));
+    if (going.length) log(`Waiting for ${going.length > 1 ? `${going.length} results` : "it"}…`);
+    units = await Promise.all(
+      units.map(async (unit) => {
+        const taskId = taskIdOf(unit);
+        if (!taskId || !isGoing(unit.answer)) return unit;
+        const waited = await waitTask(c.h, taskId, waitSeconds(a, seconds));
+        const { next: _next, ...started } = unit.answer;
+        return {
+          ...waited,
+          answer: waited.isError ? waited.answer : { ...started, ...waited.answer }
+        };
+      })
+    );
+  }
+  const group = await groupResults(a, c, units);
+  const still = units.filter((unit) => isGoing(unit.answer)).map(taskIdOf).filter(Boolean);
+  out({
+    canvas: c.id,
+    url: c.url,
+    tool,
+    cards: units.map(entryOf),
+    ...group,
+    ...still.length ? { next: `Still going: \`wait ${still.join(" ")}\` (or call get_task) later.` } : {}
+  });
+  if (units.some(stopped)) process.exitCode = 1;
+}
+async function groupResults(a, c, units) {
+  const named2 = flag(a, "group");
+  const into = flag(a, "into");
+  if (!named2 && !into) return {};
+  const refs = units.filter((unit) => !stopped(unit)).flatMap((unit) => cardRefOf(unit) ?? []);
+  if (!refs.length) return {};
+  await c.now(true);
+  const paths = await Promise.all(refs.map((ref) => c.path(ref).catch(() => void 0)));
+  const from = [...new Set(paths.filter((path) => !!path))];
+  if (!from.length)
+    return { group: null, groupNote: "The results aren't in the canvas folder yet: `group` them later." };
+  const to = into ? await c.folder(into) : nameFromTitle(named2);
+  const moved = await c.h.call("move", { canvasId: c.id, ...moveInto(from, to) });
+  if (moved.isError) process.exitCode = 1;
+  return { group: to, grouped: entryOf(moved) };
+}
+var pictureOptions = (a) => defined({ aspectRatio: flag(a, "ratio"), resolution: flag(a, "size"), quality: flag(a, "quality") });
+function titleOf(a, prompt, index, count, model) {
+  const title = flag(a, "title");
+  if (!title) return titleFrom2(prompt);
+  if (model) return `${title} · ${model}`;
+  return count > 1 ? `${title} ${index + 1}` : title;
+}
+async function cmdImage(a) {
+  const prompts = a.pos.map((p) => p.trim()).filter(Boolean);
+  if (!prompts.length) throw new CliError('image "prompt" ["prompt" …]', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a, titleFrom2(prompts[0], 24));
+    const refs = await cardsOf(c, flags(a, "ref"));
+    await runCalls(
+      a,
+      c,
+      pictureCalls(a, prompts, refs, flag(a, "near") ? await c.path(flag(a, "near")) : void 0),
+      300
+    );
+  });
+}
+function pictureCalls(a, prompts, sources, near, keepFraming = false) {
+  const models = flags(a, "model");
+  const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
+  const jobs = prompts.flatMap(
+    (prompt) => (models.length ? models : [void 0]).flatMap((model) => Array.from({ length: n }, () => ({ prompt, model })))
+  );
+  return jobs.map(({ prompt, model }, i) => {
+    const title = titleOf(a, prompt, i, jobs.length, models.length > 1 ? model : void 0);
+    const step = defined({
+      kind: "image",
+      label: title,
+      model,
+      prompt,
+      ...pictureOptions(a),
+      references: sources.length || void 0
+    });
+    if (has(a, "transparent"))
+      return {
+        tool: "make_transparent_image",
+        args: defined({
+          prompt,
+          title,
+          aspectRatio: flag(a, "ratio"),
+          referenceNodeIds: sources.length ? sources : void 0
+        })
+      };
+    const options = pictureOptions(a);
+    if (keepFraming && !flag(a, "ratio")) delete options.aspectRatio;
+    return {
+      tool: sources.length ? "edit_image" : "generate_image",
+      args: defined({ title, prompt, model, ...options, ...sources.length ? { sources } : {}, near }),
+      step
+    };
+  });
+}
+async function cmdEdit(a) {
+  const [card, ...changes] = a.pos;
+  if (!card || !changes.some((p) => p.trim())) throw new CliError('edit <card> "what to change"', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const source = await c.path(card);
+    const refs = await cardsOf(c, flags(a, "ref"));
+    const prompts = changes.map((p) => p.trim()).filter(Boolean);
+    await runCalls(a, c, pictureCalls(a, prompts, [source, ...refs], void 0, true), 300);
+  });
+}
+var hasHan2 = (text) => new RegExp("\\p{Script=Han}", "u").test(text);
+function clipOperationPrompt(operation, prompt, seconds) {
+  const zh = hasHan2(prompt) || !prompt;
+  const sound = zh ? "声音：现场同期收音，纪录片质感，只有画面里人物的说话声和这个地方的自然声，不要背景音乐。" : "Sound design: raw location recording, documentary style — only the voices of the people on screen and the natural sounds of the place; the scene is otherwise silent.";
+  if (operation === "extend")
+    return zh ? `把@video1作为同一个连续镜头延长 ${seconds} 秒，从它的最后一帧直接接着拍，主体、光线和机位都不变。${prompt || "动作自然地继续下去。"}
+${sound}` : `Extend @video1 as the same continuous shot for ${seconds} seconds, continuing straight from its last frame with the same subject, light and camera. ${prompt}
+${sound}`;
+  return zh ? `修改@video1：${prompt.replace(/[。.！!？?\s]+$/u, "")}。@video1里其他的一切保持不变。` : `Edit @video1: ${prompt}. Keep everything else in @video1 the same.`;
+}
+async function cmdVideo(a) {
+  const prompt = a.pos.join(" ").trim();
+  const clip = flag(a, "extend") ?? flag(a, "edit-video");
+  const operation = flag(a, "extend") ? "extend" : flag(a, "edit-video") ? "edit" : void 0;
+  const firstIn = flag(a, "first") ?? flag(a, "from");
+  if (!prompt && !operation && !firstIn)
+    throw new CliError('video "prompt" [--first card|file] [--ref …]', "INVALID_PARAM");
+  if (operation === "edit" && !prompt)
+    throw new CliError('video --edit-video <clip> "what to change"', "INVALID_PARAM");
+  const model = flag(a, "model") ?? (operation ? "seedance-2.5" : void 0);
+  if (operation && model && /^gemini-omni/i.test(model)) return cmdVideoOnPage(a);
+  const onPage = await hosted(a, async (h) => {
+    if (has(a, "draft") && !await takes(h, "generate_video", "draft")) return true;
+    const c = await canvasFor(h, a, titleFrom2(prompt || "Video", 24));
+    const [first] = firstIn ? await cardsOf(c, [firstIn]) : [];
+    const [last] = flag(a, "last") ? await cardsOf(c, [flag(a, "last")]) : [];
+    const [source] = clip ? await cardsOf(c, [clip]) : [];
+    const refs = [...source ? [source] : [], ...await cardsOf(c, flags(a, "ref"))];
+    const seconds = num(a, "duration");
+    const audio = has(a, "no-audio") ? false : has(a, "audio") ? true : void 0;
+    const words = operation ? clipOperationPrompt(operation, prompt, String(seconds ?? 5)) : prompt;
+    const title = flag(a, "title") ?? (operation && source ? `${source.slice(source.lastIndexOf("/") + 1).replace(/\.[^.]+$/, "")} · ${operation === "extend" ? "extended" : "edited"}` : titleFrom2(prompt || "Video"));
+    const args = defined({
+      title,
+      prompt: words || "Bring this picture to life.",
+      model,
+      startFrame: first,
+      endFrame: last,
+      references: refs.length ? refs : void 0,
+      aspectRatio: flag(a, "ratio"),
+      durationSeconds: seconds ?? (operation === "extend" ? 5 : void 0),
+      resolution: flag(a, "resolution"),
+      generateAudio: audio,
+      draft: has(a, "draft") || void 0,
+      near: flag(a, "near") ? await c.path(flag(a, "near")) : void 0
+    });
+    const step = defined({
+      kind: "video",
+      label: title,
+      model,
+      prompt: words,
+      aspectRatio: flag(a, "ratio"),
+      resolution: has(a, "draft") ? "480p" : flag(a, "resolution"),
+      durationSeconds: args.durationSeconds,
+      generateAudio: audio,
+      startFrame: first ? true : void 0,
+      endFrame: last ? true : void 0,
+      references: refs.length || void 0
+    });
+    await runCalls(a, c, [{ tool: "generate_video", args, step }], 900);
+    return false;
+  });
+  if (onPage) return cmdVideoOnPage(a);
+}
+async function cmdText(a) {
+  const words = a.pos.join(" ").trim();
+  if (!words) throw new CliError('text "prompt" [--model a,b] [--ref card]', "INVALID_PARAM");
+  const prompt = flag(a, "system") ? `${flag(a, "system")}
+
+${words}` : words;
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a, titleFrom2(words, 24));
+    const refs = await cardsOf(c, flags(a, "ref"));
+    const models = flags(a, "model");
+    await runCalls(
+      a,
+      c,
+      [
+        {
+          tool: "generate_text",
+          args: defined({
+            prompt,
+            title: flag(a, "title"),
+            models: models.length ? models : void 0,
+            references: refs.length ? refs : void 0
+          })
+        }
+      ],
+      600
+    );
+  });
+}
+async function cmdSound(a, kind) {
   const words = a.pos.join(" ").trim();
   if (!words)
     throw new CliError(
-      tool === "gen_speech" ? 'speech "text to say" [--for card]' : 'music "style / mood" [--for card]',
+      kind === "voiceover" ? 'speech "words to say" [--for clip] [--voice <sound card>]' : 'music "style / mood" [--for clip]',
       "INVALID_PARAM"
     );
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a, { create: titleFrom(words, 24) });
-  const [cards, catalog] = await Promise.all([
-    canvas.created && mode.dryRun ? [] : readCanvas(ctx.api, canvas.id),
-    catalogOf(ctx)
-  ]);
-  const wanted = flag(a, "model") ?? (tool === "gen_speech" ? "elevenlabs-v3" : "suno-chirp-v6");
-  const { id: modelId, model } = resolveModel(catalog, "audio", wanted);
-  const spec = AUDIO_MODELS[modelId];
-  if (!spec || spec.tool !== tool)
-    throw new CliError(`${modelId} is not a ${tool === "gen_speech" ? "speech" : "music"} model.`, "INVALID_MODEL");
-  const args = tool === "gen_speech" ? {
-    text: words,
-    model: spec.id,
-    ...flag(a, "voice") ? { voice: flag(a, "voice") } : {},
-    ...flag(a, "language") ? { language_code: flag(a, "language") } : {}
-  } : {
-    prompt: words,
-    model: spec.id,
-    instrumental: has(a, "instrumental") || !flag(a, "lyrics") && !has(a, "vocals"),
-    ...flag(a, "lyrics") ? { lyrics_prompt: flag(a, "lyrics") } : {},
-    ...num(a, "duration") ? { duration: num(a, "duration") } : {}
-  };
-  const credits = estimateCredits(model, { chars: words.length });
-  if (has(a, "dry-run")) return out({ model: modelId, estimatedCredits: credits, action: { name: tool, args } });
-  let source = flag(a, "for") ? findCard(cards, flag(a, "for")) : void 0;
-  if (!source) {
-    const placed = await placeCards(ctx.api, canvas.id, cards, [
-      { kind: "note", size: cardSize("note"), data: noteData(words, tool === "gen_speech" ? "Script" : "Music brief") }
-    ]);
-    source = cardsFrom(placed.rows)[0];
-    cards.push(source);
-  }
-  log(`Making ${tool === "gen_speech" ? "speech" : "music"} with ${modelId} (~${credits ?? "?"} credits)…`);
-  const made = await makeSound(
-    ctx.api,
-    canvas.id,
-    cards,
-    source,
-    { name: tool, args },
-    { timeoutMs: timeoutOf(a, 600), onTick: () => {
-    } }
-  );
-  const rows = await fetchRowsById(ctx.api, made.ids);
-  await finish(ctx, canvas.id, cardsFrom(rows).map(resultOf), {
-    model: modelId,
-    estimatedCredits: credits,
-    source: source.ref
+  const quoted = /["“”「」『』]/u.test(words) ? words : `“${words}”`;
+  const prompt = kind === "voiceover" ? quoted : [
+    words,
+    flag(a, "lyrics") ? `Lyrics:
+“${flag(a, "lyrics")}”` : void 0,
+    has(a, "instrumental") || !flag(a, "lyrics") && !has(a, "vocals") ? "Instrumental, no vocals." : void 0
+  ].filter(Boolean).join("\n");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a, titleFrom2(words, 24));
+    const [video] = flag(a, "for") ? await cardsOf(c, [flag(a, "for")]) : [];
+    const voices = flag(a, "voice") ? await cardsOf(c, flags(a, "voice")) : [];
+    const title = flag(a, "title") ?? (kind === "voiceover" ? `Voice · ${titleFrom2(words, 24)}` : titleFrom2(words));
+    const args = defined({
+      title,
+      prompt,
+      kind,
+      durationSeconds: num(a, "duration"),
+      video,
+      voices: voices.length ? voices : void 0
+    });
+    const step = defined({ kind: "audio", label: title, prompt, audioKind: kind, durationSeconds: num(a, "duration") });
+    await runCalls(a, c, [{ tool: "generate_audio", args, step }], 600);
   });
+}
+async function cmdUpscale(a) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const card = await sourceCard(c, a.pos[0]);
+    const to = flag(a, "to")?.toUpperCase();
+    if (card.kind === "video") {
+      if (to && to !== "2K" && to !== "4K") throw new CliError("--to takes 2k or 4k for a clip.", "INVALID_PARAM");
+      return runCalls(
+        a,
+        c,
+        [{ tool: "card_tool", args: defined({ nodeId: card.path, tool: "upscale-video", resolution: to }) }],
+        1200
+      );
+    }
+    const scale = to ? Number(/^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] ?? (to === "4K" ? 4 : to === "2K" ? 2 : Number.NaN)) : void 0;
+    if (scale !== void 0 && !Number.isFinite(scale))
+      throw new CliError("--to takes 2k, 4k or a scale such as 2x.", "INVALID_PARAM");
+    await runCalls(
+      a,
+      c,
+      [
+        {
+          tool: "upscale_image",
+          args: defined({ source: card.path, scale }),
+          step: { kind: "upscale", label: "upscale" }
+        }
+      ],
+      600
+    );
+  });
+}
+async function cmdCutout(a) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const card = await sourceCard(c, a.pos[0]);
+    await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "remove-background" } }], 600);
+  });
+}
+async function cmdExpand(a) {
+  const ratio = flag(a, "ratio") ?? a.pos[1];
+  if (!ratio) throw new CliError("expand <card> --ratio 16:9", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const card = await sourceCard(c, a.pos[0]);
+    await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "expand", aspectRatio: ratio } }], 600);
+  });
+}
+async function sourceCard(c, name) {
+  if (!name) throw new CliError("Name the card.", "INVALID_PARAM");
+  const path = await c.path(name);
+  const now = await c.now();
+  const id = now.files.find((file) => file.path === path)?.id;
+  const cards = await readCanvas(c.h.ctx.api, c.id);
+  const card = id ? cards.find((x) => x.id === id) : void 0;
+  const kind = card?.kind ?? (/\.(mp4|mov|webm|m4v)$/i.test(path) ? "video" : /\.(png|jpe?g|webp|gif|avif)$/i.test(path) ? "image" : "file");
+  return { path, kind, card, cards };
+}
+async function sourcesOf(c, card, cards) {
+  const ids = [...card.madeFrom ?? [], ...card.references ?? []];
+  const paths = [];
+  for (const id of [...new Set(ids)]) {
+    const ref = cards.find((x) => x.id === id)?.ref ?? id.slice(0, 8);
+    const path = await c.path(ref).catch(() => void 0);
+    if (path) paths.push(path);
+  }
+  return paths;
+}
+async function againCalls(a, c, src, n) {
+  const card = src.card;
+  if (!card?.prompt) throw new CliError(`${src.path} has no prompt to make again.`, "INVALID_PARAM");
+  const model = flag(a, "model") ?? card.model;
+  const sources = await sourcesOf(c, card, src.cards);
+  const title = flag(a, "title") ?? card.title ?? titleFrom2(card.prompt);
+  if (card.kind === "text")
+    return Array.from({ length: n }, () => ({
+      tool: "generate_text",
+      args: defined({
+        prompt: card.prompt,
+        title,
+        models: model ? [model] : void 0,
+        references: sources.length ? sources : void 0
+      })
+    }));
+  if (card.kind === "image")
+    return Array.from({ length: n }, () => ({
+      tool: sources.length ? "edit_image" : "generate_image",
+      args: defined({
+        title,
+        prompt: card.prompt,
+        model,
+        aspectRatio: flag(a, "ratio") ?? card.ratio,
+        ...sources.length ? { sources } : {},
+        near: src.path
+      }),
+      step: defined({
+        kind: "image",
+        label: title,
+        model,
+        prompt: card.prompt,
+        aspectRatio: flag(a, "ratio") ?? card.ratio,
+        references: sources.length || void 0
+      })
+    }));
+  if (card.kind === "video") {
+    const first = card.data.baseImageNodeId ? src.cards.find((x) => x.id === card.data.baseImageNodeId) : void 0;
+    const startFrame = first ? await c.path(first.ref).catch(() => void 0) : void 0;
+    const references = sources.filter((path) => path !== startFrame);
+    return Array.from({ length: n }, () => ({
+      tool: "generate_video",
+      args: defined({
+        title,
+        prompt: card.prompt,
+        model,
+        startFrame,
+        references: !startFrame && references.length ? references : void 0,
+        aspectRatio: flag(a, "ratio") ?? card.ratio,
+        near: src.path
+      }),
+      step: defined({
+        kind: "video",
+        label: title,
+        model,
+        prompt: card.prompt,
+        startFrame: startFrame ? true : void 0
+      })
+    }));
+  }
+  throw new CliError(
+    `${src.path} is a ${src.kind} card: vary and retry take a picture, clip or text card.`,
+    "INVALID_PARAM"
+  );
 }
 async function cmdVary(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const src = findCard(cards, a.pos[0] ?? "");
-  const req = src.data.agentRequest;
-  if (req?.kind && req.body && !flag(a, "model")) {
+  if (!a.pos[0]) throw new CliError("vary <card> [--n 3]", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const src = await sourceCard(c, a.pos[0]);
     const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
-    if (mode.dryRun) return out({ vary: src.ref, copies: n, request: req.body });
-    const {
-      error: _e,
-      error_type: _t,
-      error_code: _c,
-      request_id: _r,
-      group_id: _g,
-      customTitle: _ct,
-      ...data
-    } = src.data;
-    const kind = req.kind === "video" ? "video" : req.kind === "text" ? "text" : "image";
-    const size = kind === "text" ? cardSize("text") : { width: src.rect.width, height: src.rect.height };
-    const items = Array.from({ length: n }, () => ({
-      kind,
-      size,
-      data: { ...data, value: "", status: "running", ...kind === "video" ? { videoId: null } : {} }
-    }));
-    const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-      anchor: src,
-      group: n > 1 ? flag(a, "group") ?? `${src.title ?? "Variations"}` : void 0
-    });
-    const rowOf = (id) => placed.rows.find((r) => r.id === id);
-    const lost = await sendAll(ctx, placed, (id) => ({
-      kind: req.kind,
-      body: {
-        ...req.body,
-        nodeId: id,
-        convId: canvas.id,
-        ...kind === "video" ? { parentNodeId: rowOf(id).p_id ?? canvas.id, position: rowOf(id).position ?? { x: 0, y: 0 } } : {}
-      }
-    }));
-    return waitAndReport(
-      ctx,
-      a,
-      canvas.id,
-      placed.ids,
-      kind === "video" ? 900 : 300,
-      placed.groupId ? { group: placed.groupId.slice(0, 8) } : {},
-      lost
-    );
-  }
-  if (src.kind === "text" && src.prompt && src.model) {
-    const next2 = parseArgs(["text", src.prompt, "--model", flag(a, "model") ?? src.model, "--near", src.ref]);
-    for (const [k, v] of a.flags) if (k !== "model") next2.flags.set(k, v);
-    return cmdText(next2);
-  }
-  if (src.kind !== "image" && src.kind !== "video")
-    throw new CliError("vary takes a picture, clip or text card.", "INVALID_PARAM");
-  if (!src.prompt || !src.model) throw new CliError(`${src.ref} has no prompt/model to run again.`, "INVALID_PARAM");
-  const frames = [src.data.baseImageNodeId, src.data.lastFrameNodeId].filter(Boolean);
-  const refs = (Array.isArray(src.data.promptReferenceNodes) ? src.data.promptReferenceNodes : []).map((p) => str(obj(p)?.id)).filter((id) => id !== void 0 && !frames.includes(id)).map((id) => cards.find((c) => c.id === id)?.ref).filter((ref) => ref !== void 0);
-  const next = parseArgs([
-    src.kind,
-    src.prompt,
-    "--model",
-    flag(a, "model") ?? src.model,
-    "--near",
-    src.ref,
-    ...refs.flatMap((r) => ["--ref", r])
-  ]);
-  for (const [k, v] of a.flags) if (k !== "model") next.flags.set(k, v);
-  if (src.ratio && !flag(a, "ratio") && src.kind === "image") next.flags.set("ratio", [src.ratio]);
-  if (src.kind === "image") {
-    if (!next.flags.has("n")) next.flags.set("n", ["1"]);
-    return cmdImage(next);
-  }
-  if (src.data.baseImageNodeId) next.flags.set("first", [String(src.data.baseImageNodeId)]);
-  return cmdVideo(next);
+    const calls = await againCalls(a, c, src, n);
+    await runCalls(a, c, calls, src.kind === "video" ? 900 : src.kind === "text" ? 600 : 300);
+  });
 }
-async function cmdEdit(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const source = findCard(cards, a.pos[0] ?? "");
-  if (source.kind !== "image" || !source.url)
-    throw new CliError(
-      `${source.ref} is not a finished picture. (For clips: video --edit-video ${source.ref} "…".)`,
-      "INVALID_PARAM"
-    );
-  return cmdImage(a, { source });
-}
-async function cmdTool(a, tool) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const source = findCard(cards, a.pos[0] ?? "");
-  if (mode.dryRun)
-    return out({
-      tool,
-      source: source.ref,
-      kind: source.kind,
-      ...tool === "expand" ? { ratio: flag(a, "ratio") ?? a.pos[1] } : {},
-      ...tool === "upscale" ? { to: flag(a, "to") ?? "next size up", quality: flag(a, "quality") ?? "fast" } : {},
-      note: "Nothing sent. The canvas prices card tools when they run; `spent` shows the charge afterwards."
-    });
-  let placed;
-  if (tool === "upscale")
-    placed = source.kind === "video" ? await upscaleVideo(ctx.api, canvas.id, cards, source, flag(a, "to"), flag(a, "quality")) : await upscaleImage(ctx.api, canvas.id, cards, source, flag(a, "to"));
-  else if (tool === "cutout") placed = await cutout(ctx.api, canvas.id, cards, source);
-  else {
-    const ratio = flag(a, "ratio") ?? a.pos[1];
-    if (!ratio) throw new CliError("expand <card> --ratio 16:9", "INVALID_PARAM");
-    placed = await expand(ctx.api, canvas.id, cards, source, ratio);
-  }
-  log(`${tool} started on ${source.ref} → ${placed.ids[0].slice(0, 8)}`);
-  await waitAndReport(ctx, a, canvas.id, placed.ids, source.kind === "video" ? 1200 : 600, {}, [], false);
-}
-
-// scripts/commands/hosted.ts
-import { mkdirSync as mkdirSync5, readFileSync as readFileSync6, writeFileSync as writeFileSync5 } from "node:fs";
-import { join as join5 } from "node:path";
-init_http();
-
-// scripts/lib/mcp.ts
-init_http();
-var MCP_PROTOCOL_VERSION = "2025-06-18";
-async function answerOf(resp, id) {
-  const type = resp.headers.get("content-type") ?? "";
-  if (type.includes("application/json")) {
-    const body = await resp.json().catch(() => void 0);
-    return (Array.isArray(body) ? body : [body]).find((m) => m?.id === id);
-  }
-  if (!type.includes("text/event-stream") || !resp.body) return void 0;
-  const reader = resp.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  try {
-    for (; ; ) {
-      const { done, value } = await reader.read();
-      if (value) buffer += value;
-      for (let end = buffer.search(/\r?\n\r?\n/); end >= 0; end = buffer.search(/\r?\n\r?\n/)) {
-        const event = buffer.slice(0, end);
-        buffer = buffer.slice(end).replace(/^\r?\n\r?\n/, "");
-        const data = event.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).replace(/^ /, "")).join("\n");
-        if (!data) continue;
-        try {
-          const message = JSON.parse(data);
-          if (message.id === id && (message.result || message.error)) return message;
-        } catch {
-        }
-      }
-      if (done) return void 0;
+async function cmdRetry(a) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const cards = await readCanvas(c.h.ctx.api, c.id);
+    const named2 = a.pos.length ? a.pos : cards.filter((card) => card.status === "failed").map((card) => card.ref);
+    if (!named2.length) return out({ canvas: c.id, url: c.url, cards: [], note: "No failed cards on this canvas." });
+    const calls = [];
+    let longest = 300;
+    for (const name of named2) {
+      const src = await sourceCard(c, name);
+      if (src.card && src.card.status !== "failed" && a.pos.length)
+        throw new CliError(
+          `${src.path} hasn't failed (${src.card.status ?? "no status"}): \`vary\` makes another one.`,
+          "INVALID_PARAM"
+        );
+      if (src.kind === "video") {
+        calls.push({ tool: "video_action", args: { nodeId: src.path, edit: { action: "retry" } } });
+        longest = 900;
+      } else calls.push(...await againCalls(a, c, src, 1));
     }
-  } finally {
-    reader.cancel().catch(() => void 0);
-  }
+    await runCalls(a, c, calls, longest);
+  });
 }
-var McpClient = class {
-  sessionId;
-  protocol = MCP_PROTOCOL_VERSION;
-  nextId = 1;
-  /** What the server tells every agent before anything else (its `instructions`). */
-  instructions;
-  api;
-  url;
-  client;
-  constructor(api, url, client) {
-    this.api = api;
-    this.url = url;
-    this.client = client;
-  }
-  headers() {
-    return {
-      Authorization: `Bearer ${this.api.accessToken}`,
-      "Content-Type": "application/json",
-      Accept: "application/json, text/event-stream",
-      "MCP-Protocol-Version": this.protocol,
-      "x-flowith-mcp-client": this.client.agent,
-      "x-flowith-plugin-version": this.client.version,
-      "x-flowith-install-source": "cli",
-      ...this.sessionId ? { "Mcp-Session-Id": this.sessionId } : {}
-    };
-  }
-  async send(body, timeoutMs, renewed = false) {
-    const resp = await fetch(this.url, {
-      method: "POST",
-      headers: this.headers(),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs)
-    }).catch((e) => {
-      throw new CliError(
-        e.name === "TimeoutError" ? `Flowith's tools didn't answer within ${Math.round(timeoutMs / 1e3)} s.` : `Couldn't reach Flowith's tools (${e.message}).`,
-        e.name === "TimeoutError" ? "TIMEOUT" : "NETWORK"
-      );
-    });
-    if (resp.status === 401 && !renewed && this.api.renew) {
-      await this.api.renew();
-      return this.send(body, timeoutMs, true);
-    }
-    if (resp.status === 401)
-      throw new CliError("Flowith's tools refused this sign-in. Run `login` again.", "NOT_LOGGED_IN");
-    if (resp.status === 404 && this.sessionId)
-      throw new CliError("Flowith's tools ended this session. Run the command again.", "NETWORK");
-    if (resp.status === 429) throw new CliError("Too many requests to Flowith's tools. Wait a minute.", "RATE_LIMITED");
-    return resp;
-  }
-  async request(method, params, timeoutMs = 6e4) {
-    const id = this.nextId++;
-    const resp = await this.send({ jsonrpc: "2.0", id, method, params }, timeoutMs);
-    if (!resp.ok && resp.status !== 202) {
-      const text = await resp.text().catch(() => "");
-      throw new CliError(
-        `Flowith's tools answered ${resp.status} to ${method}${text ? `: ${text.slice(0, 300)}` : ""}.`,
-        "NETWORK"
-      );
-    }
-    const session = resp.headers.get("mcp-session-id");
-    if (session) this.sessionId = session;
-    const answer = await answerOf(resp, id);
-    if (!answer) throw new CliError(`Flowith's tools gave no answer to ${method}.`, "NETWORK");
-    if (answer.error)
-      throw new CliError(
-        answer.error.message || `Flowith's tools refused ${method}.`,
-        "INVALID_PARAM",
-        answer.error.data
-      );
-    return answer.result ?? {};
-  }
-  async notify(method) {
-    const resp = await this.send({ jsonrpc: "2.0", method }, 2e4);
-    await resp.body?.cancel().catch(() => void 0);
-  }
-  async initialize() {
-    const result = await this.request("initialize", {
-      protocolVersion: MCP_PROTOCOL_VERSION,
-      capabilities: {},
-      clientInfo: { name: this.client.name, version: this.client.version }
-    });
-    if (typeof result.protocolVersion === "string") this.protocol = result.protocolVersion;
-    if (typeof result.instructions === "string") this.instructions = result.instructions;
-    await this.notify("notifications/initialized");
-  }
-  async listTools() {
-    const tools = [];
-    let cursor;
-    do {
-      const page = await this.request("tools/list", cursor ? { cursor } : {});
-      tools.push(...page.tools ?? []);
-      cursor = typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : void 0;
-    } while (cursor);
-    return tools;
-  }
-  /** One tool call; a long one (a clip's wait) answers within `timeoutMs`. */
-  async callTool(name, args, timeoutMs = 15 * 6e4) {
-    return await this.request("tools/call", { name, arguments: args }, timeoutMs);
-  }
-  /** Ends the session on the server (best effort: it also ends by itself). */
-  async close() {
-    if (!this.sessionId) return;
-    await fetch(this.url, { method: "DELETE", headers: this.headers(), signal: AbortSignal.timeout(5e3) }).catch(
-      () => void 0
-    );
-  }
-};
-
-// scripts/commands/hosted.ts
-async function withHosted(a, use) {
-  const ctx = await context(a);
-  const url = mcpUrlFor(ctx.site);
-  if (!url)
-    throw new CliError(
-      `${ctx.site} has no hosted Flowith tools. Log in to flowith.io (\`login\`) or use the CLI's own commands.`,
-      "NOT_FOUND"
-    );
-  const agent = agentName(a);
-  const client = new McpClient(ctx.api, url, { agent, name: agentDisplayName(agent), version: VERSION });
-  await client.initialize();
-  try {
-    return await use(client);
-  } finally {
-    await client.close();
-  }
-}
-async function cmdTools(a) {
-  await withHosted(a, async (client) => {
-    const tools = await client.listTools();
-    const named = a.pos.length ? tools.filter((t) => a.pos.includes(t.name)) : tools;
-    const unknown = a.pos.filter((name) => !tools.some((t) => t.name === name));
-    if (unknown.length)
-      throw new CliError(
-        `No tool named ${unknown.join(", ")}. Tools: ${tools.map((t) => t.name).join(", ")}.`,
-        "NOT_FOUND"
-      );
+var isTaskId = (s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s) || /^[a-z]+(?:_[a-z]+)*_[\w-]{8,}$/.test(s);
+async function cmdWait(a) {
+  const tasks = a.pos.filter(isTaskId);
+  const names = a.pos.filter((p) => !isTaskId(p));
+  await hosted(a, async (h) => {
+    const seconds = waitSeconds(a, 900);
+    const waited = await Promise.all(tasks.map((taskId) => waitTask(h, taskId, seconds)));
+    const cards = names.length || !tasks.length ? await waitCards(a, h, names, seconds) : void 0;
     out({
-      ...a.pos.length ? {} : { instructions: client.instructions ?? null },
-      call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
-      tools: named.map((t) => ({
-        name: t.name,
-        description: t.description ?? "",
-        input: t.inputSchema ?? {},
-        ...t.annotations?.readOnlyHint ? { readOnly: true } : {}
-      }))
+      ...cards ? { canvas: cards.canvas, url: cards.url } : {},
+      ...tasks.length ? { tasks: waited.map(entryOf) } : {},
+      ...cards ? { cards: cards.cards } : {}
     });
+    if (waited.some(stopped) || cards?.failed) process.exitCode = 1;
   });
 }
-async function readStdin() {
-  const chunks = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
-  return Buffer.concat(chunks).toString("utf8");
-}
-async function argumentsOf(a) {
-  const file = flag(a, "input-file");
-  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync6(file, "utf8") : a.pos[1];
-  if (raw === void 0 || raw.trim() === "") return {};
-  try {
-    const value = JSON.parse(raw);
-    if (value && typeof value === "object" && !Array.isArray(value)) return value;
-  } catch {
-  }
-  throw new CliError(`The tool's arguments must be one JSON object, e.g. '{"canvasId": "…"}'.`, "INVALID_PARAM");
-}
-function savePictures(result) {
-  const pictures = (result.content ?? []).filter((c) => c.type === "image" && typeof c.data === "string");
-  if (!pictures.length) return [];
-  const dir2 = join5(home(), "tool-pictures", (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-"));
-  mkdirSync5(dir2, { recursive: true });
-  return pictures.map((picture, i) => {
-    const ext = (picture.mimeType ?? "image/png").split("/")[1]?.replace("jpeg", "jpg") ?? "png";
-    const file = join5(dir2, `${i + 1}.${ext}`);
-    writeFileSync5(file, Buffer.from(picture.data, "base64"));
-    return file;
-  });
-}
-async function callHosted(a, name, args) {
-  return withHosted(a, async (client) => {
-    log(`Calling ${name}…`);
-    const result = await client.callTool(name, args);
-    const text = (result.content ?? []).filter((c) => c.type === "text" && typeof c.text === "string").map((c) => c.text).join("\n");
-    let answer = result.structuredContent;
-    if (answer === void 0 && text) {
-      try {
-        answer = JSON.parse(text);
-      } catch {
-        answer = text;
-      }
+async function waitCards(a, h, names, seconds) {
+  const c = await canvasFor(h, a);
+  const ids = /* @__PURE__ */ new Set();
+  if (names.length) {
+    const now = await c.now();
+    for (const name of names) {
+      const path = await c.path(name);
+      const id = now.files.find((file) => file.path === path)?.id;
+      if (id) ids.add(id);
     }
-    const pictures = savePictures(result);
-    if (result.isError) process.exitCode = 1;
-    return {
-      answer: answer ?? null,
-      ...result.isError ? { isError: true } : {},
-      ...pictures.length ? { pictures } : {}
-    };
-  });
-}
-async function cmdCall(a) {
-  const name = a.pos[0];
-  if (!name) throw new CliError("Name the tool: `call <tool> '{…}'` (`tools` lists them).", "INVALID_PARAM");
-  out({ tool: name, ...await callHosted(a, name, await argumentsOf(a)) });
+  }
+  const until = Date.now() + seconds * 1e3;
+  let watched = [];
+  for (; ; ) {
+    const all = await readCanvas(h.ctx.api, c.id);
+    watched = names.length ? all.filter((card) => ids.has(card.id)) : all.filter((card) => card.status === "running" || card.status === "init");
+    if (!names.length) for (const card of watched) ids.add(card.id);
+    if (names.length === 0 && ids.size) watched = all.filter((card) => ids.has(card.id));
+    const going = watched.filter((card) => card.status === "running" || card.status === "init");
+    if (!going.length || Date.now() >= until) break;
+    log(`${watched.length - going.length}/${watched.length} done`);
+    await new Promise((r) => setTimeout(r, 5e3));
+  }
+  return {
+    canvas: c.id,
+    url: c.url,
+    failed: watched.some((card) => card.status === "failed"),
+    cards: watched.map(
+      (card) => defined({
+        ref: card.ref,
+        kind: card.kind,
+        title: card.title ?? void 0,
+        status: card.status === "init" ? "running" : card.status,
+        url: card.url,
+        error: card.status === "failed" ? card.error : void 0
+      })
+    )
+  };
 }
 
 // scripts/commands/models.ts
@@ -4405,128 +4051,7 @@ ${k.toUpperCase()}  (default: ${defaultModel(catalog, k === "audio" ? "audio" : 
 }
 
 // scripts/commands/on-canvas.ts
-init_desk();
 init_http();
-
-// scripts/lib/live.ts
-init_desk();
-init_http();
-init_realtime();
-var usesLiveViewport = (operation) => operation === "focusCanvasNodes" || operation === "getCanvasLayout";
-var operationWaitSec = (operation, atLeastSec = 0) => usesLiveViewport(operation) ? 20 : Math.max(600, atLeastSec);
-async function runOnCanvas(api, agent, userId, convId, operation, input, opts) {
-  guardWrite("SEND", `canvas operation ${operation}`);
-  if (!agent.sessionId || !agent.key)
-    throw new CliError(
-      "This login predates canvas operations. Run `login` again (once) to let the open canvas take them.",
-      "NOT_LOGGED_IN"
-    );
-  const rt = new Realtime(api.supabaseUrl, api.supabaseKey, api.accessToken);
-  const topic = `bot_ctrl:${userId}`;
-  try {
-    try {
-      await rt.connect();
-      await rt.join(topic);
-    } catch (error) {
-      throw new CliError(`Couldn't connect to Flowith Realtime: ${error.message}`, "REALTIME_UNAVAILABLE", {
-        operation,
-        canvasUrl: opts.canvasUrl
-      });
-    }
-    const actionId = crypto.randomUUID();
-    const operationId = crypto.randomUUID();
-    const context2 = `${agent.sessionId}:${actionId}`;
-    const sealed = await sealWith(agent.key, context2, {
-      at: Date.now(),
-      command: { ...input, operation, operationId, conversationId: convId }
-    });
-    return await new Promise((resolve4, reject) => {
-      let acknowledged = false;
-      const viewport = usesLiveViewport(operation);
-      const showCanvas = `Bring ${opts.canvasUrl} to the foreground in the browser that approved the CLI. If the canvas is open in multiple tabs, keep just one copy open until you finish working together.`;
-      const details = () => ({ operation, operationId, canvasUrl: opts.canvasUrl, acknowledged });
-      const until = Date.now() + opts.timeoutMs;
-      const finish2 = () => {
-        clearTimeout(timer);
-        off();
-      };
-      const fail = (message, code) => {
-        finish2();
-        reject(new CliError(message, code, details()));
-      };
-      let timer = setTimeout(
-        () => fail(
-          viewport ? `No browser acknowledged the operation. ${showCanvas}` : `No browser acknowledged the operation. Open ${opts.canvasUrl} in the browser that approved the CLI. Check the canvas before resending an operation that can create cards or use credits.`,
-          "CANVAS_NOT_OPEN"
-        ),
-        Math.min(opts.timeoutMs, 2e4)
-      );
-      const off = rt.on(
-        topic,
-        "bot_response",
-        async (r) => {
-          if (r?.actionId !== actionId) return;
-          if (r.type === "error" && r.code === "LOCKED" && !acknowledged) {
-            fail("The canvas is busy (too many requests).", "RATE_LIMITED");
-            return;
-          }
-          if (r.type === "ack" && !acknowledged) {
-            acknowledged = true;
-            clearTimeout(timer);
-            timer = setTimeout(
-              () => fail(
-                viewport ? `The browser acknowledged "${operation}" but no result arrived. ${showCanvas} Check the visible selection before trying again.` : `The browser acknowledged "${operation}" but no result arrived. It may still be running. Inspect the canvas before retrying.`,
-                "TIMEOUT"
-              ),
-              Math.max(0, until - Date.now())
-            );
-            opts.onAccepted?.();
-            return;
-          }
-          if (r.type !== "result") return;
-          const data = await openWith(agent.key, `${context2}:result`, r.sealed);
-          if (!data || data.operationId !== operationId || typeof data.ok !== "boolean") return;
-          finish2();
-          resolve4(data);
-        }
-      );
-      rt.broadcast(topic, "bot_action", {
-        actionId,
-        sessionId: agent.sessionId,
-        timestamp: (/* @__PURE__ */ new Date()).toISOString(),
-        type: "canvas_command",
-        sealed
-      });
-    });
-  } finally {
-    rt.close();
-  }
-}
-var SELECTION_SCRIPT = "print(selected().map((card) => card.id))";
-var printedIds = (data) => {
-  const printed = data?.printed;
-  return Array.isArray(printed) ? printed.flatMap((text) => String(text).split(/\s+/)).filter(isUuid) : void 0;
-};
-var TIDY_LAYOUTS = {
-  row: "row(cards)",
-  column: "column(cards)",
-  grid: "grid(cards)",
-  left: 'align(cards, "left")',
-  top: 'align(cards, "top")',
-  hdistribute: 'distribute(cards, "h")',
-  vdistribute: 'distribute(cards, "v")'
-};
-var tidyScript = (nodeIds, layout) => {
-  if (layout && !TIDY_LAYOUTS[layout])
-    throw new CliError(`--as takes ${Object.keys(TIDY_LAYOUTS).join(", ")}.`, "INVALID_PARAM");
-  if (layout && !nodeIds.length) throw new CliError("Name the cards to lay out with --as.", "INVALID_PARAM");
-  if (!nodeIds.length) return "tidy()";
-  return `const cards = ${JSON.stringify(nodeIds)}.map((id) => node({ ids: id }))
-${layout ? TIDY_LAYOUTS[layout] : "tidy(cards)"}`;
-};
-
-// scripts/commands/on-canvas.ts
-var askOlderPage = (error) => error instanceof CliError && error.code === "CANVAS_ERROR" && !/\bis busy\b/.test(error.message);
 var HOSTED_OPERATIONS = {
   focusCanvasNodes: "show_user",
   layoutCanvas: "layout_canvas",
@@ -4546,231 +4071,184 @@ var HOSTED_OPERATIONS = {
   makeTransparentImage: "make_transparent_image",
   makeBoardFilm: "make_board_film"
 };
-var viaHostedTools = (ctx) => !ctx.session.agentKey || !ctx.session.botSessionId;
-async function hostedOperation(ctx, a, convId, operation, input) {
-  const tool = HOSTED_OPERATIONS[operation];
-  if (!tool)
+async function onCanvas(a, tool, build) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const args = await build(c.path);
+    report(await h.call(tool, { canvasId: c.id, ...args }), { canvas: c.id, url: c.url, tool });
+  });
+}
+async function making(a, tool, build, seconds) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    await runCalls(a, c, [{ tool, args: await build(c.path) }], seconds);
+  });
+}
+var named = async (path, name, what = "card") => {
+  if (!name) throw new CliError(`Name the ${what}.`, "INVALID_PARAM");
+  return path(name);
+};
+var LAYOUTS = {
+  row: "row(cards, { gap })",
+  column: "column(cards, { gap })",
+  grid: "grid(cards, { gap, ...(columns ? { columns } : {}) })",
+  left: 'align(cards, "left")',
+  top: 'align(cards, "top")',
+  hdistribute: 'distribute(cards, "h")',
+  vdistribute: 'distribute(cards, "v")'
+};
+function layoutScript(ids, as, opts = {}) {
+  if (as && !LAYOUTS[as]) throw new CliError(`--as takes ${Object.keys(LAYOUTS).join(", ")}.`, "INVALID_PARAM");
+  if (as && !ids.length) throw new CliError("Name the cards to lay out with --as.", "INVALID_PARAM");
+  if (!ids.length) return "tidy()";
+  return [
+    `const cards = ${JSON.stringify(ids)}.map((id) => node({ ids: id }))`,
+    `const gap = ${opts.gap ?? 48}, columns = ${opts.columns ?? 0}`,
+    as ? LAYOUTS[as] : "tidy(cards)"
+  ].join("\n");
+}
+async function cardIds(c, names) {
+  const now = await c.now();
+  const ids = [];
+  for (const name of names) {
+    const path = await c.path(name);
+    const id = now.files.find((file) => file.path === path)?.id;
+    if (!id) throw new CliError(`${path} has no card on the canvas to move.`, "NOT_FOUND");
+    ids.push(id);
+  }
+  return ids;
+}
+async function cmdTidy(a) {
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const ids = await cardIds(c, a.pos);
+    const script = layoutScript(ids, flag(a, "as"), { gap: num(a, "gap") });
+    report(await h.call("layout_canvas", { canvasId: c.id, script }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "layout_canvas"
+    });
+  });
+}
+async function cmdDo(a) {
+  const operation = a.pos[0];
+  if (!operation)
     throw new CliError(
-      `${operation} has no hosted tool: \`tools\` lists what this login can run on the canvas (\`call <tool> '{…}'\`).`,
+      "do <operation> --input '{…}'  (a canvas operation by its name, or its hosted tool's)",
       "INVALID_PARAM"
     );
-  const url = canvasUrl(ctx.site, convId);
-  const answer = await callHosted(a, tool, { canvasId: convId, ...input });
-  out({ canvas: convId, url, tool, ...answer });
-}
-async function browserOperation(ctx, a, convId, operation, input, fallbackSec) {
-  const url = canvasUrl(ctx.site, convId);
-  log(`Asking the open canvas to run ${operation}…`);
-  const result = await runOnCanvas(
-    ctx.api,
-    { sessionId: ctx.session.botSessionId, key: ctx.session.agentKey },
-    ctx.userId,
-    convId,
-    operation,
-    input,
-    {
-      timeoutMs: timeoutOf(a, fallbackSec),
-      canvasUrl: url,
-      onAccepted: () => log("The canvas took it on.")
-    }
-  );
-  if (!result.ok)
-    throw new CliError(result.error || `${operation} failed on the canvas.`, "CANVAS_ERROR", {
-      operation,
-      operationId: result.operationId,
-      canvasUrl: url
-    });
-  return result;
-}
-async function cmdSelection(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  if (viaHostedTools(ctx)) {
-    const answer = await callHosted(a, "read_selection", { canvasId: canvas.id });
-    return out({ canvas: canvas.id, url: canvasUrl(ctx.site, canvas.id), tool: "read_selection", ...answer });
-  }
-  let result;
-  try {
-    result = await browserOperation(
-      ctx,
-      a,
-      canvas.id,
-      "layoutCanvas",
-      { script: SELECTION_SCRIPT },
-      operationWaitSec("layoutCanvas")
-    );
-  } catch (error) {
-    if (!askOlderPage(error)) throw error;
-    result = await browserOperation(
-      ctx,
-      a,
-      canvas.id,
-      "getCanvasLayout",
-      { selectionOnly: true },
-      operationWaitSec("getCanvasLayout")
-    ).catch(() => {
-      throw error;
-    });
-  }
-  const layout = result.layout;
-  const nodeIds = printedIds(result.data) ?? result.nodeIds ?? layout?.nodes?.filter((node) => node.selected && !node.hidden).map((node) => node.id);
-  if (!Array.isArray(nodeIds))
+  const tool = HOSTED_OPERATIONS[operation] ?? (Object.values(HOSTED_OPERATIONS).includes(operation) ? operation : void 0);
+  if (!tool)
     throw new CliError(
-      "The browser did not return the current selection. Bring the canvas forward and try again.",
-      "CANVAS_ERROR"
+      `${operation} has no hosted tool. Operations: ${Object.keys(HOSTED_OPERATIONS).join(", ")} (or \`tools\`, and \`call <tool> '{…}'\`).`,
+      "INVALID_PARAM"
     );
-  const selected = [...new Set(nodeIds.filter(isUuid))];
-  const byId = /* @__PURE__ */ new Map();
-  for (let i = 0; i < selected.length; i += 100) {
-    const rows = await fetchRowsById(ctx.api, selected.slice(i, i + 100));
-    for (const card of cardsFrom(rows.filter((row) => row.conv_id === canvas.id))) byId.set(card.id, card);
-  }
-  out({
-    canvas: canvas.id,
-    url: canvasUrl(ctx.site, canvas.id),
-    cards: selected.map((id) => {
-      const card = byId.get(id);
-      if (!card) return { id, ref: id.slice(0, 8), status: "unsaved" };
-      const { ref, kind, title, status } = resultOf(card);
-      return { id, ref, kind, title, status };
-    })
-  });
-}
-async function onCanvas(a, operation, build, waitSec = 0, older) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const input = build(cards);
-  if (viaHostedTools(ctx)) return hostedOperation(ctx, a, canvas.id, operation, input);
-  let res;
+  let input;
   try {
-    res = await browserOperation(ctx, a, canvas.id, operation, input, operationWaitSec(operation, waitSec));
-  } catch (error) {
-    if (!older || !askOlderPage(error)) throw error;
-    res = await browserOperation(
-      ctx,
-      a,
-      canvas.id,
-      older.operation,
-      older.build(cards),
-      operationWaitSec(older.operation, waitSec)
-    ).catch(() => {
-      throw error;
-    });
+    input = JSON.parse(flag(a, "input") ?? a.pos[1] ?? "{}");
+  } catch {
+    throw new CliError("--input must be a JSON object.", "INVALID_PARAM");
   }
-  const ids = (res.nodeIds ?? res.changedNodeIds ?? []).filter((id) => isUuid(id));
-  const { kind: _k, ok: _ok, nodeIds: _n, ...extra } = res;
-  if (waitSec && ids.length && !has(a, "no-wait")) {
-    const rows2 = cardsFrom(await fetchRowsById(ctx.api, ids));
-    const generating = rows2.filter((c) => c.status === "running" || c.status === "init").map((c) => c.id);
-    if (generating.length) return waitAndReport(ctx, a, canvas.id, ids, waitSec, { operation, ...extra }, [], false);
-  }
-  const rows = ids.length ? cardsFrom(await fetchRowsById(ctx.api, ids)) : [];
-  const results = new Map(rows.map((card) => [card.id, resultOf(card)]));
-  out({
-    canvas: canvas.id,
-    url: canvasUrl(ctx.site, canvas.id),
-    operation,
-    ...extra,
-    cards: ids.map((id) => results.get(id) ?? { id, ref: id.slice(0, 8) })
+  if (!input || Array.isArray(input) || typeof input !== "object")
+    throw new CliError("--input must be a JSON object.", "INVALID_PARAM");
+  await onCanvas(a, tool, async () => input);
+}
+async function cmdSoundtrack(a) {
+  const voice = flag(a, "voice");
+  const words = voice && voice !== "true" ? voice : void 0;
+  const text = words ?? a.pos.slice(1).join(" ").trim();
+  if (!a.pos[0] || !text)
+    throw new CliError(
+      'soundtrack <clip> "the music: style, mood, instruments"  ·  soundtrack <clip> --voice "the words"',
+      "INVALID_PARAM"
+    );
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const args = {
+      nodeId: await c.path(a.pos[0]),
+      tool: "soundtrack",
+      soundtrack: words ? "voice" : "music",
+      text
+    };
+    if (!words && !mode.dryRun) {
+      const plan = await h.call("card_tool", { canvasId: c.id, ...args });
+      const planVersion = plan.answer?.planVersion;
+      if (plan.isError || typeof planVersion !== "string")
+        return report(plan, { canvas: c.id, url: c.url, tool: "card_tool" });
+      args.planVersion = planVersion;
+    }
+    await runCalls(a, c, [{ tool: "card_tool", args }], 1200);
   });
 }
-var idOf = (cards, ref, what = "card") => {
-  if (!ref) throw new CliError(`Name the ${what}.`, "INVALID_PARAM");
-  return findCard(cards, ref).id;
-};
 var ON_CANVAS = {
-  selection: cmdSelection,
-  focus: (a) => onCanvas(a, "focusCanvasNodes", (cards) => {
+  selection: (a) => onCanvas(a, "read_selection", async () => ({})),
+  focus: (a) => onCanvas(a, "show_user", async (path) => {
     if (!a.pos.length) throw new CliError("Name at least one card to focus.", "INVALID_PARAM");
-    return { nodeIds: a.pos.map((r) => idOf(cards, r)) };
+    return { nodeIds: await Promise.all(a.pos.map(path)) };
   }),
-  tidy: (a) => onCanvas(
+  tidy: cmdTidy,
+  split: (a) => making(
     a,
-    "layoutCanvas",
-    (cards) => ({
-      script: tidyScript(
-        a.pos.map((r) => idOf(cards, r)),
-        flag(a, "as")
-      )
-    }),
-    0,
-    {
-      operation: "arrangeCanvasNodes",
-      build: (cards) => ({
-        ...a.pos.length ? { nodeIds: a.pos.map((r) => idOf(cards, r)) } : {},
-        ...flag(a, "as") ? { layout: flag(a, "as") } : {}
-      })
-    }
-  ),
-  split: (a) => onCanvas(
-    a,
-    "cardTool",
-    (cards) => ({
-      nodeId: idOf(cards, a.pos[0]),
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0]),
       tool: "split",
       rows: num(a, "rows") ?? 2,
       cols: num(a, "cols") ?? 2
     }),
     300
   ),
-  angles: (a) => onCanvas(
+  angles: (a) => making(
     a,
-    "cardTool",
-    (cards) => ({
-      nodeId: idOf(cards, a.pos[0]),
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0]),
       tool: "angles",
       ...flags(a, "angles").length ? { angles: flags(a, "angles") } : {}
     }),
     600
   ),
-  relight: (a) => onCanvas(
+  relight: (a) => making(
     a,
-    "cardTool",
-    (cards) => ({ nodeId: idOf(cards, a.pos[0]), tool: "relight", relightPreset: flag(a, "preset") ?? "golden" }),
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0]),
+      tool: "relight",
+      relightPreset: flag(a, "preset") ?? "golden"
+    }),
     600
   ),
-  lipsync: (a) => onCanvas(
+  lipsync: (a) => making(
     a,
-    "cardTool",
-    (cards) => ({
-      nodeId: idOf(cards, a.pos[0], "clip"),
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0], "clip"),
       tool: "lipsync",
-      withNodeId: idOf(cards, flag(a, "with"), "sound card (--with)")
+      withNodeId: await named(path, flag(a, "with"), "sound card (--with)")
     }),
     1200
   ),
-  motion: (a) => onCanvas(
+  motion: (a) => making(
     a,
-    "cardTool",
-    (cards) => ({
-      nodeId: idOf(cards, a.pos[0], "clip"),
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0], "clip"),
       tool: "motion-transfer",
-      withNodeId: idOf(cards, flag(a, "with"), "character picture (--with)")
+      withNodeId: await named(path, flag(a, "with"), "character picture (--with)")
     }),
     1200
   ),
-  soundtrack: (a) => onCanvas(
+  soundtrack: cmdSoundtrack,
+  breakdown: (a) => making(
     a,
-    "cardTool",
-    (cards) => ({
-      nodeId: idOf(cards, a.pos[0], "clip"),
-      tool: "soundtrack",
-      soundtrack: flag(a, "voice") ? "voice" : "music",
-      ...flag(a, "voice") && flag(a, "voice") !== "true" ? { text: flag(a, "voice") } : {}
-    }),
-    1200
-  ),
-  breakdown: (a) => onCanvas(
-    a,
-    "breakdownVideo",
-    (cards) => ({ nodeId: idOf(cards, a.pos[0], "clip"), layoutReference: has(a, "layout") }),
+    "break_down_video",
+    async (path) => ({ nodeId: await named(path, a.pos[0], "clip"), layoutReference: has(a, "layout") }),
     900
   ),
-  character: (a) => onCanvas(
+  character: (a) => making(
     a,
-    "makeCharacter",
-    (cards) => {
+    "make_character",
+    async (path) => {
       const name = flag(a, "name");
       if (!name)
         throw new CliError(
@@ -4778,7 +4256,7 @@ var ON_CANVAS = {
           "INVALID_PARAM"
         );
       return {
-        nodeId: idOf(cards, a.pos[0], "picture"),
+        nodeId: await named(path, a.pos[0], "picture"),
         name,
         description: flag(a, "description") ?? "",
         subject: flag(a, "subject") ?? "human",
@@ -4787,15 +4265,18 @@ var ON_CANVAS = {
     },
     900
   ),
-  cut: (a) => onCanvas(a, "addToCut", (cards) => ({
-    nodeIds: a.pos.map((r) => idOf(cards, r)),
-    ...flag(a, "into") ? { cutNodeId: idOf(cards, flag(a, "into"), "cut") } : {},
-    start: num(a, "start") ?? 0
-  })),
-  stage: (a) => onCanvas(
+  cut: (a) => onCanvas(a, "add_to_cut", async (path) => {
+    if (!a.pos.length) throw new CliError("cut <card…> [--into <cut>] [--start s]", "INVALID_PARAM");
+    return {
+      nodeIds: await Promise.all(a.pos.map(path)),
+      ...flag(a, "into") ? { cutNodeId: await path(flag(a, "into")) } : {},
+      start: num(a, "start") ?? 0
+    };
+  }),
+  stage: (a) => making(
     a,
-    "buildDirectorStage",
-    (cards) => {
+    "build_director_stage",
+    async (path) => {
       const idea = a.pos.join(" ").trim();
       if (!idea)
         throw new CliError(
@@ -4805,56 +4286,464 @@ var ON_CANVAS = {
       return {
         idea,
         mode: has(a, "add") ? "add" : "replace",
-        ...flag(a, "into") ? { nodeId: idOf(cards, flag(a, "into"), "stage") } : {},
+        ...flag(a, "into") ? { nodeId: await path(flag(a, "into")) } : {},
         ...flag(a, "title") ? { title: flag(a, "title") } : {},
-        characterNodeIds: flags(a, "cast").map((r) => idOf(cards, r))
+        characterNodeIds: await Promise.all(flags(a, "cast").map(path))
       };
     },
     300
   ),
-  shoot: (a) => onCanvas(a, "shootDirectorShot", (cards) => ({
-    nodeId: idOf(cards, a.pos[0], "stage"),
-    ...flag(a, "shots") ? { shots: flag(a, "shots") === "all" ? "all" : flags(a, "shots") } : {}
-  })),
-  do: (a) => {
-    const operation = a.pos[0];
-    if (!operation)
-      throw new CliError(
-        "do <operation> --input '{…}'  (an operation the canvas runs for Flo; ids are full card ids)",
-        "INVALID_PARAM"
-      );
-    const raw = flag(a, "input") ?? a.pos[1] ?? "{}";
-    let input;
-    try {
-      input = JSON.parse(raw);
-    } catch {
-      throw new CliError("--input must be a JSON object.", "INVALID_PARAM");
-    }
-    if (input === null || Array.isArray(input) || typeof input !== "object")
-      throw new CliError("--input must be a JSON object.", "INVALID_PARAM");
-    return onCanvas(a, operation, () => input, 900);
-  }
+  shoot: (a) => making(
+    a,
+    "shoot_director_shot",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0], "stage"),
+      ...flag(a, "shots") ? { shots: flag(a, "shots") === "all" ? "all" : flags(a, "shots") } : {}
+    }),
+    900
+  ),
+  do: cmdDo
 };
 
 // scripts/commands/organising.ts
-import { readFileSync as readFileSync9 } from "node:fs";
+import { readFileSync as readFileSync7 } from "node:fs";
+init_desk();
+init_http();
+var parentOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+var inDir = (dir2, name) => dir2 ? `${dir2}/${name}` : name;
+function dryRun2(c, calls) {
+  out({
+    dryRun: true,
+    canvas: c.created ? null : c.id,
+    calls: calls.map(({ tool, args }) => ({ tool, args: { canvasId: c.created ? "(new)" : c.id, ...args } })),
+    note: "Nothing was sent."
+  });
+}
+async function dirOf(a, c) {
+  if (flag(a, "into")) return c.folder(flag(a, "into"));
+  return flag(a, "group") ? nameFromTitle(flag(a, "group")) : "";
+}
+async function cmdAdd(a) {
+  if (!a.pos.length) throw new CliError("add <file|url> […]", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a, "Imports");
+    const dir2 = await dirOf(a, c);
+    const title = a.pos.length === 1 ? flag(a, "title") : void 0;
+    const paths = [];
+    for (const input of a.pos) paths.push(await addFile(c, input, dir2, title ? nameFromTitle(title) : void 0));
+    if (mode.dryRun)
+      return dryRun2(
+        c,
+        paths.map((path, i) => ({
+          tool: "write",
+          args: { path, [/^https?:/i.test(a.pos[i]) ? "url" : "upload"]: a.pos[i] }
+        }))
+      );
+    const now = await c.now(true);
+    out({
+      canvas: c.id,
+      url: c.url,
+      added: paths.map((path) => ({
+        path,
+        ref: now.files.find((file) => file.path === path)?.id?.slice(0, 8) ?? null
+      }))
+    });
+  });
+}
+async function cmdNote(a) {
+  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync7(flag(a, "file"), "utf8") : "");
+  if (!text.trim()) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a, titleFrom2(text, 24));
+    const dir2 = await dirOf(a, c);
+    const path = freeName(await c.now(), dir2, `${nameFromTitle(flag(a, "title") ?? titleFrom2(text))}.md`);
+    const args = { path, content: text, expect: "none" };
+    if (mode.dryRun) return dryRun2(c, [{ tool: "write", args: { ...args, content: `${text.slice(0, 200)}…` } }]);
+    const answer = await h.call("write", { canvasId: c.id, ...args });
+    const now = await c.now(true);
+    report(answer, {
+      canvas: c.id,
+      url: c.url,
+      tool: "write",
+      path,
+      ref: now.files.find((f) => f.path === path)?.id?.slice(0, 8) ?? null
+    });
+  });
+}
+async function cmdWrite(a) {
+  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync7(flag(a, "file"), "utf8") : "");
+  if (!a.pos[0] || !text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const path = await c.path(a.pos[0]);
+    report(await h.call("write", { canvasId: c.id, path, content: text }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "write",
+      path
+    });
+  });
+}
+async function layout(c, script) {
+  report(await c.h.call("layout_canvas", { canvasId: c.id, script }), {
+    canvas: c.id,
+    url: c.url,
+    tool: "layout_canvas"
+  });
+}
+async function cmdMove(a) {
+  const rel = ["right-of", "left-of", "below", "above"].find((k) => flag(a, k));
+  const to = flag(a, "to");
+  if (!a.pos[0] || !rel && !to)
+    throw new CliError("move <card> --to x,y | --right-of c | --left-of c | --below c | --above c", "INVALID_PARAM");
+  const at = to ? /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/.exec(to) : void 0;
+  if (to && !at) throw new CliError("--to x,y (top-left, canvas units)", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const [id] = await cardIds(c, [a.pos[0]]);
+    const card = `node({ ids: ${JSON.stringify(id)} })`;
+    if (at) return layout(c, `${card}.at(${Number(at[1])}, ${Number(at[2])})`);
+    const [target] = await cardIds(c, [flag(a, rel)]);
+    const method = { "right-of": "rightOf", "left-of": "leftOf", below: "below", above: "above" }[rel];
+    await layout(c, `${card}.${method}(node({ ids: ${JSON.stringify(target)} }), ${num(a, "gap") ?? 48})`);
+  });
+}
+async function cmdArrange(a) {
+  if (!a.pos.length)
+    throw new CliError("arrange <card> <card> … --as row|column|grid  (or arrange <group>)", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    if (a.pos.length === 1 && !flag(a, "as")) {
+      const folder = await c.folder(a.pos[0]);
+      return report(await h.call("write", { canvasId: c.id, path: folder, layout: "auto" }), {
+        canvas: c.id,
+        url: c.url,
+        tool: "write",
+        path: folder
+      });
+    }
+    const as = flag(a, "as") ?? "row";
+    if (!LAYOUTS[as]) throw new CliError(`--as takes ${Object.keys(LAYOUTS).join(", ")}.`, "INVALID_PARAM");
+    await layout(c, layoutScript(await cardIds(c, a.pos), as, { gap: num(a, "gap"), columns: num(a, "cols") }));
+  });
+}
+async function cmdGroup(a) {
+  if (!a.pos.length) throw new CliError('group <card> <card> … --name "name"', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const from = await Promise.all(a.pos.map((name) => c.path(name)));
+    const to = nameFromTitle(flag(a, "name") ?? "Group");
+    report(await h.call("move", { canvasId: c.id, ...moveInto([...new Set(from)], to) }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "move",
+      group: to
+    });
+  });
+}
+async function cmdUngroup(a) {
+  if (!a.pos[0]) throw new CliError("ungroup <group>", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const folder = await c.folder(a.pos[0]);
+    const from = (await c.now()).files.filter((file) => parentOf(file.path) === folder).map((file) => file.path);
+    if (!from.length) throw new CliError(`${folder} has no cards of its own to move out.`, "INVALID_PARAM");
+    report(await h.call("move", { canvasId: c.id, ...moveInto(from, parentOf(folder)) }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "move",
+      ungrouped: folder
+    });
+  });
+}
+async function cmdRename(a) {
+  const title = a.pos.slice(1).join(" ").trim();
+  if (!a.pos[0] || !title) throw new CliError('rename <card|group|canvas> "new title"', "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    if (a.pos[0] === "canvas") {
+      if (await takes(h, "rename_canvas"))
+        return report(await h.call("rename_canvas", { canvasId: c.id, title }), { tool: "rename_canvas" });
+      await rest(h.ctx.api, `conversation?id=eq.${c.id}`, {
+        method: "PATCH",
+        json: { title },
+        prefer: "return=minimal"
+      });
+      return out({ canvasId: c.id, title, url: c.url });
+    }
+    let from;
+    let group = false;
+    try {
+      from = await c.path(a.pos[0]);
+    } catch (e) {
+      if (!(e instanceof CliError && e.code === "NOT_FOUND")) throw e;
+      from = await c.folder(a.pos[0]).catch(() => {
+        throw e;
+      });
+      group = true;
+    }
+    const to = inDir(parentOf(from), group ? nameFromTitle(title) : renamed(nameOf(from), title));
+    if (to === from) return out({ canvas: c.id, path: to, unchanged: true });
+    report(await h.call("move", { canvasId: c.id, from, to }), { canvas: c.id, url: c.url, tool: "move", path: to });
+  });
+}
+async function cmdLink(a, remove) {
+  if (!a.pos[0] || !a.pos[1])
+    throw new CliError(`${remove ? "unlink" : "link"} <from card> <to card>`, "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const [from, to] = [await c.path(a.pos[0]), await c.path(a.pos[1])];
+    const now = await c.now();
+    const toId = now.files.find((file) => file.path === to)?.id;
+    const card = toId ? (await readCanvas(h.ctx.api, c.id)).find((x) => x.id === toId) : void 0;
+    const has2 = (card?.references ?? []).map((id) => now.files.find((file) => file.id === id)?.path).filter((path) => !!path);
+    const references = remove ? has2.filter((path) => path !== from) : [.../* @__PURE__ */ new Set([...has2, from])];
+    if (remove && references.length === has2.length)
+      return out({ canvas: c.id, unchanged: true, note: `${to} doesn't take ${from}.` });
+    report(await h.call("write", { canvasId: c.id, path: to, references }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "write",
+      [remove ? "unlinked" : "linked"]: `${from} → ${to}`
+    });
+  });
+}
+async function cmdCopy(a) {
+  if (!a.pos[0]) throw new CliError("copy <card>", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const from = await c.path(a.pos[0]);
+    const path = freeName(await c.now(), parentOf(from), nameOf(from));
+    report(await h.call("write", { canvasId: c.id, path, from, expect: "none" }), {
+      canvas: c.id,
+      url: c.url,
+      tool: "write",
+      path,
+      from
+    });
+  });
+}
+async function cmdDelete(a) {
+  if (!a.pos.length) throw new CliError("delete <card|group> […]", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const paths = [];
+    for (const name of a.pos)
+      paths.push(
+        await c.path(name).catch(async (e) => {
+          if (!(e instanceof CliError && e.code === "NOT_FOUND")) throw e;
+          return c.folder(name).catch(() => {
+            throw e;
+          });
+        })
+      );
+    if (mode.dryRun)
+      return dryRun2(
+        c,
+        paths.map((path) => ({ tool: "delete", args: { path } }))
+      );
+    const deleted = [];
+    for (const path of paths) {
+      log(`Deleting ${path}…`);
+      const answer = await h.call("delete", { canvasId: c.id, path });
+      deleted.push({ path, ...entryOf(answer) });
+      if (stopped(answer)) {
+        process.exitCode = 1;
+        if (answer.isError) log(messageOf(answer.answer) ?? "");
+      }
+    }
+    out({ canvas: c.id, url: c.url, tool: "delete", deleted });
+  });
+}
+
+// scripts/commands/seeing.ts
+import { mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { tmpdir } from "node:os";
+import { join as join6 } from "node:path";
+init_desk();
+init_http();
+var STATES = { running: "generating", generating: "generating", failed: "failed" };
+async function cmdLook(a) {
+  const status = flag(a, "status");
+  if (status && !STATES[status]) throw new CliError("--status takes running or failed.", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const words = a.pos.join(" ").trim();
+    const args = {
+      canvasId: c.id,
+      ...words ? { match: words } : {},
+      ...flag(a, "kind") ? { kind: flag(a, "kind") } : {},
+      ...status ? { state: STATES[status] } : {},
+      ...flag(a, "by") ? { by: flag(a, "by") } : {}
+    };
+    report(await h.call("list", args), { canvas: c.id, title: c.title, url: c.url, tool: "list" });
+  });
+}
+async function cmdRead(a) {
+  if (!a.pos.length) throw new CliError("read <card> [card…]", "INVALID_PARAM");
+  await hosted(a, async (h) => {
+    const c = await canvasFor(h, a);
+    const paths = [];
+    for (const name of a.pos) paths.push(await c.path(name));
+    const answers = [];
+    for (const path of paths) answers.push(await h.call("read", { canvasId: c.id, path }));
+    if (answers.length === 1) return report(answers[0], { canvas: c.id, url: c.url, tool: "read", path: paths[0] });
+    if (!mode.json && answers.every((x) => typeof x.answer === "string" && !x.isError))
+      return void process.stdout.write(
+        `${answers.map((x) => `${x.answer}${x.pictures ? `
+Pictures: ${x.pictures.join(" ")}` : ""}`).join("\n\n---\n\n")}
+`
+      );
+    out({ canvas: c.id, url: c.url, tool: "read", cards: answers.map((x, i) => ({ path: paths[i], ...entryOf(x) })) });
+    if (answers.some(stopped)) process.exitCode = 1;
+  });
+}
+async function cmdShots(a) {
+  const ctx = await context(a);
+  const canvas = await canvasOf(ctx, a);
+  const cards = await readCanvas(ctx.api, canvas.id);
+  const chosen = a.pos.length ? a.pos.map((r) => findCard(cards, r)) : cards.filter((c) => (c.kind === "image" || c.kind === "video") && c.url).slice(-(num(a, "last") ?? 12));
+  const dir2 = flag(a, "out") ?? join6(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
+  mkdirSync6(dir2, { recursive: true });
+  const files = await Promise.all(
+    chosen.map(async (c) => {
+      const src = has(a, "full") ? c.url : c.preview ?? (c.kind === "image" ? c.url : void 0);
+      if (!src) {
+        return {
+          ref: c.ref,
+          kind: c.kind,
+          skipped: c.kind === "video" ? "no preview frame yet; use --full for the clip" : "no media"
+        };
+      }
+      const path = fileFor(
+        dir2,
+        c.ref,
+        c.title,
+        src,
+        c.kind === "video" && !has(a, "full") ? "jpg" : c.kind === "video" ? "mp4" : "png"
+      );
+      try {
+        await download(src, path);
+        const head = readFileSync8(path).subarray(0, 26);
+        const alpha = head.length > 25 && head.readUInt32BE(0) === 2303741511 && (head[25] === 6 || head[25] === 4);
+        return {
+          ref: c.ref,
+          kind: c.kind,
+          title: c.title,
+          file: path,
+          ...alpha ? { note: "PNG with transparency: transparent areas may still show colour in a viewer" } : {}
+        };
+      } catch (e) {
+        return { ref: c.ref, kind: c.kind, error: e.message };
+      }
+    })
+  );
+  out({ dir: dir2, files, hint: "Open each file to see it (your Read tool shows images)." });
+}
+async function cmdSave(a) {
+  const ctx = await context(a);
+  const canvas = await canvasOf(ctx, a);
+  const cards = await readCanvas(ctx.api, canvas.id);
+  if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
+  const dir2 = flag(a, "out") ?? ".";
+  const saved = [];
+  for (const r of a.pos) {
+    const c = findCard(cards, r);
+    if (c.text && !c.url) {
+      const path = fileFor(dir2, c.ref, c.title, "x.md", "md");
+      mkdirSync6(dir2, { recursive: true });
+      writeFileSync6(path, c.text);
+      saved.push({ ref: c.ref, file: path });
+    } else if (c.url) {
+      const path = fileFor(dir2, c.ref, c.title, c.url, c.kind === "video" ? "mp4" : c.kind === "audio" ? "mp3" : "png");
+      saved.push({ ref: c.ref, ...await download(c.url, path) });
+    } else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
+  }
+  out({ saved });
+}
+
+// scripts/commands/session.ts
+init_desk();
+init_http();
+async function cmdLogin(a) {
+  const s = await login(agentName(a), (message) => process.stderr.write(`${message}
+`), {
+    open: !has(a, "no-open"),
+    site: flag(a, "site"),
+    code: has(a, "code")
+  });
+  const claims = jwtClaims(s.accessToken);
+  const oldLogin = forgetOldLogin();
+  out({
+    loggedIn: true,
+    email: claims.email,
+    site: s.site,
+    worker: s.workerURL,
+    canvas: s.canvas ?? null,
+    signedInWith: s.oauthClientId ? "browser" : "code",
+    ...oldLogin ? { removedOldLogin: "~/.flowith/bot-session.json" } : {}
+  });
+}
+async function cmdWhoami(a) {
+  const ctx = await context(a);
+  const claims = jwtClaims(ctx.session.accessToken);
+  out({
+    email: claims.email,
+    userId: ctx.userId,
+    site: ctx.site,
+    worker: ctx.session.workerURL,
+    agent: ctx.api.agent,
+    canvas: ctx.session.canvas ? canvasUrl(ctx.site, ctx.session.canvas) : null,
+    sessionExpires: claims.exp ? new Date(claims.exp * 1e3).toISOString() : null,
+    renews: Boolean(ctx.session.refreshToken)
+  });
+}
+async function cmdCredits(a) {
+  await hosted(a, async (h) => report(await h.call("credits", {}), { tool: "credits" }));
+}
+var creditsOf2 = (r) => r.billing_unit_price != null ? r.tokens_used * r.billing_unit_price / 1e3 : r.tokens_used / 1e3;
+async function cmdSpent(a) {
+  const ctx = await context(a);
+  const canvas = await canvasOf(ctx, a);
+  const res = await worker(ctx.api, `/user/model-usage/group-records?groupIds=${canvas.id}`);
+  const sinceArg = flag(a, "since");
+  const since = sinceArg ? Date.now() - (Number(sinceArg.replace(/[^0-9.]/g, "")) || 0) * (/h$/.test(sinceArg) ? 36e5 : /s$/.test(sinceArg) ? 1e3 : 6e4) : 0;
+  const rows = (res?.data ?? []).filter((r) => Date.parse(r.created_at) >= since);
+  const byModel = {};
+  for (const r of rows) byModel[r.model] = (byModel[r.model] ?? 0) + creditsOf2(r);
+  const total = Object.values(byModel).reduce((x, y) => x + y, 0);
+  out({
+    canvas: canvas.id,
+    ...sinceArg ? { since: new Date(since).toISOString() } : {},
+    chargedCredits: Math.round(total * 100) / 100,
+    byModel: Object.fromEntries(
+      Object.entries(byModel).sort((p, q) => q[1] - p[1]).map(([k, v]) => [k, Math.round(v * 100) / 100])
+    ),
+    note: "Everything charged on this canvas (by you, Flo, other tabs and agents), refunds included; 1 credit = $0.001."
+  });
+}
+
+// scripts/commands/sync.ts
+import { existsSync as existsSync5, mkdirSync as mkdirSync8, watch } from "node:fs";
+import { constants } from "node:os";
+import { resolve as resolve4 } from "node:path";
 init_desk();
 
 // scripts/lib/folder.ts
 init_desk();
 init_http();
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import {
   existsSync as existsSync4,
-  mkdirSync as mkdirSync6,
+  mkdirSync as mkdirSync7,
   readdirSync as readdirSync2,
-  readFileSync as readFileSync7,
+  readFileSync as readFileSync9,
   renameSync as renameSync3,
-  statSync as statSync3,
+  statSync as statSync4,
   unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync6
+  writeFileSync as writeFileSync7
 } from "node:fs";
-import { dirname as dirname2, join as join6, relative, sep } from "node:path";
+import { dirname as dirname2, join as join7, relative, sep } from "node:path";
 var STATE_FILE = ".flowith-folder.json";
 var CONFLICTS_DIR = ".flowith-conflicts";
 var FLOWITH_DIR = ".flowith";
@@ -4862,16 +4751,16 @@ var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".venv", ".git", "__pyc
 var SKIP_FILES = /* @__PURE__ */ new Set([".DS_Store", STATE_FILE]);
 var SCRATCH = /^(?:\..*\.sw[a-p]|.*\.swp|4913|\.#.*|.*~|.*\.crdownload|.*\.part)$/;
 var leftHere = (name) => SKIP_FILES.has(name) || name.endsWith(".flowith-tmp") || SCRATCH.test(name);
-var SETTLE_MS2 = 300;
+var SETTLE_MS = 300;
 var FILES_MAX = 5e3;
 var BYTES_MAX = 5e8;
 var COMMIT_CHANGES_MAX = 1e3;
 var FOLDER_REQUESTS_AT_ONCE = 6;
 var PATH_MAX = 1024;
-var sha256 = (bytes) => createHash4("sha256").update(bytes).digest("hex");
+var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
 var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
 function asSeen(file, seen) {
-  const now = statSync3(file, { throwIfNoEntry: false });
+  const now = statSync4(file, { throwIfNoEntry: false });
   if (!now || !seen) return !now && !seen;
   return now.isFile() && now.size === seen.size && now.mtimeMs === seen.mtimeMs;
 }
@@ -4882,10 +4771,10 @@ function folderPath(dir2, file) {
   return path;
 }
 function readState(dir2) {
-  const file = join6(dir2, STATE_FILE);
+  const file = join7(dir2, STATE_FILE);
   if (!existsSync4(file)) return void 0;
   try {
-    const state = JSON.parse(readFileSync7(file, "utf8"));
+    const state = JSON.parse(readFileSync9(file, "utf8"));
     return state?.v === 1 && typeof state.canvasId === "string" ? state : void 0;
   } catch {
     throw new CliError(
@@ -4895,9 +4784,9 @@ function readState(dir2) {
   }
 }
 function writeState(dir2, state) {
-  const file = join6(dir2, STATE_FILE);
+  const file = join7(dir2, STATE_FILE);
   const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync6(temp, `${JSON.stringify(state, null, 1)}
+  writeFileSync7(temp, `${JSON.stringify(state, null, 1)}
 `);
   renameSync3(temp, file);
 }
@@ -4906,7 +4795,7 @@ function scanDirectory(dir2, known = {}) {
   let bytes = 0;
   const walk = (at) => {
     for (const entry of readdirSync2(at, { withFileTypes: true })) {
-      const full = join6(at, entry.name);
+      const full = join7(at, entry.name);
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name) && !(at === dir2 && entry.name === CONFLICTS_DIR)) {
           try {
@@ -4923,9 +4812,9 @@ function scanDirectory(dir2, known = {}) {
       let stat;
       let hash;
       try {
-        stat = statSync3(full);
+        stat = statSync4(full);
         const before = known[path];
-        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync7(full));
+        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync9(full));
       } catch (e) {
         if (gone(e)) continue;
         throw e;
@@ -4953,12 +4842,12 @@ function localChanges(state, scanned) {
 var MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
 function hasMarkers(file) {
   try {
-    return MARKER_LINE.test(readFileSync7(file, "utf8"));
+    return MARKER_LINE.test(readFileSync9(file, "utf8"));
   } catch {
     return false;
   }
 }
-var fileOf2 = (dir2, path) => join6(dir2, ...path.split("/"));
+var fileOf2 = (dir2, path) => join7(dir2, ...path.split("/"));
 function handBack(dir2, state, scanned = scanDirectory(dir2, state.files)) {
   const { changed, deleted } = localChanges(state, scanned);
   const waiting = changed.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf2(dir2, path))).map(({ path }) => path);
@@ -4968,7 +4857,7 @@ function resolved(dir2, state, path, held) {
   if (held.yoursAt) return !existsSync4(fileOf2(dir2, held.yoursAt));
   const file = fileOf2(dir2, path);
   if (!existsSync4(file)) return !(path in state.files);
-  return !hasMarkers(file) && sha256(readFileSync7(file)) === state.files[path]?.hash;
+  return !hasMarkers(file) && sha256(readFileSync9(file)) === state.files[path]?.hash;
 }
 function heldReport(dir2, state) {
   return Object.entries(state.held ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([path, held]) => ({
@@ -4983,12 +4872,12 @@ function dueHere(dir2, state) {
   if (Object.keys(state.stale ?? {}).some((path) => !local.waiting.includes(path))) return true;
   return Object.entries(state.held ?? {}).some(([path, held]) => resolved(dir2, state, path, held));
 }
-var base = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
+var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
 async function folderHead(api, canvasId) {
-  return (await worker(api, base(canvasId))).head;
+  return (await worker(api, base2(canvasId))).head;
 }
 async function folderFiles(api, canvasId, seq) {
-  const listing = await worker(api, `${base(canvasId)}/files?seq=${seq}`);
+  const listing = await worker(api, `${base2(canvasId)}/files?seq=${seq}`);
   if (listing.truncated)
     throw new CliError(
       `Version ${seq} of the canvas folder has more files than this computer can take in one listing.`,
@@ -4997,7 +4886,7 @@ async function folderFiles(api, canvasId, seq) {
   return listing.files;
 }
 async function folderFile(api, canvasId, seq, path) {
-  const resp = await workerResponse(api, `${base(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
+  const resp = await workerResponse(api, `${base2(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
     timeoutMs: 3e5
   });
   return new Uint8Array(await resp.arrayBuffer());
@@ -5005,26 +4894,26 @@ async function folderFile(api, canvasId, seq, path) {
 async function layFlowith(api, dir2, canvasId) {
   let files;
   try {
-    files = (await worker(api, `${base(canvasId)}/flowith`)).files ?? {};
+    files = (await worker(api, `${base2(canvasId)}/flowith`)).files ?? {};
   } catch {
     return [];
   }
   const laid = [];
   for (const [path, text] of Object.entries(files)) {
-    const file = join6(dir2, ...path.split("/"));
+    const file = join7(dir2, ...path.split("/"));
     if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir2, file) !== path) continue;
     const bytes = new TextEncoder().encode(text);
-    if (existsSync4(file) && sha256(readFileSync7(file)) === sha256(bytes)) continue;
+    if (existsSync4(file) && sha256(readFileSync9(file)) === sha256(bytes)) continue;
     writeWhole(file, bytes);
     laid.push(path);
   }
   return laid;
 }
 function writeWhole(file, bytes) {
-  mkdirSync6(dirname2(file), { recursive: true });
+  mkdirSync7(dirname2(file), { recursive: true });
   const temp = `${file}.flowith-tmp`;
-  writeFileSync6(temp, bytes);
-  const { mtimeMs } = statSync3(temp);
+  writeFileSync7(temp, bytes);
+  const { mtimeMs } = statSync4(temp);
   renameSync3(temp, file);
   return mtimeMs;
 }
@@ -5086,7 +4975,7 @@ async function pull(api, dir2, state, seq, start = state) {
       keep(path);
       continue;
     }
-    unlinkSync3(join6(dir2, ...path.split("/")));
+    unlinkSync3(join7(dir2, ...path.split("/")));
     delete stale[path];
     pulled.removed.push(path);
   }
@@ -5109,10 +4998,10 @@ async function eachAtMost(items, limit, work) {
   );
   return results;
 }
-async function settled2(dir2, changed, scanned, looked) {
-  const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS2);
+async function settled(dir2, changed, scanned, looked) {
+  const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
   if (!recent.length) return changed;
-  await sleep(SETTLE_MS2);
+  await sleep(SETTLE_MS);
   const moving = new Set(
     recent.filter(({ path }) => !asSeen(fileOf2(dir2, path), scanned.get(path))).map(({ path }) => path)
   );
@@ -5142,15 +5031,15 @@ async function push(api, dir2, state, opts) {
   const looked = Date.now();
   const scanned = scanDirectory(dir2, state.files);
   const { changed: all, deleted } = handBack(dir2, state, scanned);
-  const changed = await settled2(dir2, all, scanned, looked);
+  const changed = await settled(dir2, all, scanned, looked);
   if (!changed.length && !deleted.length) return null;
   const uploaded = {};
   await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = readFileSync7(fileOf2(dir2, file.path));
+    const bytes = readFileSync9(fileOf2(dir2, file.path));
     const hash = sha256(bytes);
     file.hash = hash;
     file.size = bytes.byteLength;
-    await worker(api, `${base(state.canvasId)}/blobs/${hash}`, {
+    await worker(api, `${base2(state.canvasId)}/blobs/${hash}`, {
       method: "PUT",
       body: new Uint8Array(bytes),
       timeoutMs: 3e5
@@ -5170,7 +5059,7 @@ async function push(api, dir2, state, opts) {
   const held = {};
   const hold = (clash) => {
     const file = fileOf2(dir2, clash.path);
-    const now = existsSync4(file) ? sha256(readFileSync7(file)) : null;
+    const now = existsSync4(file) ? sha256(readFileSync9(file)) : null;
     if (now !== (uploaded[clash.path]?.hash ?? null)) return;
     if (clash.text !== void 0) {
       writeWhole(file, new TextEncoder().encode(clash.text));
@@ -5179,7 +5068,7 @@ async function push(api, dir2, state, opts) {
     }
     if (now === null) return;
     const yoursAt = conflictCopyPath(dir2, clash.path);
-    mkdirSync6(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
+    mkdirSync7(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
     renameSync3(file, fileOf2(dir2, yoursAt));
     held[clash.path] = { head: clash.head, yoursAt };
   };
@@ -5190,7 +5079,7 @@ async function push(api, dir2, state, opts) {
       while (batch.length) {
         let answer;
         try {
-          answer = await worker(api, `${base(state.canvasId)}/commit`, {
+          answer = await worker(api, `${base2(state.canvasId)}/commit`, {
             json: {
               base: on,
               agent: opts.agent,
@@ -5272,876 +5161,7 @@ async function syncRound(api, dir2, state, opts) {
   };
 }
 
-// scripts/lib/folder-cards.ts
-init_desk();
-init_http();
-import { createHash as createHash5 } from "node:crypto";
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync8, renameSync as renameSync4, writeFileSync as writeFileSync7 } from "node:fs";
-import { join as join7 } from "node:path";
-var sha2562 = (bytes) => createHash5("sha256").update(bytes).digest("hex");
-var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
-async function folderNow(api, canvasId) {
-  const listing = await worker(
-    api,
-    `${base2(canvasId)}/files`
-  );
-  if (listing.truncated)
-    throw new CliError(
-      "This canvas has more files than one listing gives: work on it through `sync <dir>` instead.",
-      "TOO_LARGE"
-    );
-  return { seq: listing.seq ?? null, files: listing.files ?? [] };
-}
-var fileOfCard = (now, id) => now.files.find((file) => file.id === id);
-var parentOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-var nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
-var join22 = (dir2, name) => dir2 ? `${dir2}/${name}` : name;
-async function folderOfGroup(api, canvasId, now, cards, group) {
-  const member = cards.filter((card) => card.groupId === group.id).map((card) => fileOfCard(now, card.id)).find(Boolean);
-  if (member) return parentOf(member.path) || void 0;
-  const asked = await worker(
-    api,
-    `${base2(canvasId)}/query?ids=${group.id}&limit=1`
-  ).catch(() => void 0);
-  const path = asked?.entries?.find((entry) => entry.id === group.id)?.path;
-  return path && now.files.some((file) => file.path.startsWith(`${path}/`)) ? path : void 0;
-}
-var filesUnder = (now, dir2) => now.files.filter((file) => file.path.startsWith(`${dir2}/`));
-function taken(now, path, also = []) {
-  const lower = path.toLowerCase();
-  for (const other of also) if (other.toLowerCase() === lower) return true;
-  return now.files.some((file) => {
-    const at = file.path.toLowerCase();
-    return at === lower || at.startsWith(`${lower}/`) || lower.startsWith(`${at}/`);
-  });
-}
-function nameFromTitle(title) {
-  const name = title.replace(/[\r\n\t]+/g, " ").replace(/\//g, "／").split("\0").join("").trim().slice(0, 200);
-  return !name || name === "." || name === ".." ? "Untitled" : name;
-}
-function renamed(name, title) {
-  const media = /\.(md|markdown|txt|png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v|mp3|wav|m4a|ogg|aac|flac|opus|url)$/i;
-  if (!media.test(name)) return nameFromTitle(title);
-  const suffix = /^.+?(\.(?:agent|slides|character|stage|chat)\.md|\.[^.]+)$/u.exec(name)?.[1] ?? "";
-  const stem = nameFromTitle(title);
-  return stem.toLowerCase().endsWith(suffix.toLowerCase()) ? stem : `${stem}${suffix}`;
-}
-function freeName(now, dir2, name) {
-  const dot = name.lastIndexOf(".");
-  const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
-  for (let n = 1; ; n++) {
-    const candidate = join22(dir2, n > 1 ? `${stem} (${n})${ext}` : name);
-    if (!taken(now, candidate)) return candidate;
-  }
-}
-function moveChanges(pairs, seen) {
-  return pairs.flatMap(({ file, to }) => [
-    { path: to, hash: file.hash, size: file.size, expect: null },
-    { path: file.path, delete: true, expect: seenOr(seen, file) }
-  ]);
-}
-var seenOr = (seen, file) => (file.id ? seen[file.id] : void 0) ?? file.hash;
-async function putContent(api, canvasId, bytes) {
-  const hash = sha2562(bytes);
-  await worker(api, `${base2(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 3e5 });
-  return { hash, size: bytes.byteLength };
-}
-var FolderRefusal = class extends CliError {
-};
-var CHANGED = "changed on the canvas after you read it: someone else saved a newer version. Read it again (`read`), then make your change on what it says now.";
-async function commitChanges(api, canvasId, opts) {
-  try {
-    const answer = await worker(api, `${base2(canvasId)}/commit`, {
-      json: { base: opts.seq, agent: opts.agent, message: opts.message.slice(0, 2e3), changes: opts.changes },
-      timeoutMs: 12e4
-    });
-    return { seq: answer.seq ?? null, ids: answer.ids ?? {} };
-  } catch (e) {
-    if (!(e instanceof CliError)) throw e;
-    const body = obj(e.data);
-    const path = str(body?.path);
-    if (e.status === 409 && (body?.error === "conflict" || body?.error === "Changed since"))
-      throw new FolderRefusal(`${path ?? "A file"} ${CHANGED}`, "CHANGED_SINCE_READ", { path }, 409);
-    const message = str(body?.error);
-    if (e.status === 400 && path && message?.includes("made by Flowith from its card"))
-      throw new FolderRefusal(message, "READ_ONLY", { path }, 400);
-    throw e;
-  }
-}
-var SEEN_MS = 24 * 36e5;
-var SEEN_CARDS = 1e3;
-var seenFile = (api, canvasId) => {
-  const who = (jwtClaims(api.accessToken).sub ?? "anyone").replace(/[^0-9a-f-]/gi, "").slice(0, 36);
-  return join7(home(), "seen", `${canvasId.replace(/[^0-9a-f-]/gi, "")}-${who}.json`);
-};
-function readRecord(file) {
-  try {
-    const parsed = JSON.parse(readFileSync8(file, "utf8"));
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-function seenOf(api, canvasId) {
-  const now = Date.now();
-  return Object.fromEntries(
-    Object.entries(readRecord(seenFile(api, canvasId))).filter(([, entry]) => typeof entry?.hash === "string" && now - entry.at < SEEN_MS).map(([id, entry]) => [id, entry.hash])
-  );
-}
-function remember(api, canvasId, cards) {
-  if (!Object.keys(cards).length) return;
-  const file = seenFile(api, canvasId);
-  const now = Date.now();
-  const record = readRecord(file);
-  for (const [id, hash] of Object.entries(cards)) {
-    if (hash === null) delete record[id];
-    else record[id] = { hash, at: now };
-  }
-  const kept = Object.entries(record).filter(([, entry]) => now - entry.at < SEEN_MS).sort(([, a], [, b]) => b.at - a.at).slice(0, SEEN_CARDS);
-  mkdirSync7(join7(home(), "seen"), { recursive: true });
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync7(temp, JSON.stringify(Object.fromEntries(kept)), { mode: 384 });
-  renameSync4(temp, file);
-}
-async function rememberRead(api, canvasId, ids, now) {
-  try {
-    const folder = now ?? await folderNow(api, canvasId);
-    const read = {};
-    for (const id of ids) {
-      const file = fileOfCard(folder, id);
-      if (file) read[id] = file.hash;
-    }
-    remember(api, canvasId, read);
-  } catch {
-  }
-}
-
-// scripts/commands/organising.ts
-init_http();
-init_media();
-init_placement();
-init_write();
-var folderAgentOf = (a) => folderAgent(agentName(a) === "other" ? "local" : agentName(a));
-function cardFile(now, card) {
-  const file = fileOfCard(now, card.id);
-  if (!file)
-    throw new CliError(
-      `${card.ref} isn't a file in the canvas folder (yet): \`look\` and try again in a moment.`,
-      "NOT_FOUND"
-    );
-  return file;
-}
-async function cmdAdd(a) {
-  if (!a.pos.length) throw new CliError("add <file|url> […]", "INVALID_PARAM");
-  if (mode.dryRun) return out({ add: a.pos, note: "Nothing uploaded or placed." });
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a, { create: "Imports" });
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const items = [];
-  for (const input of a.pos) {
-    const up = await toUrl(ctx.api, input, canvas.id);
-    const title = flag(a, "title") ?? up.name;
-    const common = {
-      title,
-      name: up.name,
-      value: up.url,
-      insert: true,
-      mediaSource: "upload",
-      uploadState: "ready",
-      status: "finished"
-    };
-    if (up.media === "image") {
-      const { remoteImageSize: remoteImageSize2 } = await Promise.resolve().then(() => (init_media(), media_exports));
-      const size = await remoteImageSize2(up.url);
-      const ratio = size ? `${size.width}:${size.height}` : "1:1";
-      items.push({
-        kind: "image",
-        size: cardSize("image", ratio),
-        data: { ...common, isImage: true, mode: "image", aspect_ratio: ratio }
-      });
-    } else if (up.media === "video")
-      items.push({
-        kind: "video",
-        size: cardSize("video", flag(a, "ratio") ?? "16:9"),
-        data: { ...common, videoId: up.url, aspect_ratio: flag(a, "ratio") ?? "16:9" }
-      });
-    else if (up.media === "audio")
-      items.push({ kind: "audio", size: cardSize("audio"), data: { ...common, audioUrl: up.url } });
-    else throw new CliError(`${up.name}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
-    log(`Uploaded ${up.name}`);
-  }
-  const placed = await placeCards(ctx.api, canvas.id, cards, items, {
-    anchor: anchorOf(a, cards, []),
-    group: flag(a, "group"),
-    into: intoOf(a, cards)
-  });
-  await finish(
-    ctx,
-    canvas.id,
-    cardsFrom(placed.rows).filter((c) => c.kind !== "group").map(resultOf),
-    placed.groupId ? { group: placed.groupId.slice(0, 8) } : {}
-  );
-}
-async function cmdNote(a) {
-  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync9(flag(a, "file"), "utf8") : "");
-  if (!text) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
-  if (mode.dryRun) return out({ note: text.slice(0, 200), chars: text.length });
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a, { create: titleFrom(text, 24) });
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const into = intoOf(a, cards);
-  if (into && into.kind !== "group")
-    throw new CliError(`--into takes a group; ${into.ref} is a ${into.kind}.`, "INVALID_PARAM");
-  const now = await folderNow(ctx.api, canvas.id);
-  const dir2 = into ? await folderOfGroup(ctx.api, canvas.id, now, cards, into) : "";
-  if (dir2 === void 0)
-    throw new CliError(`${into.ref} has nothing in it the folder knows yet: try again in a moment.`, "NOT_FOUND");
-  const path = freeName(now, dir2, `${nameFromTitle(flag(a, "title") ?? titleFrom(text))}.md`);
-  const content = await putContent(ctx.api, canvas.id, new TextEncoder().encode(text));
-  const made = await commitChanges(ctx.api, canvas.id, {
-    seq: now.seq,
-    agent: folderAgentOf(a),
-    message: `Write ${path}`,
-    changes: [{ path, ...content, expect: null }]
-  });
-  const after = await readCanvas(ctx.api, canvas.id);
-  const card = after.find((c) => c.id === made.ids[path]);
-  if (!card)
-    throw new CliError(
-      `${path} was written (version ${made.seq}) but its card isn't on the canvas yet: \`look\`.`,
-      "NOT_FOUND"
-    );
-  remember(ctx.api, canvas.id, { [card.id]: content.hash });
-  const anchor = anchorOf(a, after, []);
-  if (anchor && !card.groupId) {
-    const rect = placeSingle(
-      { width: card.rect.width, height: card.rect.height },
-      { obstacles: obstaclesOf(after, [card.id]), anchor: anchorRect(after, anchor) }
-    );
-    await moveTo(ctx.api, [{ card, x: Math.round(rect.x), y: Math.round(rect.y) }]);
-  }
-  await finish(ctx, canvas.id, [resultOf(card)], { path });
-}
-async function cmdWrite(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const card = findCard(cards, a.pos[0] ?? "");
-  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync9(flag(a, "file"), "utf8") : "");
-  if (!text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
-  if (card.kind !== "text" || card.status === "running")
-    throw new CliError(`${card.ref} is not a finished text card.`, "INVALID_PARAM");
-  const now = await folderNow(ctx.api, canvas.id);
-  const file = cardFile(now, card);
-  const read = seenOf(ctx.api, canvas.id)[card.id];
-  if (read === void 0)
-    throw new CliError(
-      `${card.ref} (${file.path}) is on the canvas and you have not read it. Read it first (\`read ${card.ref}\`), then write.`,
-      "NOT_READ",
-      { path: file.path }
-    );
-  if (read !== file.hash)
-    throw new FolderRefusal(
-      `${file.path} changed on the canvas after you read it: someone else saved a newer version. Read it again (\`read ${card.ref}\`), then make your change on what it says now.`,
-      "CHANGED_SINCE_READ",
-      { path: file.path },
-      409
-    );
-  const bytes = new TextEncoder().encode(text);
-  if (sha2562(bytes) === file.hash)
-    return out({ written: card.ref, path: file.path, chars: text.length, unchanged: true });
-  const content = await putContent(ctx.api, canvas.id, bytes);
-  const done = await commitChanges(ctx.api, canvas.id, {
-    seq: now.seq,
-    agent: folderAgentOf(a),
-    message: `Write ${file.path}`,
-    changes: [{ path: file.path, ...content, expect: read }]
-  });
-  remember(ctx.api, canvas.id, { [card.id]: content.hash });
-  out({ written: card.ref, path: file.path, chars: text.length, version: done.seq });
-}
-async function cmdMove(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const card = findCard(cards, a.pos[0] ?? "");
-  const to = flag(a, "to");
-  const gap = num(a, "gap") ?? CANVAS_NODE_GAP;
-  let x;
-  let y;
-  if (to) {
-    const m = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/.exec(to);
-    if (!m) throw new CliError("--to x,y (top-left, canvas units)", "INVALID_PARAM");
-    x = Number(m[1]);
-    y = Number(m[2]);
-  } else {
-    const rel = ["right-of", "left-of", "below", "above"].find((k) => flag(a, k));
-    if (!rel)
-      throw new CliError("move <card> --to x,y | --right-of c | --left-of c | --below c | --above c", "INVALID_PARAM");
-    const t = findCard(cards, flag(a, rel)).rect;
-    x = rel === "right-of" ? t.x + t.width + gap : rel === "left-of" ? t.x - card.rect.width - gap : t.x;
-    y = rel === "below" ? t.y + t.height + gap : rel === "above" ? t.y - card.rect.height - gap : t.y;
-  }
-  await moveTo(ctx.api, [{ card, x: Math.round(x), y: Math.round(y) }]);
-  out({ moved: card.ref, to: { x: Math.round(x), y: Math.round(y) } });
-}
-async function cmdArrange(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const chosen = a.pos.map((r) => findCard(cards, r));
-  if (chosen.length === 1 && chosen[0].kind === "group") {
-    const group = chosen[0];
-    const members = cards.filter((c) => c.groupId === group.id).sort((p, q) => p.rect.y - q.rect.y || p.rect.x - q.rect.x);
-    const layout2 = groupLayout(members.map((m) => ({ width: m.rect.width, height: m.rect.height })));
-    const others2 = obstaclesOf(cards, [group.id, ...members.map((m) => m.id)]);
-    let corner = { x: group.rect.x, y: group.rect.y };
-    if (!isClear({ ...corner, width: layout2.width, height: layout2.height }, others2))
-      corner = nearestFree({ width: layout2.width, height: layout2.height }, corner, others2);
-    await Promise.all(
-      members.map(
-        (m, i) => patch(ctx.api, m, {
-          position: { x: Math.round(layout2.members[i].x + m.rect.width / 2), y: Math.round(layout2.members[i].y) }
-        })
-      )
-    );
-    await patch(ctx.api, group, {
-      position: { x: Math.round(corner.x + layout2.width / 2), y: corner.y },
-      width: layout2.width,
-      height: layout2.height,
-      data: { ...group.data, width: layout2.width, height: layout2.height }
-    });
-    return out({ arranged: group.ref, cards: members.map((m) => m.ref), size: `${layout2.width}×${layout2.height}` });
-  }
-  if (chosen.length < 2)
-    throw new CliError("arrange <card> <card> … --as row|column|grid  (or arrange <group>)", "INVALID_PARAM");
-  const layout = flag(a, "as") ?? "row";
-  if (!["row", "column", "grid"].includes(layout)) throw new CliError("--as row | column | grid", "INVALID_PARAM");
-  let points = arrangePoints(chosen, layout, num(a, "gap") ?? CANVAS_NODE_GAP, num(a, "cols"));
-  const box = {
-    x: Math.min(...points.map((p) => p.x)),
-    y: Math.min(...points.map((p) => p.y)),
-    width: Math.max(...points.map((p, i) => p.x + chosen[i].rect.width)) - Math.min(...points.map((p) => p.x)),
-    height: Math.max(...points.map((p, i) => p.y + chosen[i].rect.height)) - Math.min(...points.map((p) => p.y))
-  };
-  const others = obstaclesOf(
-    cards,
-    chosen.map((c) => c.id)
-  );
-  if (!isClear(box, others)) {
-    const free = nearestFree({ width: box.width, height: box.height }, box, others);
-    points = points.map((p) => ({ x: p.x + free.x - box.x, y: p.y + free.y - box.y }));
-  }
-  await moveTo(
-    ctx.api,
-    chosen.map((card, i) => ({ card, ...points[i] }))
-  );
-  out({ arranged: chosen.map((c) => c.ref), as: layout, at: { x: points[0].x, y: points[0].y } });
-}
-async function cmdGroup(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const members = a.pos.map((r) => findCard(cards, r));
-  if (members.length < 1) throw new CliError('group <card> <card> … --name "name"', "INVALID_PARAM");
-  for (const c of members) {
-    settled(c, "group");
-    if (c.kind === "group") throw new CliError(`${c.ref} is a group; groups can't be nested.`, "INVALID_PARAM");
-  }
-  const now = await folderNow(ctx.api, canvas.id);
-  const dir2 = nameFromTitle(flag(a, "name") ?? "Group");
-  const seen = seenOf(ctx.api, canvas.id);
-  const pairs = [];
-  for (const card of members) {
-    const file = cardFile(now, card);
-    const to = `${dir2}/${nameOf(file.path)}`;
-    if (to === file.path) continue;
-    if (taken(
-      now,
-      to,
-      pairs.map((p) => p.to)
-    ))
-      throw new CliError(
-        `${to} is already in the canvas folder: rename ${card.ref} first, or leave it out.`,
-        "CONFLICT",
-        {
-          path: to
-        }
-      );
-    pairs.push({ file, to });
-  }
-  if (pairs.length)
-    await commitChanges(ctx.api, canvas.id, {
-      seq: now.seq,
-      agent: folderAgentOf(a),
-      message: `Move ${pairs.length} into ${dir2}/`,
-      changes: moveChanges(pairs, seen)
-    });
-  const after = await readCanvas(ctx.api, canvas.id);
-  const groupId = after.find((c) => c.id === members[0].id)?.groupId;
-  out({ group: groupId?.slice(0, 8) ?? null, folder: `${dir2}/`, cards: members.map((m) => m.ref) });
-}
-async function cmdUngroup(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const group = findCard(cards, a.pos[0] ?? "");
-  if (group.kind !== "group") throw new CliError(`${group.ref} is not a group.`, "INVALID_PARAM");
-  const members = cards.filter((c) => c.groupId === group.id);
-  for (const c of members) settled(c, "ungroup");
-  const now = await folderNow(ctx.api, canvas.id);
-  const dir2 = await folderOfGroup(ctx.api, canvas.id, now, cards, group);
-  if (dir2 === void 0) {
-    await deleteCards(ctx.api, canvas.id, [group.id]);
-    return out({ ungrouped: [] });
-  }
-  const up = dir2.includes("/") ? dir2.slice(0, dir2.lastIndexOf("/")) : "";
-  const pairs = [];
-  for (const file of filesUnder(now, dir2)) {
-    const to = `${up ? `${up}/` : ""}${file.path.slice(dir2.length + 1)}`;
-    if (taken(
-      now,
-      to,
-      pairs.map((p) => p.to)
-    ))
-      throw new CliError(`${to} is already in the canvas folder: rename one of them first.`, "CONFLICT", { path: to });
-    pairs.push({ file, to });
-  }
-  await commitChanges(ctx.api, canvas.id, {
-    seq: now.seq,
-    agent: folderAgentOf(a),
-    message: `Move ${dir2}/ out of its group`,
-    changes: moveChanges(pairs, seenOf(ctx.api, canvas.id))
-  });
-  out({ ungrouped: members.map((m) => m.id.slice(0, 8)) });
-}
-async function cmdRename(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const title = a.pos.slice(1).join(" ").trim();
-  if (!a.pos[0] || !title) throw new CliError('rename <card|canvas> "new title"', "INVALID_PARAM");
-  if (a.pos[0] === "canvas") {
-    const { rest: rest2 } = await Promise.resolve().then(() => (init_http(), http_exports));
-    await rest2(ctx.api, `conversation?id=eq.${canvas.id}`, {
-      method: "PATCH",
-      json: { title },
-      prefer: "return=minimal"
-    });
-    return out({ canvas: canvas.id, title });
-  }
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const card = findCard(cards, a.pos[0]);
-  settled(card, "rename");
-  const now = await folderNow(ctx.api, canvas.id);
-  const from = card.kind === "group" ? await folderOfGroup(ctx.api, canvas.id, now, cards, card) : cardFile(now, card).path;
-  if (from === void 0) {
-    await rename(ctx.api, card, title);
-    return out({ renamed: card.ref, title });
-  }
-  const up = from.includes("/") ? from.slice(0, from.lastIndexOf("/")) : "";
-  const to = `${up ? `${up}/` : ""}${card.kind === "group" ? nameFromTitle(title) : renamed(nameOf(from), title)}`;
-  if (to === from) return out({ renamed: card.ref, title, path: to, unchanged: true });
-  if (to.toLowerCase() !== from.toLowerCase() && taken(now, to))
-    throw new CliError(
-      `${to} is already in the canvas folder: pick another title, or delete that one first.`,
-      "CONFLICT",
-      {
-        path: to
-      }
-    );
-  const pairs = card.kind === "group" ? filesUnder(now, from).map((file) => ({ file, to: `${to}${file.path.slice(from.length)}` })) : [{ file: cardFile(now, card), to }];
-  try {
-    const done = await commitChanges(ctx.api, canvas.id, {
-      seq: now.seq,
-      agent: folderAgentOf(a),
-      message: `Move ${from} to ${to}`,
-      changes: moveChanges(pairs, seenOf(ctx.api, canvas.id))
-    });
-    out({ renamed: card.ref, title, path: to, version: done.seq });
-  } catch (e) {
-    if (!(e instanceof FolderRefusal) || e.code !== "READ_ONLY") throw e;
-    await rename(ctx.api, card, title);
-    out({ renamed: card.ref, title });
-  }
-}
-async function cmdLink(a, remove) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const [from, to] = [findCard(cards, a.pos[0] ?? ""), findCard(cards, a.pos[1] ?? "")];
-  await link(ctx.api, to, from, remove);
-  out({ [remove ? "unlinked" : "linked"]: `${from.ref} → ${to.ref}` });
-}
-async function cmdCopy(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const src = findCard(cards, a.pos[0] ?? "");
-  if (src.kind === "group") throw new CliError("copy takes a card, not a group.", "INVALID_PARAM");
-  const { group_id: _g, creatorMedia: _c, ...data } = src.data;
-  const rect = placeSingle(
-    { width: src.rect.width, height: src.rect.height },
-    { obstacles: obstaclesOf(cards), anchor: src.groupId ? cards.find((c) => c.id === src.groupId)?.rect : src.rect }
-  );
-  const { rest: rest2 } = await Promise.resolve().then(() => (init_http(), http_exports));
-  const id = crypto.randomUUID();
-  await rest2(ctx.api, "flow_node", {
-    json: [
-      {
-        id,
-        conv_id: canvas.id,
-        type: src.type,
-        p_id: canvas.id,
-        c_ids: [],
-        position: { x: Math.round(rect.x + rect.width / 2), y: rect.y },
-        width: src.rect.width,
-        height: src.rect.height,
-        data: { ...data, timestamp: Math.floor(Date.now() / 1e3).toString() }
-      }
-    ],
-    prefer: "return=minimal"
-  });
-  out({ copied: src.ref, card: id.slice(0, 8), id });
-}
-async function cmdDelete(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const chosen = a.pos.map((r) => findCard(cards, r, { strict: true }));
-  if (!chosen.length) throw new CliError("delete <card> […]", "INVALID_PARAM");
-  if (mode.dryRun)
-    return out({
-      wouldDelete: chosen.map((c) => ({
-        ref: c.ref,
-        kind: c.kind,
-        title: c.title,
-        ...c.kind === "group" ? { withCards: cards.filter((m) => m.groupId === c.id).length } : {}
-      }))
-    });
-  const ids = [
-    ...new Set(
-      chosen.flatMap(
-        (c) => c.kind === "group" ? [c.id, ...cards.filter((m) => m.groupId === c.id).map((m) => m.id)] : [c.id]
-      )
-    )
-  ];
-  const gone2 = new Set(ids);
-  for (const g of cards) {
-    const members = cards.filter((m) => m.groupId === g.id);
-    if (g.kind === "group" && !gone2.has(g.id) && members.length && members.every((m) => gone2.has(m.id))) ids.push(g.id);
-  }
-  const now = await folderNow(ctx.api, canvas.id);
-  const seen = seenOf(ctx.api, canvas.id);
-  const files = /* @__PURE__ */ new Map();
-  const asCards = [];
-  for (const id of ids) {
-    const card = cards.find((c) => c.id === id);
-    if (card.kind === "group") {
-      const dir2 = await folderOfGroup(ctx.api, canvas.id, now, cards, card);
-      if (dir2 === void 0) asCards.push(id);
-      else for (const file2 of filesUnder(now, dir2)) files.set(file2.path, file2);
-      continue;
-    }
-    const file = fileOfCard(now, id);
-    if (file) files.set(file.path, file);
-    else asCards.push(id);
-  }
-  let pending = [...files.values()];
-  while (pending.length) {
-    const changes = pending.map((file) => ({
-      path: file.path,
-      delete: true,
-      expect: seenOr(seen, file)
-    }));
-    try {
-      await commitChanges(ctx.api, canvas.id, {
-        seq: now.seq,
-        agent: folderAgentOf(a),
-        message: `Delete ${pending.length === 1 ? pending[0].path : `${pending.length} files`}`,
-        changes
-      });
-      break;
-    } catch (e) {
-      const path = e instanceof FolderRefusal && e.code === "READ_ONLY" ? e.data.path : void 0;
-      const refused = pending.find((file) => file.path === path);
-      if (!refused?.id) throw e;
-      asCards.push(refused.id);
-      pending = pending.filter((file) => file !== refused);
-    }
-  }
-  if (asCards.length) await deleteCards(ctx.api, canvas.id, asCards);
-  remember(ctx.api, canvas.id, Object.fromEntries(ids.map((id) => [id, null])));
-  out({ deleted: ids.map((id) => id.slice(0, 8)) });
-}
-async function cmdWait(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const chosen = a.pos.length ? a.pos.map((r) => findCard(cards, r)) : cards.filter((c) => c.status === "running" || c.status === "init");
-  if (!chosen.length) return out({ canvas: canvas.id, cards: [], note: "Nothing is generating." });
-  await waitAndReport(
-    ctx,
-    a,
-    canvas.id,
-    [...new Set(chosen.map((c) => c.id))],
-    900,
-    {},
-    chosen.filter(claimedNotSent).map((c) => c.id)
-  );
-}
-
-// scripts/commands/seeing.ts
-import { mkdirSync as mkdirSync8, readFileSync as readFileSync10, writeFileSync as writeFileSync8 } from "node:fs";
-import { tmpdir } from "node:os";
-import { join as join8 } from "node:path";
-init_desk();
-init_http();
-init_media();
-var STATUS_MARK = { finished: "✓", failed: "✗", running: "…", init: "…" };
-function cardLine(c, byId, indent) {
-  const short = (id) => byId.get(id)?.ref ?? id.slice(0, 8);
-  const bits = [`${indent}${c.kind.padEnd(6)} ${c.ref}`];
-  if (c.title) bits.push(`"${c.title.length > 40 ? `${c.title.slice(0, 39)}…` : c.title}"`);
-  if (c.model) bits.push(c.model);
-  if (c.ratio && (c.kind === "image" || c.kind === "video")) bits.push(c.ratio);
-  if (c.type === "22") bits.push("✗ no credits");
-  else if (c.type === "25") bits.push("✗ needs a higher plan");
-  else if (c.status && c.kind !== "group") bits.push(STATUS_MARK[c.status] ?? c.status);
-  bits.push(`@${c.rect.x},${c.rect.y} ${c.rect.width}×${c.rect.height}`);
-  const from = [...c.madeFrom ?? [], ...c.references ?? [], ...c.follows ? [c.follows] : []];
-  if (from.length) bits.push(`← ${[...new Set(from)].map(short).join(",")}`);
-  if (c.placedBy !== "you") bits.push(`(${c.placedBy === "flo" ? "Flo" : c.placedBy})`);
-  const gist = (c.kind === "image" || c.kind === "video" || c.kind === "audio" ? c.prompt : c.text)?.replace(/\s+/g, " ").trim();
-  return `${bits.join("  ")}${gist ? `
-${indent}       ${gist.length > 110 ? `${gist.slice(0, 109)}…` : gist}` : ""}${c.status === "failed" && c.error ? `
-${indent}       error: ${c.error.slice(0, 160)}` : ""}`;
-}
-async function cmdLook(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const all = await readCanvas(ctx.api, canvas.id);
-  const words = a.pos.join(" ").trim().toLowerCase();
-  const kind = flag(a, "kind");
-  const status = flag(a, "status");
-  const by = flag(a, "by")?.toLowerCase();
-  const matches = (c) => (!kind || c.kind === kind) && (!status || (c.status === "init" ? "running" : c.status) === status) && (!by || c.placedBy.toLowerCase() === by) && (!words || [c.title, c.prompt, c.text, c.model, c.ref].some((v) => v?.toLowerCase().includes(words)));
-  const hits = all.filter(matches);
-  const hitIds = new Set(hits.map((c) => c.id));
-  const parentIds = new Set(hits.map((c) => c.groupId));
-  const included = all.filter(
-    (c) => hitIds.has(c.id) || parentIds.has(c.id) || !kind && !status && !by && c.groupId && hitIds.has(c.groupId)
-  );
-  const byPosition = (a2, b) => a2.rect.y - b.rect.y || a2.rect.x - b.rect.x || a2.id.localeCompare(b.id);
-  const groupIds = new Set(included.filter((card) => card.kind === "group").map((card) => card.id));
-  const membersByGroup = /* @__PURE__ */ new Map();
-  const top = included.filter((card) => {
-    if (card.kind === "group" || !card.groupId || !groupIds.has(card.groupId)) return true;
-    const members = membersByGroup.get(card.groupId) ?? [];
-    members.push(card);
-    membersByGroup.set(card.groupId, members);
-    return false;
-  }).sort(byPosition);
-  const cards = top.flatMap((card) => [card, ...(membersByGroup.get(card.id) ?? []).sort(byPosition)]);
-  if (mode.json) {
-    return out({
-      canvas: canvas.id,
-      title: canvas.title,
-      url: canvasUrl(ctx.site, canvas.id),
-      cards: cards.map(({ row: _r, data: _d, ...c }) => ({
-        ...c,
-        prompt: c.prompt?.slice(0, 400),
-        text: c.text?.slice(0, 400)
-      }))
-    });
-  }
-  const byId = new Map(all.map((c) => [c.id, c]));
-  const groups = cards.filter((c) => c.kind === "group");
-  const perKind = /* @__PURE__ */ new Map();
-  for (const c of cards) if (c.kind !== "group") perKind.set(c.kind, (perKind.get(c.kind) ?? 0) + 1);
-  const counts = [...perKind].map(([kind2, n]) => `${n} ${kind2}`).join(", ");
-  console.log(
-    `Canvas "${canvas.title ?? "(untitled)"}" ${canvas.id}
-${canvasUrl(ctx.site, canvas.id)}
-${counts || "empty"}${groups.length ? `, ${groups.length} group${groups.length > 1 ? "s" : ""}` : ""}  (@x,y = top-left; ← = made from / uses)
-`
-  );
-  const overlaps = [];
-  for (let i = 0; i < top.length; i++)
-    for (let j = i + 1; j < top.length; j++) {
-      const [p, q] = [top[i].rect, top[j].rect];
-      if (p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height)
-        overlaps.push(`${top[i].ref}×${top[j].ref}`);
-    }
-  if (overlaps.length)
-    console.log(
-      `Overlapping: ${overlaps.slice(0, 12).join(", ")}${overlaps.length > 12 ? " …" : ""}  (tidy, arrange or move fixes it)
-`
-    );
-  for (const c of top) {
-    if (c.kind === "group") {
-      const members = membersByGroup.get(c.id) ?? [];
-      const total = all.filter((m) => m.groupId === c.id).length;
-      console.log(
-        `group  ${c.ref}  "${c.title ?? ""}"  ${total} cards  @${c.rect.x},${c.rect.y} ${c.rect.width}×${c.rect.height}`
-      );
-      for (const m of members) console.log(cardLine(m, byId, "  "));
-    } else console.log(cardLine(c, byId, ""));
-  }
-}
-async function cmdRead(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  if (!a.pos.length) throw new CliError("read <card> [card…]", "INVALID_PARAM");
-  const folder = await folderNow(ctx.api, canvas.id).catch(() => void 0);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const shown = a.pos.map((r) => findCard(cards, r));
-  if (folder)
-    await rememberRead(
-      ctx.api,
-      canvas.id,
-      shown.map((c) => c.id),
-      folder
-    );
-  out(
-    shown.map((c) => {
-      const { row, data, ...rest2 } = c;
-      return has(a, "full") ? { ...rest2, data } : rest2;
-    })
-  );
-}
-async function cmdShots(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  const chosen = a.pos.length ? a.pos.map((r) => findCard(cards, r)) : cards.filter((c) => (c.kind === "image" || c.kind === "video") && c.url).slice(-(num(a, "last") ?? 12));
-  const dir2 = flag(a, "out") ?? join8(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
-  mkdirSync8(dir2, { recursive: true });
-  const files = await Promise.all(
-    chosen.map(async (c) => {
-      const src = has(a, "full") ? c.url : c.preview ?? (c.kind === "image" ? c.url : void 0);
-      if (!src) {
-        return {
-          ref: c.ref,
-          kind: c.kind,
-          skipped: c.kind === "video" ? "no preview frame yet; use --full for the clip" : "no media"
-        };
-      }
-      const path = fileFor(
-        dir2,
-        c.ref,
-        c.title,
-        src,
-        c.kind === "video" && !has(a, "full") ? "jpg" : c.kind === "video" ? "mp4" : "png"
-      );
-      try {
-        await download(src, path);
-        const head = readFileSync10(path).subarray(0, 26);
-        const alpha = head.length > 25 && head.readUInt32BE(0) === 2303741511 && (head[25] === 6 || head[25] === 4);
-        return {
-          ref: c.ref,
-          kind: c.kind,
-          title: c.title,
-          file: path,
-          ...alpha ? { note: "PNG with transparency: transparent areas may still show colour in a viewer" } : {}
-        };
-      } catch (e) {
-        return { ref: c.ref, kind: c.kind, error: e.message };
-      }
-    })
-  );
-  out({ dir: dir2, files, hint: "Open each file to see it (your Read tool shows images)." });
-}
-async function cmdSave(a) {
-  const ctx = await context(a);
-  const canvas = await canvasOf(ctx, a);
-  const folder = await folderNow(ctx.api, canvas.id).catch(() => void 0);
-  const cards = await readCanvas(ctx.api, canvas.id);
-  if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
-  const dir2 = flag(a, "out") ?? ".";
-  const saved = [];
-  for (const r of a.pos) {
-    const c = findCard(cards, r);
-    if (c.text && !c.url) {
-      const path = fileFor(dir2, c.ref, c.title, "x.md", "md");
-      mkdirSync8(dir2, { recursive: true });
-      writeFileSync8(path, c.text);
-      saved.push({ ref: c.ref, file: path });
-    } else if (c.url) {
-      const path = fileFor(dir2, c.ref, c.title, c.url, c.kind === "video" ? "mp4" : c.kind === "audio" ? "mp3" : "png");
-      saved.push({ ref: c.ref, ...await download(c.url, path) });
-    } else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
-  }
-  if (folder)
-    await rememberRead(
-      ctx.api,
-      canvas.id,
-      a.pos.map((r) => findCard(cards, r)).filter((c) => c.text && !c.url).map((c) => c.id),
-      folder
-    );
-  out({ saved });
-}
-
-// scripts/commands/session.ts
-init_desk();
-init_http();
-async function cmdLogin(a) {
-  const s = await login(agentName(a), (message) => process.stderr.write(`${message}
-`), {
-    open: !has(a, "no-open"),
-    site: flag(a, "site"),
-    code: has(a, "code")
-  });
-  const claims = jwtClaims(s.accessToken);
-  const oldLogin = forgetOldLogin();
-  out({
-    loggedIn: true,
-    email: claims.email,
-    site: s.site,
-    worker: s.workerURL,
-    canvas: s.canvas ?? null,
-    signedInWith: s.oauthClientId ? "browser" : "code",
-    ...oldLogin ? { removedOldLogin: "~/.flowith/bot-session.json" } : {}
-  });
-}
-async function cmdWhoami(a) {
-  const ctx = await context(a);
-  const claims = jwtClaims(ctx.session.accessToken);
-  out({
-    email: claims.email,
-    userId: ctx.userId,
-    site: ctx.site,
-    worker: ctx.session.workerURL,
-    agent: ctx.api.agent,
-    canvas: ctx.session.canvas ? canvasUrl(ctx.site, ctx.session.canvas) : null,
-    sessionExpires: claims.exp ? new Date(claims.exp * 1e3).toISOString() : null,
-    renews: Boolean(ctx.session.refreshToken)
-  });
-}
-async function cmdCredits(a) {
-  const ctx = await context(a);
-  const rows = await worker(ctx.api, "/user/credits");
-  const now = Date.now();
-  const live = (rows ?? []).filter(
-    (r) => !r.canceled && (!r.from_date || Date.parse(r.from_date) <= now) && (!r.to_date || Date.parse(r.to_date) > now)
-  );
-  const total = live.reduce((s, r) => s + (Number(r.remain_quota) || 0), 0);
-  out({
-    credits: Math.round(total * 100) / 100,
-    note: "1 credit = $0.001. Some grants only cover certain model tiers; a negative grant is owed and comes off the rest.",
-    grants: live.filter((r) => Number(r.remain_quota) !== 0).map((r) => ({
-      kind: r.sub_type,
-      left: r.remain_quota,
-      until: r.to_date?.slice(0, 10),
-      ...r.policy_summary ? { limits: r.policy_summary } : {}
-    }))
-  });
-}
-
 // scripts/commands/sync.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync9, watch } from "node:fs";
-import { constants } from "node:os";
-import { resolve as resolve3 } from "node:path";
-init_desk();
 init_http();
 var WATCH_EVERY_S = 2;
 var FATAL = ["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"];
@@ -6187,7 +5207,7 @@ async function cmdSync(a) {
   const target = a.pos[0];
   if (!target || a.pos.length > 1)
     throw new CliError("Name one directory: `sync <dir>` (made when missing).", "INVALID_PARAM");
-  const dir2 = resolve3(target);
+  const dir2 = resolve4(target);
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const url = canvasUrl(ctx.site, canvas.id);
@@ -6235,7 +5255,7 @@ async function cmdSync(a) {
       dryRun: true
     });
   }
-  mkdirSync9(dir2, { recursive: true });
+  mkdirSync8(dir2, { recursive: true });
   await layFlowith(ctx.api, dir2, canvas.id);
   if (!has(a, "watch")) {
     const { round } = await syncRound(ctx.api, dir2, state, { agent, message });
@@ -6278,7 +5298,7 @@ async function cmdSync(a) {
   try {
     for (; ; ) {
       const last = stopping;
-      if (changedHere) await sleep(SETTLE_MS2);
+      if (changedHere) await sleep(SETTLE_MS);
       changedHere = false;
       try {
         const due = dueHere(dir2, state) || ((atStart === void 0 ? await folderHead(ctx.api, canvas.id) : atStart)?.seq ?? null) !== state.seq;
@@ -6287,11 +5307,11 @@ async function cmdSync(a) {
           const done = await syncRound(ctx.api, dir2, state, { agent, message });
           state = done.state;
           rounds++;
-          const report = roundReport(canvas, url, dir2, done.round);
-          if (mode.json) out(report);
+          const report2 = roundReport(canvas, url, dir2, done.round);
+          if (mode.json) out(report2);
           const held = heldLine(done.round.held);
           log(
-            `v${report.seq ?? "-"}: ${report.handedBack} handed back${report.merged ? " (merged)" : ""}, ${report.took.length} taken, ${report.removed.length} removed${report.conflicts ? `, ${report.conflicts.length} conflict(s): ${report.conflicts.map((c) => c.keptAs).join(", ")}` : ""}${held ? `; ${held}` : ""}`
+            `v${report2.seq ?? "-"}: ${report2.handedBack} handed back${report2.merged ? " (merged)" : ""}, ${report2.took.length} taken, ${report2.removed.length} removed${report2.conflicts ? `, ${report2.conflicts.length} conflict(s): ${report2.conflicts.map((c) => c.keptAs).join(", ")}` : ""}${held ? `; ${held}` : ""}`
           );
         }
         failures = 0;
@@ -6345,16 +5365,16 @@ var COMMANDS = {
   read: cmdRead,
   shots: cmdShots,
   save: cmdSave,
-  image: (a) => cmdImage(a),
+  image: cmdImage,
   edit: cmdEdit,
   vary: cmdVary,
   video: cmdVideo,
   text: cmdText,
-  speech: (a) => cmdSound(a, "gen_speech"),
-  music: (a) => cmdSound(a, "gen_music"),
-  upscale: (a) => cmdTool(a, "upscale"),
-  cutout: (a) => cmdTool(a, "cutout"),
-  expand: (a) => cmdTool(a, "expand"),
+  speech: (a) => cmdSound(a, "voiceover"),
+  music: (a) => cmdSound(a, "music"),
+  upscale: cmdUpscale,
+  cutout: cmdCutout,
+  expand: cmdExpand,
   add: cmdAdd,
   note: cmdNote,
   write: cmdWrite,
@@ -6384,10 +5404,12 @@ var GLOBAL_FLAGS = /* @__PURE__ */ new Set([
   "dry-run",
   "wait",
   "no-wait",
-  "timeout"
+  "timeout",
+  "budget"
 ]);
 var PLACEMENT = "title near group into";
 var IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
+var AGAIN_FLAGS = "model ratio n title group into";
 var COMMAND_FLAGS = {
   login: "site no-open code",
   call: "input-file",
@@ -6396,27 +5418,27 @@ var COMMAND_FLAGS = {
   new: "open",
   open: "handoff",
   look: "kind status by",
-  read: "full",
   shots: "last full out",
   save: "out",
   image: IMAGE_FLAGS,
   edit: IMAGE_FLAGS,
-  vary: `${IMAGE_FLAGS} system duration resolution audio no-audio draft first from last extend edit-video`,
+  vary: AGAIN_FLAGS,
+  retry: AGAIN_FLAGS,
   video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
-  text: `model ref system ${PLACEMENT}`,
-  speech: "model voice language for",
-  music: "model lyrics duration for instrumental vocals",
-  upscale: "to quality",
+  text: `model ref system title group into`,
+  speech: "voice for duration title",
+  music: "lyrics duration for instrumental vocals title",
+  upscale: "to",
   expand: "ratio",
-  add: `ratio ${PLACEMENT}`,
-  note: "file title near into",
+  add: "title group into",
+  note: "file title group into",
   write: "file",
   move: "to gap right-of left-of below above",
   arrange: "as cols gap",
+  tidy: "as gap",
   group: "name",
   spent: "since",
   models: "fresh",
-  tidy: "as",
   split: "rows cols",
   angles: "angles",
   relight: "preset",
@@ -6475,7 +5497,17 @@ var PREVIEWS = /* @__PURE__ */ new Set([
   "add",
   "note",
   "delete",
-  "sync"
+  "sync",
+  "split",
+  "angles",
+  "relight",
+  "lipsync",
+  "motion",
+  "soundtrack",
+  "breakdown",
+  "character",
+  "stage",
+  "shoot"
 ]);
 var READS = /* @__PURE__ */ new Set([
   "whoami",

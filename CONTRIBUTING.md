@@ -4,18 +4,22 @@ Thanks for helping. A few things make this repository different from most:
 
 - **`main` is the release.** The Claude Code and Codex marketplaces, `npx skills add` and `npx github:` all install
   straight from it, so every merge reaches users at once. Keep `main` shippable: open a pull request, and merge it once
-  `bun run check` passes.
+  `bun run check` passes. A new version in `package.json` reaching main is also released on GitHub
+  (`.github/workflows/release.yml`), with the CLI packed as `canvas-cowork.tgz`.
 - **Most files are generated.** The plugins (`plugins/`, `.claude-plugin/`, `.agents/`), `hosts/install.json` and the
   marked regions of `README.md` and `INSTALL.md` come from [`hosts/manifest.json`](./hosts/manifest.json), `SKILL.md`,
   `references/` and `hosts/assets/`. Change those, then run `node hosts/generate.ts`. Never edit a generated file:
   the check fails when one differs from what the manifest generates.
-- **The CLI has no runtime dependencies,** and should stay that way. It runs on Node 22.18+ (type stripping) and Bun.
+- **The CLI has no runtime dependencies,** and should stay that way. Its sources run on Node 22.18+ (type stripping)
+  and Bun; what users run is `dist/canvas-cowork.mjs`, the same sources built into one file for Node 18+. After a
+  change under `scripts/`, run `node scripts/build.ts`: the check fails when the built file isn't what the sources
+  build.
 
 ## Setup
 
 ```bash
-bun install            # dev tools only: TypeScript, Biome, Bun's types
-bun run check          # types, lint and format, generated files, tests
+bun install            # dev tools only: TypeScript, Biome, Bun's types, esbuild
+bun run check          # types, lint and format, generated files, the built CLI, tests
 ```
 
 | Script | Does |
@@ -25,7 +29,9 @@ bun run check          # types, lint and format, generated files, tests
 | `bun run lint` / `bun run format` | Biome: check, or fix what it can |
 | `bun run test` | Unit tests, the CLI against a stand-in Flowith, the host packages |
 | `bun run test:node` | The CLI tests with the CLI running on Node |
+| `bun run test:built` | The CLI tests with the built file running on the `node` on your PATH (CI: 18, 20, 22.18) |
 | `bun run generate` | Rewrite every generated file from the manifest |
+| `bun run build` | Rebuild `dist/canvas-cowork.mjs` from `scripts/` |
 
 ## Code
 

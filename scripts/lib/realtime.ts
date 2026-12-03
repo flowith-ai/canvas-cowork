@@ -1,8 +1,10 @@
 /**
  * A minimal Supabase Realtime (Phoenix channel) client for broadcast topics: enough to receive the
  * sealed login from the browser and to hand canvas operations to the user's open canvas window.
- * Native WebSocket only.
+ * The runtime's own WebSocket where it has one (Node 22 and later, Bun), else lib/websocket.ts.
  */
+
+import { NodeWebSocket, OPEN, type SocketLike } from "./websocket.ts";
 
 type Message = { topic: string; event: string; payload: unknown; ref: string | null };
 
@@ -11,7 +13,7 @@ const field = (v: unknown, key: string): unknown =>
 	v && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined;
 
 export class Realtime {
-	private ws!: WebSocket;
+	private ws!: SocketLike;
 	private ref = 0;
 	private listeners = new Set<(m: Message) => void>();
 	private heartbeat?: ReturnType<typeof setInterval>;
@@ -29,7 +31,7 @@ export class Realtime {
 	async connect(): Promise<void> {
 		const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
 		await new Promise<void>((resolve, reject) => {
-			this.ws = new WebSocket(ws);
+			this.ws = typeof WebSocket === "function" ? (new WebSocket(ws) as unknown as SocketLike) : new NodeWebSocket(ws);
 			const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15_000);
 			this.ws.onopen = () => {
 				clearTimeout(timer);
@@ -62,8 +64,7 @@ export class Realtime {
 		ref = String(++this.ref),
 		joinRef: string | null = null,
 	) {
-		if (this.ws.readyState === WebSocket.OPEN)
-			this.ws.send(JSON.stringify({ topic, event, payload, ref, join_ref: joinRef }));
+		if (this.ws.readyState === OPEN) this.ws.send(JSON.stringify({ topic, event, payload, ref, join_ref: joinRef }));
 		return ref;
 	}
 

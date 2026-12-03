@@ -9,12 +9,11 @@ Zero dependencies.
 
 | Installed as | Command |
 |---|---|
-| The skill (its folder has `scripts/`), Node 22.18+ or Bun 1.1+ | `node scripts/index.ts <command>` (or `bun scripts/index.ts`) |
-| A plugin (no `scripts/`), Node 22.18+ | `npx -y github:flowith-ai/canvas-cowork <command>` |
+| The skill (its folder has `dist/`), Node 18+ or Bun 1.1+ | `node dist/canvas-cowork.mjs <command>` (or `bun dist/canvas-cowork.mjs`) |
+| A plugin (no `dist/`), Node 18+ | `npx -y github:flowith-ai/canvas-cowork <command>` |
 
 Below, `cw` stands for the one SKILL.md gives you. `cw help` lists every command and `cw <command> --help`
-its flags. In the skill's folder, Node 22.6 to 22.17 can run it with
-`node --experimental-strip-types scripts/index.ts`.
+its flags.
 
 ## First time
 

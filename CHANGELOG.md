@@ -3,6 +3,25 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.0 — 2026-12-03
+
+The CLI on the Node people have. It ran only on Node 22.18 or later (it ran its TypeScript as it is), so an agent on a
+computer with Node 18 or 20 was refused and fell back to its app's own sign-in, which some apps can't start. And it
+talks to Flowith's own addresses where it can (Koho, 12-03).
+
+- **Changed:** the CLI is one built file, `dist/canvas-cowork.mjs`, with no dependencies, for Node 18 and later and
+  Bun. `npx -y github:flowith-ai/canvas-cowork` runs it, and so does the skill (`node dist/canvas-cowork.mjs`). Node 18
+  and 20 have no WebSocket of their own, so a login with a code and the open canvas's operations use the CLI's own.
+  `sync --watch` on Linux needs Node 20 and says so; older than Node 18, the CLI says it needs 18.
+- **Changed:** a browser sign-in renews at Flowith's OAuth server (`edge.flowith.io/oauth/token`, as the client it was
+  issued to), no longer at Supabase. A login with a code renews at Supabase as before.
+- **Added:** each version that reaches main is released on GitHub as `v<version>` with the CLI packed as
+  `canvas-cowork.tgz` (`@flowith/canvas-cowork`: the built file, README, LICENSE and this changelog), so
+  `npx -y https://github.com/flowith-ai/canvas-cowork/releases/latest/download/canvas-cowork.tgz <command>` runs the
+  newest. INSTALL.md still runs it from GitHub's main.
+- **Added:** `node scripts/build.ts` builds the file from `scripts/`. `bun run check` fails when it isn't what the
+  sources build, and CI runs the CLI tests against it on Node 18, 20 and 22.18.
+
 ## 2.2.1 — 2026-12-03
 
 - **Fixed:** `help` lists `tools` and `call`, and `login`'s `--agent` and `--code`: 2.2.0 shipped them without a line

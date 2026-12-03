@@ -13,6 +13,8 @@ import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
 import { operationWaitSec, printedIds, tidyScript } from "../lib/live.ts";
 import { expandFrame } from "../lib/tools.ts";
 import { arrangePoints, cardSize, nearestFree } from "../lib/write.ts";
+import { NodeWebSocket } from "../lib/websocket.ts";
+import { needsNewerNode } from "../lib/runtime.ts";
 
 const catalog: Catalog = {
 	"dola-seedream-5-5-261028": {
@@ -540,5 +542,71 @@ describe("help", () => {
 			(name) => !aliases.includes(name) && !new RegExp(`(?<![\\w-])${name}(?![\\w-])`).test(HELP),
 		);
 		expect(missing).toEqual([]);
+	});
+});
+
+describe("on Node before 22", () => {
+	test("the WebSocket of its own carries text both ways in every frame size, answers pings and closes", async () => {
+		const server = Bun.serve<undefined>({
+			port: 0,
+			fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
+			websocket: {
+				open: (ws) => void ws.ping("are you there"),
+				message: (ws, message) => (String(message) === "bye" ? ws.close(1000, "done") : void ws.send(message)),
+			},
+		});
+		try {
+			const ws = new NodeWebSocket(`ws://127.0.0.1:${server.port}/realtime/v1/websocket?vsn=1.0.0`);
+			const received: string[] = [];
+			const closed = new Promise<void>((resolve) => (ws.onclose = () => resolve()));
+			await new Promise<void>((resolve, reject) => {
+				ws.onopen = () => resolve();
+				ws.onerror = () => reject(new Error("no connection"));
+			});
+			expect(ws.readyState).toBe(1);
+			// Up to 125 bytes, up to 64 KiB, beyond: the three lengths a frame can say; and words beyond ASCII.
+			const sent = ["短い 🐈", "x".repeat(300), "y".repeat(70_000)];
+			const echoed = new Promise<void>((resolve) => {
+				ws.onmessage = (event) => {
+					received.push(String(event.data));
+					if (received.length === sent.length) resolve();
+				};
+			});
+			for (const text of sent) ws.send(text);
+			await echoed;
+			expect(received).toEqual(sent);
+			ws.send("bye");
+			await closed;
+			expect(ws.readyState).toBe(3);
+		} finally {
+			server.stop(true);
+		}
+	});
+
+	test("a server that isn't a WebSocket's, or none at all, fails the connection", async () => {
+		const server = Bun.serve({ port: 0, fetch: () => new Response("plain HTTP") });
+		try {
+			for (const url of [`ws://127.0.0.1:${server.port}/`, "ws://127.0.0.1:9/"]) {
+				const ws = new NodeWebSocket(url);
+				const failed = await new Promise<boolean>((resolve) => {
+					ws.onopen = () => resolve(false);
+					ws.onerror = () => resolve(true);
+				});
+				expect(failed).toBe(true);
+			}
+		} finally {
+			server.stop(true);
+		}
+	});
+
+	test("a Node feature this Node lacks is said in one sentence naming the Node that has it", () => {
+		const watch = Object.assign(
+			new Error(
+				"The feature watch recursively is unavailable on the current platform, which is being used to run Node.js",
+			),
+			{ code: "ERR_FEATURE_UNAVAILABLE_ON_PLATFORM" },
+		);
+		expect(needsNewerNode(watch)).toMatch(/^Watching a folder \(`sync --watch`\) on Linux needs Node 20 or later/);
+		expect(needsNewerNode(new Error("anything else"))).toBeUndefined();
 	});
 });

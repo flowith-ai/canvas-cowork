@@ -1,40 +1,39 @@
 {
-  "name": "canvas-cowork",
-  "version": "2.2.1",
+  "name": "@flowith/canvas-cowork",
+  "version": "2.3.0",
   "description": "Flowith in your agent: the canvas-cowork skill, the per-host Flowith plugins, and the fallback CLI.",
   "license": "MIT",
   "repository": "github:flowith-ai/canvas-cowork",
   "homepage": "https://github.com/flowith-ai/canvas-cowork#readme",
   "type": "module",
   "bin": {
-    "canvas-cowork": "bin/canvas-cowork.mjs"
+    "canvas-cowork": "dist/canvas-cowork.mjs"
   },
   "files": [
-    "bin/",
-    "scripts/index.ts",
-    "scripts/commands/",
-    "scripts/cli/",
-    "scripts/lib/",
-    "SKILL.md",
-    "references/",
-    "INSTALL.md"
+    "dist/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "engines": {
-    "node": ">=22.18"
+    "node": ">=18"
   },
   "scripts": {
     "test": "bun test scripts/__tests__ hosts/__tests__ canary/__tests__",
     "test:node": "CW_TEST_RUNTIME=node bun test scripts/__tests__",
+    "test:built": "CW_TEST_BUILT=1 CW_TEST_RUNTIME=node bun test scripts/__tests__",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check": "tsc --noEmit && biome ci . && node hosts/generate.ts --check && bun run test",
+    "check": "tsc --noEmit && biome ci . && node hosts/generate.ts --check && node scripts/build.ts --check && bun run test",
     "generate": "node hosts/generate.ts",
+    "build": "node scripts/build.ts",
     "canary": "node canary/agent-connect.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/bun": "1.4.5",
+    "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }
 }

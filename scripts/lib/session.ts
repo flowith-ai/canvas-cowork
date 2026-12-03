@@ -4,8 +4,8 @@
  * `login` asks the user to allow a separate agent sign-in on flowith.io. On this computer it goes through Flowith's
  * OAuth server, on the same one-click consent card every agent's own connection gets (lib/oauth.ts); where the
  * browser is on another computer (an SSH session, a machine without a display), the user types a code instead and the
- * page sends the session sealed to this process over Realtime (loginWithCode). The CLI renews its own session and
- * records the site and worker it was approved on.
+ * page sends the session sealed to this process over Realtime (loginWithCode). The CLI renews its own session (an
+ * OAuth sign-in at Flowith's OAuth server, a code login at Supabase) and records the site and worker it was approved on.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -32,7 +32,7 @@ export interface Session {
 	 */
 	botSessionId?: string;
 	agentKey?: string;
-	/** The OAuth client this sign-in was issued to (an OAuth login). */
+	/** The OAuth client this sign-in was issued to (an OAuth login): it renews at Flowith's OAuth server, as that client. */
 	oauthClientId?: string;
 	/** When Supabase last confirmed this sign-in is still on (a Disconnect in Flowith ends it). */
 	checkedAt?: number;
@@ -188,12 +188,26 @@ export async function activeSession(opts: { force?: boolean; confirm?: boolean }
 		if (exp > Date.now()) return s;
 		throw new CliError("Session expired. Run `login` again.", "NOT_LOGGED_IN");
 	}
-	const resp = await fetch(`${s.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
-		method: "POST",
-		headers: { apikey: s.supabaseKey, "Content-Type": "application/json" },
-		body: JSON.stringify({ refresh_token: s.refreshToken }),
-		signal: AbortSignal.timeout(20_000),
-	}).catch(() => null);
+	// An OAuth sign-in renews where it was issued: Flowith's OAuth server (flo-workers routers/oauth), as its client, so
+	// it never needs Supabase's address. A code login renews at Supabase, as the browser does.
+	const resp = await (s.oauthClientId
+		? fetch(`${new URL(s.workerURL).origin}/oauth/token`, {
+				method: "POST",
+				headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+				body: new URLSearchParams({
+					grant_type: "refresh_token",
+					refresh_token: s.refreshToken,
+					client_id: s.oauthClientId,
+				}),
+				signal: AbortSignal.timeout(20_000),
+			})
+		: fetch(`${s.supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+				method: "POST",
+				headers: { apikey: s.supabaseKey, "Content-Type": "application/json" },
+				body: JSON.stringify({ refresh_token: s.refreshToken }),
+				signal: AbortSignal.timeout(20_000),
+			})
+	).catch(() => null);
 	const body = resp
 		? ((await resp.json().catch(() => ({}))) as {
 				access_token?: string;
@@ -204,18 +218,22 @@ export async function activeSession(opts: { force?: boolean; confirm?: boolean }
 				msg?: string;
 			})
 		: {};
-	// Supabase Auth answers {error, error_description} or, newer, {code, error_code, msg}.
+	// Supabase Auth answers {error, error_description} or, newer, {code, error_code, msg}; the OAuth server {error,
+	// error_description} (RFC 6749 §5.2).
 	const why = [body.error_code, body.msg, body.error, body.error_description].filter(Boolean).join(": ");
 	if (!resp?.ok || !body.access_token) {
 		// Another command may have renewed it a moment ago: use what it saved.
 		const latest = loadSession();
 		if (latest && latest.accessToken !== s.accessToken && (jwtClaims(latest.accessToken).exp ?? 0) * 1000 > Date.now())
 			return latest;
-		// Only a refused refresh token is dropped; a network or server error leaves it for the next try.
+		// Only a refused refresh token is dropped (the OAuth server's invalid_grant: expired, ended, or not this client's);
+		// a network or server error, or the OAuth server's rate limit, leaves it for the next try.
 		if (
 			resp &&
 			(resp.status === 400 || resp.status === 401) &&
-			/invalid|not valid|revoked|not.found|already.used|expired/i.test(why)
+			(s.oauthClientId
+				? body.error === "invalid_grant"
+				: /invalid|not valid|revoked|not.found|already.used|expired/i.test(why))
 		) {
 			delete s.refreshToken;
 			saveSession(s);

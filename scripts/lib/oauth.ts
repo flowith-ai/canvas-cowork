@@ -81,6 +81,8 @@ async function listenLoopback(
 				"Cache-Control": "no-store",
 				"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
 				"Referrer-Policy": "no-referrer",
+				// One answer is all this server gives: the browser doesn't keep the connection, so it closes at once.
+				Connection: "close",
 			})
 			.end(page(callback, String(req.headers["accept-language"] ?? "")));
 		deliver(callback);
@@ -288,7 +290,11 @@ export async function oauthLogin(params: {
 			clientId,
 		};
 	} finally {
-		// The landing page is sent before the server closes (close waits for open responses).
-		setTimeout(() => server.close(), 200).unref?.();
+		// The landing page is sent before the server closes (close waits for open responses). A connection the browser
+		// opened ahead and left idle: Node 19 and later close it with the server, Node 18 would wait 5 s for it.
+		setTimeout(() => {
+			server.close();
+			server.closeIdleConnections?.();
+		}, 200).unref?.();
 	}
 }

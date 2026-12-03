@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "flowith",
   "displayName": "Flowith",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Make pictures, clips, voice and music as cards on your Flowith canvas, from your own agent: the same tools, prices and credits as Flo.",
   "logo": "assets/logo.svg",
   "author": {

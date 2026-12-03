@@ -2,6 +2,7 @@
  * A stand-in Flowith (Supabase auth + PostgREST + worker) for running the real CLI end to end in tests: it serves a
  * small canvas and catalogue, records every request, and answers generation calls as each test says.
  */
+import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
@@ -11,10 +12,20 @@ import { type CardFile, type CardOp, fakeFolder } from "./fake-folder.ts";
 
 /**
  * The runtime the real CLI runs under in these tests: Bun by default, `CW_TEST_RUNTIME=node` for Node
- * (`node scripts/index.ts`, type stripping), so the suite proves both.
+ * (`node scripts/index.ts`, type stripping), so the suite proves both. With `CW_TEST_BUILT=1` it runs the built file
+ * (dist/canvas-cowork.mjs, scripts/build.ts) as npx and the skill do, on any Node from 18 (`bun run test:built`).
  */
 export const RUNTIME = process.env.CW_TEST_RUNTIME || "bun";
-export const cliCommand = (...args: string[]) => [RUNTIME, join(import.meta.dir, "..", "index.ts"), ...args];
+const ENTRY = process.env.CW_TEST_BUILT
+	? join(import.meta.dir, "..", "..", "dist", "canvas-cowork.mjs")
+	: join(import.meta.dir, "..", "index.ts");
+export const cliCommand = (...args: string[]) => [RUNTIME, ENTRY, ...args];
+/** The runtime's Node major version (Bun's own says what it matches). */
+export const RUNTIME_NODE = Number(
+	execFileSync(RUNTIME, ["-e", "process.stdout.write(process.versions.node.split('.')[0])"], { encoding: "utf8" }),
+);
+/** Whether the runtime watches a folder with everything in it (`sync --watch`): on Linux, Node 20 and later, and Bun. */
+export const WATCHES_FOLDERS = process.platform !== "linux" || RUNTIME === "bun" || RUNTIME_NODE >= 20;
 
 export const USER = "11111111-1111-4111-8111-111111111111";
 export const CONV = "22222222-2222-4222-8222-222222222222";
@@ -649,6 +660,23 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			);
 		if (p === "/oauth/token") {
 			const form = new URLSearchParams(typeof body === "string" ? body : "");
+			// A renewal: only the refresh token this server issued, by the client it was issued to.
+			if (form.get("grant_type") === "refresh_token")
+				return form.get("refresh_token") === "r-oauth" && form.get("client_id") === "flc_test"
+					? Response.json({
+							access_token: jwt(),
+							token_type: "Bearer",
+							expires_in: 3600,
+							refresh_token: "r-oauth-2",
+							scope: "canvas",
+						})
+					: Response.json(
+							{
+								error: "invalid_grant",
+								error_description: "The refresh token has expired, was revoked or was already used",
+							},
+							{ status: 400 },
+						);
 			if (form.get("grant_type") !== "authorization_code" || form.get("code") !== "good-code")
 				return Response.json(
 					{ error: "invalid_grant", error_description: "The code has expired or was already used" },

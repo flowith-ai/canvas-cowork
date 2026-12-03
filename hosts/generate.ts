@@ -141,7 +141,7 @@ export const TEMPLATES_TRIGGER =
  * carries only the skill's words and references, so its agents run the published package. One way in each.
  */
 const SKILL_CLI =
-	"`node scripts/index.ts <command>` in this skill's folder (Node 22.18+, or `bun`). Below, `cw` stands\n   for it.";
+	"`node dist/canvas-cowork.mjs <command>` in this skill's folder (Node 18+, or `bun`). Below, `cw` stands\n   for it.";
 const PLUGIN_CLI = "`npx -y github:flowith-ai/canvas-cowork <command>` (Node 22.18+). Below, `cw`\n   stands for it.";
 
 /** The skill's front matter `description: >` block with `line` added at its end, wrapped as its lines are. */
@@ -774,7 +774,7 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 		].join("\n");
 
 	const readmeInstall = [
-		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${cliRun(m)}\`, Node 22.18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
+		`Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (\`${cliRun(m)}\`, Node 18+), which opens ${prodHost}: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.`,
 		"",
 		"In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:",
 		"",

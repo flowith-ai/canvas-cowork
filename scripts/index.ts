@@ -4,12 +4,15 @@
  *
  * Every command acts on the user's canvas the way their own hands (or the in-app Creator Agent,
  * Flo) would: cards are placed where Flo places them, generations go through the canvas's own
- * routes and pricing, and an open canvas shows each card arrive live. Zero dependencies; Node 22.18+ or Bun.
+ * routes and pricing, and an open canvas shows each card arrive live. Zero dependencies; Node 22.18+ or Bun, and
+ * built into one file for Node 18+ (scripts/build.ts).
  *
  *   node scripts/index.ts <command> [args] [--flags]     (`help` lists everything)
- *   bun scripts/index.ts …  ·  npx -y github:flowith-ai/canvas-cowork …
+ *   bun scripts/index.ts …  ·  node dist/canvas-cowork.mjs …  ·  npx -y github:flowith-ai/canvas-cowork …
  */
 
+// First: refuses a Node too old before anything else runs.
+import { needsNewerNode } from "./lib/runtime.ts";
 import { type Args, BOOLEAN_FLAGS, flag, has, num, parseArgs } from "./cli/args.ts";
 import { HELP } from "./cli/help.ts";
 import { mode, out } from "./cli/output.ts";
@@ -256,7 +259,13 @@ async function main() {
 }
 
 main().catch((e: unknown) => {
-	const err = e instanceof CliError ? e : new CliError(e instanceof Error ? e.message : String(e), "ERROR");
+	const older = needsNewerNode(e);
+	const err =
+		e instanceof CliError
+			? e
+			: older
+				? new CliError(older, "UNSUPPORTED")
+				: new CliError(e instanceof Error ? e.message : String(e), "ERROR");
 	process.stdout.write(
 		`${JSON.stringify({ error: err.code, message: err.message, ...(err.data && typeof err.data === "object" && !Array.isArray(err.data) && Object.keys(err.data).length < 8 ? { data: err.data } : {}) })}\n`,
 	);

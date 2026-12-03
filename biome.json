@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["scripts/**/*.ts", "hosts/**/*.ts", "canary/**/*.ts", "bin/**/*.mjs"]
+		"includes": ["scripts/**/*.ts", "hosts/**/*.ts", "canary/**/*.ts"]
 	},
 	"formatter": {
 		"indentStyle": "tab",

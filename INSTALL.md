@@ -100,7 +100,7 @@ It also puts Flowith's skill into `~/.cursor/skills/flowith` (only the skill's f
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "cursor",
-      "x-flowith-plugin-version": "2.2.1",
+      "x-flowith-plugin-version": "2.3.0",
       "x-flowith-install-source": "cursor-mcp-json"
     }
   }
@@ -130,7 +130,7 @@ It also puts Flowith's skill into `~/.workbuddy/skills/flowith` (only the skill'
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "workbuddy",
-      "x-flowith-plugin-version": "2.2.1",
+      "x-flowith-plugin-version": "2.3.0",
       "x-flowith-install-source": "workbuddy-mcp-json"
     }
   }

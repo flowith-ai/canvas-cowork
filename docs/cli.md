@@ -1,11 +1,11 @@
 # The CLI
 
 Where an agent can't add Flowith's hosted MCP server, the `canvas-cowork` skill drives Flowith through this CLI. It
-has no dependencies and runs on Node 22.18+ or Bun 1.1+. People can use it too: every command prints JSON, with
-progress on stderr.
+has no dependencies and runs on Node 18+ or Bun 1.1+ (one built file, `dist/canvas-cowork.mjs`). People can use it
+too: every command prints JSON, with progress on stderr.
 
 ```bash
-node scripts/index.ts login                          # from the skill's folder; or: bun scripts/index.ts login
+node dist/canvas-cowork.mjs login                    # from the skill's folder; or: bun dist/canvas-cowork.mjs login
 npx -y github:flowith-ai/canvas-cowork login         # from anywhere, nothing installed
 ```
 
@@ -13,7 +13,7 @@ npx -y github:flowith-ai/canvas-cowork login         # from anywhere, nothing in
 the working canvas in the app's browser beside the chat ([Live browser](../references/live-browser.md)).
 
 ```bash
-cw() { node scripts/index.ts "$@"; }
+cw() { node dist/canvas-cowork.mjs "$@"; }
 
 cw new "Orange Cat Café"                                  # a canvas (or: cw use <canvas>)
 cw image "an orange cat asleep on a café windowsill, morning light" --ratio 4:3 --title "Window cat"

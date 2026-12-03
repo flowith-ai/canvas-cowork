@@ -272,6 +272,46 @@ describe("Flowith's hosted tools from the shell", () => {
 		expect(f.requests.filter((r) => r.path.startsWith("/auth/v1/token"))).toHaveLength(1);
 	});
 
+	/** The fake's session made a browser (OAuth) sign-in, with the refresh token `refreshToken`. */
+	const browserSignIn = (f: ReturnType<typeof fake>, refreshToken: string) => {
+		const path = join(f.home, "canvas-session.json");
+		const session = JSON.parse(readFileSync(path, "utf8"));
+		delete session.agentKey;
+		delete session.botSessionId;
+		writeFileSync(path, JSON.stringify({ ...session, refreshToken, oauthClientId: "flc_test" }));
+		return path;
+	};
+
+	test("a browser sign-in renews at Flowith's OAuth server as the client it was issued to, never at Supabase", async () => {
+		const f = fake({ mcpExpired: 1 });
+		const path = browserSignIn(f, "r-oauth");
+		const called = await f.runWith({ env: hosted(f) }, "call", "list_canvases");
+		expect(called.json.answer).toMatchObject({ status: "done", tool: "list_canvases" });
+		const renewals = f.requests.filter((r) => r.path === "/oauth/token");
+		expect(renewals).toHaveLength(1);
+		expect(Object.fromEntries(new URLSearchParams(String(renewals[0]!.body)))).toEqual({
+			grant_type: "refresh_token",
+			refresh_token: "r-oauth",
+			client_id: "flc_test",
+		});
+		expect(f.requests.some((r) => r.path.startsWith("/auth/v1/token"))).toBe(false);
+		expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({
+			refreshToken: "r-oauth-2",
+			oauthClientId: "flc_test",
+		});
+	});
+
+	test("a browser sign-in the OAuth server won't renew asks for `login` and keeps no refresh token", async () => {
+		const f = fake({ mcpExpired: 1 });
+		const path = browserSignIn(f, "r-ended");
+		const called = await f.runWith({ env: hosted(f) }, "call", "list_canvases");
+		expect(called.code).toBe(1);
+		expect(called.json.error).toBe("NOT_LOGGED_IN");
+		expect(called.json.message).toContain("Run `login` again");
+		expect(JSON.parse(readFileSync(path, "utf8")).refreshToken).toBeUndefined();
+		expect(f.requests.some((r) => r.path.startsWith("/auth/v1/token"))).toBe(false);
+	});
+
 	test("a tool's refusal exits 1 with its words; pictures it shows are saved as files", async () => {
 		const f = fake({
 			mcpCall: (name) =>

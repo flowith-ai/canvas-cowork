@@ -6,7 +6,7 @@ too: every command prints JSON, with progress on stderr.
 
 ```bash
 node dist/canvas-cowork.mjs login                    # from the skill's folder; or: bun dist/canvas-cowork.mjs login
-npx -y github:flowith-ai/canvas-cowork login         # from anywhere, nothing installed
+npx -y https://edge.flowith.io/cw/canvas-cowork.tgz login   # from anywhere, nothing installed
 ```
 
 `login` opens Flowith and prints a code: type it on the page and click **Allow**, once. In Codex, the skill opens

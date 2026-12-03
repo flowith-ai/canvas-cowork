@@ -2,7 +2,7 @@
 
 export const HELP = `canvas-cowork — work on a Flowith 3.0 canvas. Every card you make shows up live on the user's canvas.
 
-  node dist/canvas-cowork.mjs <command> [args] [--flags]   (Node 18+ or bun; or npx -y github:flowith-ai/canvas-cowork)
+  node dist/canvas-cowork.mjs <command> [args] [--flags]   (Node 18+ or bun; or npx -y https://edge.flowith.io/cw/canvas-cowork.tgz)
 
 SET UP      login [--agent claude-code] [--site flowith.io] [--no-open] [--code]   Flowith's sign-in page in the browser:
             one click on Allow (none when allowed lately); a link and a code only when the browser is elsewhere

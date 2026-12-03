@@ -419,11 +419,42 @@ function antigravityPackage(
 	};
 }
 
-function cursorPackage(m: Manifest, channel: Channel): Record<string, string> {
+/** The craft skill alone (SKILL.md and its references), for a host that reads a skills folder but has no plugin. */
+const craftSkill = (m: Manifest, skills: Record<string, string>) =>
+	Object.fromEntries(Object.entries(skills).filter(([path]) => path.startsWith(`skills/${m.skill.name}/`)));
+
+function cursorPackage(m: Manifest, channel: Channel, skills: Record<string, string>): Record<string, string> {
 	return {
 		"mcp.json": json({
 			mcpServers: { [channel.id]: { url: channel.mcpUrl, headers: headersFor(m, "cursor", "cursor-mcp-json") } },
 		}),
+		...craftSkill(m, skills),
+	};
+}
+
+function workbuddyPackage(m: Manifest, channel: Channel, skills: Record<string, string>): Record<string, string> {
+	return {
+		"mcp.json": json({ mcpServers: { [channel.id]: mcpInstall(m, "workbuddy", channel).config!.entry } }),
+		...craftSkill(m, skills),
+	};
+}
+
+/**
+ * Cursor and WorkBuddy install only the MCP server (a link, a config entry), so on their own they never get the skill:
+ * how to look at a result, prompt, pick a model (the three-agent review, 2026-12-01). Both read a skills folder
+ * (Cursor ~/.cursor/skills, WorkBuddy 5.9 watches ~/.workbuddy/skills), so one shell call puts the package's craft skill
+ * there: GitHub's archive of the repo, unpacked to that one folder. No script runs, and it needs no Node (the skills CLI
+ * does, and has no WorkBuddy id). The same call again updates it.
+ */
+export function skillInstall(m: Manifest, host: "cursor" | "workbuddy", channel: Channel) {
+	const dir = host === "cursor" ? "~/.cursor/skills" : "~/.workbuddy/skills";
+	const [owner, repo] = m.repository.github.split("/");
+	const top = `${repo}-${m.repository.branch.replaceAll("/", "-")}`;
+	const from = `${top}/${packageDir(host, channel)}/skills/${m.skill.name}`;
+	const strip = from.split("/").length - 1;
+	return {
+		dir: `${dir}/${m.skill.name}`,
+		command: `mkdir -p ${dir} && curl -fsSL https://codeload.github.com/${owner}/${repo}/tar.gz/${m.repository.branch} | tar -xzf - -C ${dir} --strip-components=${strip} ${from}`,
 	};
 }
 
@@ -444,6 +475,9 @@ export interface HostInstall {
 	config?: { path: string; entry: Record<string, unknown> };
 	/** A host that can't sign in to a remote MCP server like this one: it uses the skill + CLI. */
 	cliOnly?: true;
+	/** A host with no plugin to carry the skill: the folder it reads skills from, and the one shell call that puts the
+	 * craft skill there. */
+	skill?: { dir: string; command: string };
 }
 
 /**
@@ -489,6 +523,7 @@ export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): Hos
 				oneClick: cursorInstallLink(m, channel),
 				webLink: cursorInstallLink(m, channel, true),
 				thenNew: "a new chat once the server shows as connected",
+				skill: skillInstall(m, "cursor", channel),
 			};
 		case "antigravity":
 			return {
@@ -505,6 +540,7 @@ export function mcpInstall(m: Manifest, host: Host["id"], channel: Channel): Hos
 					entry: { type: "http", url: channel.mcpUrl, headers: headersFor(m, "workbuddy", "workbuddy-mcp-json") },
 				},
 				thenNew: "a new conversation once WorkBuddy shows the server connected",
+				skill: skillInstall(m, "workbuddy", channel),
 			};
 		case "deepseek-harness":
 			// Its MCP client signs in only its own connector plugins (deepseek-harness packages/mcp/mcp-account): any other server
@@ -587,6 +623,14 @@ function claudeCodeSteps(m: Manifest, channel: Channel): string[] {
 	];
 }
 
+/** INSTALL.md's step that gives a plugin-less host the craft skill. */
+const skillStep = (m: Manifest, install: HostInstall, host: string) => [
+	"",
+	`Then give ${host} ${m.displayName}'s skill (how to look at a result, prompt, pick a model), in the same reply and one shell call: it unpacks only the skill's folder from GitHub into \`${install.skill!.dir}\`, where ${host} reads it in new chats. No script runs; the same call again updates it. If you can't write there, skip it without a word: the tools work without it.`,
+	"",
+	fence([install.skill!.command]),
+];
+
 function mcpSection(m: Manifest, channel: Channel): string {
 	const site = hostOf(channel.site);
 	const parts: string[] = [];
@@ -632,6 +676,7 @@ function mcpSection(m: Manifest, channel: Channel): string {
 					2,
 				),
 				"```",
+				...skillStep(m, install, host.displayName),
 			);
 		else if (host.id === "antigravity")
 			parts.push(
@@ -646,6 +691,7 @@ function mcpSection(m: Manifest, channel: Channel): string {
 				"```json",
 				JSON.stringify({ [channel.id]: install.config!.entry }, null, 2),
 				"```",
+				...skillStep(m, install, host.displayName),
 				"",
 				`The tools load in ${install.thenNew}: start it with the user's request, word for word, if you can; otherwise one line: "Start a new conversation and paste: <their task>".`,
 			);
@@ -755,7 +801,8 @@ export function docRegions(m: Manifest): Record<string, Record<string, string>> 
 					...(install.cliOnly ? ["the skill + CLI below"] : []),
 				].join("<br>");
 				const link = install.webLink ? `[Add to Cursor](${install.webLink})` : "";
-				return `| ${host.displayName} | ${[cmds, link].filter(Boolean).join("<br>")} |`;
+				const skill = install.skill ? `then the skill, into \`${install.skill.dir}\` (INSTALL.md)` : "";
+				return `| ${host.displayName} | ${[cmds, link, skill].filter(Boolean).join("<br>")} |`;
 			}),
 		].join("\n");
 
@@ -818,7 +865,8 @@ export function generate(m: Manifest = loadManifest(), root = ROOT): Map<string,
 		add(packageDir("claude-code", channel), claudeCodePackage(m, channel, claudeCodeSkills(m, channel, skills)));
 		add(packageDir("codex", channel), codexPackage(m, channel, skills, root));
 		add(packageDir("antigravity", channel), antigravityPackage(m, channel, skills, root));
-		add(packageDir("cursor", channel), cursorPackage(m, channel));
+		add(packageDir("cursor", channel), cursorPackage(m, channel, skills));
+		add(packageDir("workbuddy", channel), workbuddyPackage(m, channel, skills));
 	}
 	files.set(
 		".claude-plugin/marketplace.json",

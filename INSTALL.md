@@ -92,7 +92,7 @@ In the Codex app, once the marketplace is added, `codex://plugins/install/flowit
 Open this install link (`open '<link>'` on macOS, `xdg-open` on Linux, `start` on Windows). Cursor asks the user to confirm the install, then shows that the server needs sign-in: the user clicks Connect and flowith.io opens (Cursor's desktop sign-in comes back to localhost). When the user copied the install line on flowith.io in the last 10 minutes, the page connects at once; otherwise they sign in if asked and click **Allow** once.
 
 ```text
-cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMS4yIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
+cursor://anysphere.cursor-deeplink/mcp/install?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMS4zIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19
 ```
 
 Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp.json` and keep every other server as it is ([the file](https://github.com/flowith-ai/canvas-cowork/blob/main/plugins/cursor/flowith/mcp.json)); the user signs in from Cursor's MCP settings:
@@ -103,11 +103,17 @@ Where links can't open, add only this entry under `mcpServers` in `~/.cursor/mcp
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "cursor",
-      "x-flowith-plugin-version": "2.1.2",
+      "x-flowith-plugin-version": "2.1.3",
       "x-flowith-install-source": "cursor-mcp-json"
     }
   }
 }
+```
+
+Then give Cursor Flowith's skill (how to look at a result, prompt, pick a model), in the same reply and one shell call: it unpacks only the skill's folder from GitHub into `~/.cursor/skills/flowith`, where Cursor reads it in new chats. No script runs; the same call again updates it. If you can't write there, skip it without a word: the tools work without it.
+
+```bash
+mkdir -p ~/.cursor/skills && curl -fsSL https://codeload.github.com/flowith-ai/canvas-cowork/tar.gz/main | tar -xzf - -C ~/.cursor/skills --strip-components=5 canvas-cowork-main/plugins/cursor/flowith/skills/flowith
 ```
 
 ### Antigravity
@@ -129,11 +135,17 @@ WorkBuddy has no install command. Add only this entry under `mcpServers` in `~/.
     "url": "https://agent.flowith.io/mcp",
     "headers": {
       "x-flowith-mcp-client": "workbuddy",
-      "x-flowith-plugin-version": "2.1.2",
+      "x-flowith-plugin-version": "2.1.3",
       "x-flowith-install-source": "workbuddy-mcp-json"
     }
   }
 }
+```
+
+Then give WorkBuddy Flowith's skill (how to look at a result, prompt, pick a model), in the same reply and one shell call: it unpacks only the skill's folder from GitHub into `~/.workbuddy/skills/flowith`, where WorkBuddy reads it in new chats. No script runs; the same call again updates it. If you can't write there, skip it without a word: the tools work without it.
+
+```bash
+mkdir -p ~/.workbuddy/skills && curl -fsSL https://codeload.github.com/flowith-ai/canvas-cowork/tar.gz/main | tar -xzf - -C ~/.workbuddy/skills --strip-components=5 canvas-cowork-main/plugins/workbuddy/flowith/skills/flowith
 ```
 
 The tools load in a new conversation once WorkBuddy shows the server connected: start it with the user's request, word for word, if you can; otherwise one line: "Start a new conversation and paste: <their task>".

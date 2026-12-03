@@ -3,6 +3,19 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.1.3 — 2026-12-02
+
+Cursor's and WorkBuddy's install steps. Both install only Flowith's MCP server (a link, a config entry), so their agents
+never had the skill: how to look at a result, prompt, pick a model (the three-agent review, 2026-12-01).
+
+- **Added:** right after the server, the agent puts the craft skill where the host reads skills, in one shell call that
+  unpacks only the skill's folder from GitHub's archive of this repo: `~/.cursor/skills/flowith` for Cursor,
+  `~/.workbuddy/skills/flowith` for WorkBuddy (5.9 watches that folder). No script runs and no Node is needed (the
+  skills CLI needs Node 22.20 and has no WorkBuddy id); the same call again updates it, and an agent that can't write
+  there skips it without a word.
+- **Added:** `plugins/cursor/<channel>/skills/flowith` and a WorkBuddy package, `plugins/workbuddy/<channel>/` (its
+  `mcp.json` entry and the skill), generated like the others; `hosts/install.json` gives each host's `skill` call.
+
 ## 2.1.2 — 2026-12-02
 
 Claude Code's plugin and its install steps. Outside auto mode, Claude Code asks before each Flowith tool the first time,

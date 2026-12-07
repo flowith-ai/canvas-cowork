@@ -8,7 +8,9 @@ import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { b64url, openWith, sealWith } from "../lib/realtime.ts";
+import { pinnedContract } from "../mcp-contract.ts";
 import { type CardFile, type CardOp, fakeFolder } from "./fake-folder.ts";
+import { schemaErrors } from "./json-schema.ts";
 
 /**
  * The runtime the real CLI runs under in these tests: Bun by default, `CW_TEST_RUNTIME=node` for Node
@@ -26,6 +28,19 @@ export const RUNTIME_NODE = Number(
 );
 /** Whether the runtime watches a folder with everything in it (`sync --watch`): on Linux, Node 20 and later, and Bun. */
 export const WATCHES_FOLDERS = process.platform !== "linux" || RUNTIME === "bun" || RUNTIME_NODE >= 20;
+
+/**
+ * The hosted tools' input schemas as the pinned contract gives them (scripts/mcp-contract.ts): every call a command
+ * makes is checked against its tool's, as the server checks it, and what fails is kept here (each test file's last
+ * test asserts none).
+ */
+const contractTools = new Map(pinnedContract().audiences.user.tools.map((tool) => [tool.name, tool.inputSchema]));
+export const contractViolations: string[] = [];
+const offContract = (name: string, args: unknown) => {
+	const schema = contractTools.get(name);
+	if (!schema) return [`${name}: no such tool in the pinned contract`];
+	return schemaErrors(schema, args).map((error) => `${name} ${error}`);
+};
 
 export const USER = "11111111-1111-4111-8111-111111111111";
 export const CONV = "22222222-2222-4222-8222-222222222222";
@@ -700,6 +715,19 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			}
 			const { name, arguments: args } = body.params;
 			mcpCalls.push({ name, args });
+			// The server refuses a call its tool's schema does not take (Mastra validates every input): so does this one.
+			const off = offContract(name, args ?? {});
+			if (off.length) {
+				contractViolations.push(...off);
+				return Response.json(
+					{
+						jsonrpc: "2.0",
+						id: body.id,
+						result: { content: [{ type: "text", text: `Tool validation failed: ${off.join("; ")}` }], isError: true },
+					},
+					{ headers: session },
+				);
+			}
 			const fallback = mcpDefault(name, args);
 			const answer = opts.mcpCall?.(name, args) ?? {
 				content: [{ type: "text", text: typeof fallback === "string" ? fallback : JSON.stringify(fallback) }],

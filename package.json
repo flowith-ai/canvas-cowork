@@ -1,6 +1,6 @@
 {
   "name": "@flowith/canvas-cowork",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "description": "Flowith in your agent: the canvas-cowork skill, the per-host Flowith plugins, and the fallback CLI.",
   "license": "MIT",
   "repository": "github:flowith-ai/canvas-cowork",
@@ -25,7 +25,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "check": "tsc --noEmit && biome ci . && node hosts/generate.ts --check && node scripts/build.ts --check && bun run test",
+    "check": "tsc --noEmit && biome ci . && node hosts/generate.ts --check && node scripts/build.ts --check && node scripts/mcp-contract.ts && bun run test",
     "generate": "node hosts/generate.ts",
     "build": "node scripts/build.ts",
     "canary": "node canary/agent-connect.ts"

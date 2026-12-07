@@ -1303,7 +1303,8 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
-MODELS      models [image|video|text|audio] · models <id>
+MODELS      models [image|video|text|audio] [--canvas c]   price, and whether your credits pay (list_models)
+            models <id>   one model's full limits
 FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
             canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
             here with <<<<<<< markers until resolved
@@ -3070,6 +3071,7 @@ var READ_TOOLS = /* @__PURE__ */ new Set([
   "view_canvas",
   "read_selection",
   "credits",
+  "list_models",
   "quote_plan",
   "get_task"
 ]);
@@ -3084,7 +3086,7 @@ async function hosted(a, use) {
   const agent = agentName(a);
   const client = new McpClient(ctx.api, url, { agent, name: agentDisplayName(agent), version: VERSION });
   await client.initialize();
-  let listed2;
+  let listed3;
   const h = {
     ctx,
     instructions: client.instructions,
@@ -3093,8 +3095,8 @@ async function hosted(a, use) {
       return answerOf2(await client.callTool(name, args, timeoutMs));
     },
     tools: async () => {
-      listed2 ??= await client.listTools();
-      return listed2;
+      listed3 ??= await client.listTools();
+      return listed3;
     }
   };
   try {
@@ -4030,24 +4032,83 @@ async function waitCards(a, h, names, seconds) {
 
 // scripts/commands/models.ts
 init_http();
+var KINDS = ["image", "video", "text", "audio"];
+var isKind = (word) => KINDS.includes(word);
+var round = (n) => n >= 10 ? Math.round(n) : Math.round(n * 100) / 100;
+var priceOf = (price) => {
+  if (!price) return "-";
+  if (price.per === "1k_tokens")
+    return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== void 0 ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
+  return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
+};
+var verdictOf = (m) => m.payable === true ? "pays" : m.payable === false ? `not now${m.reason ? ` (${m.reason})` : ""}` : "?";
+async function listed2(a, kind) {
+  const ctx = await context(a).catch(() => null);
+  if (!ctx || !mcpUrlFor(ctx.site)) return void 0;
+  return hosted(a, async (h) => {
+    if (!await takes(h, "list_models")) return void 0;
+    const canvasId = flag(a, "canvas") ? (await canvasOf(h.ctx, a)).id : void 0;
+    const answer = await h.call("list_models", { ...kind ? { kind } : {}, ...canvasId ? { canvasId } : {} });
+    if (answer.isError) throw new CliError(messageOf(answer.answer) ?? "list_models refused.", "ERROR");
+    return answer.answer;
+  });
+}
 async function cmdModels(a) {
+  const kind = a.pos.find(isKind);
+  const id = a.pos.find((p) => !isKind(p));
+  if (!id) {
+    const list = await listed2(a, kind);
+    if (list) return printListed(list, kind);
+  }
   const ctx = await context(a).catch(() => null);
   const catalog = await fetchCatalog(ctx?.session.workerURL ?? workerFor(siteUrl()), { fresh: has(a, "fresh") });
-  const kinds = a.pos[0] && ["image", "video", "text", "audio"].includes(a.pos[0]) ? [a.pos[0]] : ["image", "video", "text", "audio"];
-  const id = a.pos.find((p) => !["image", "video", "text", "audio"].includes(p));
   if (id) {
     const m = catalog[id] ?? Object.entries(catalog).find(([, v]) => v.title?.toLowerCase() === id.toLowerCase())?.[1];
     if (!m) throw new CliError(`No model "${id}".`, "INVALID_MODEL");
     const { logo: _l, icon: _i, descI18n: _d, titleI18n: _t, ...rest2 } = m;
     return out({ id, ...rest2 });
   }
-  if (mode.json) return out(Object.fromEntries(kinds.map((k) => [k, modelsOf(catalog, k).map(([mid]) => mid)])));
+  const kinds = kind ? [kind] : KINDS;
+  const note = ctx ? "This server has no list_models yet: the catalogue's models, without whether your credits pay for each." : "Signed out: the catalogue's models. `login` for whether your credits pay for each.";
+  if (mode.json)
+    return out({
+      models: kinds.flatMap((k) => {
+        const fallback = defaultModel(catalog, k);
+        return modelsOf(catalog, k).map(([mid, m]) => ({
+          kind: k,
+          id: mid,
+          name: m.title ?? mid,
+          ...mid === fallback ? { default: true } : {},
+          payable: null
+        }));
+      }),
+      note
+    });
   for (const k of kinds) {
     console.log(`
-${k.toUpperCase()}  (default: ${defaultModel(catalog, k === "audio" ? "audio" : k)})`);
+${k.toUpperCase()}  (default: ${defaultModel(catalog, k)})`);
     for (const [mid, m] of modelsOf(catalog, k)) console.log(`  ${modelLine(mid, m)}`);
   }
-  console.log("\n`models <id>` for one model's full limits. 1 credit = $0.001.");
+  console.log(`
+${note}
+\`models <id>\` for one model's full limits. 1 credit = $0.001.`);
+}
+function printListed(list, kind) {
+  if (mode.json) return out(list);
+  for (const k of kind ? [kind] : KINDS) {
+    const models = list.models.filter((m) => m.kind === k);
+    if (!models.length) continue;
+    console.log(`
+${k.toUpperCase()}`);
+    for (const m of models)
+      console.log(
+        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}`
+      );
+  }
+  if (list.payer === "team") log("The canvas's team pays.");
+  console.log(`
+${list.note}
+\`models <id>\` for one model's full limits. 1 credit = $0.001.`);
 }
 
 // scripts/commands/on-canvas.ts
@@ -5183,22 +5244,22 @@ function heldLine(held) {
   ].filter(Boolean);
   return `${held.length} conflict${held.length > 1 ? "s" : ""} held here: ${parts.join("; ")}`;
 }
-function roundReport(canvas, url, dir2, round) {
-  const pushed = round.pushed;
+function roundReport(canvas, url, dir2, round2) {
+  const pushed = round2.pushed;
   return {
     canvas: canvas.id,
     url,
     dir: dir2,
-    from: round.base,
-    seq: round.seq,
+    from: round2.base,
+    seq: round2.seq,
     handedBack: pushed ? pushed.changed : 0,
     ...pushed?.merged ? { merged: true } : {},
     ...pushed?.conflicts.length ? { conflicts: pushed.conflicts } : {},
-    took: round.pulled.written,
-    removed: round.pulled.removed,
-    ...round.pulled.kept.length ? { keptHere: round.pulled.kept } : {},
-    ...round.held.length ? { held: round.held } : {},
-    ...round.held.length ? { next: HELD_NEXT } : pushed?.conflicts.length ? {
+    took: round2.pulled.written,
+    removed: round2.pulled.removed,
+    ...round2.pulled.kept.length ? { keptHere: round2.pulled.kept } : {},
+    ...round2.held.length ? { held: round2.held } : {},
+    ...round2.held.length ? { next: HELD_NEXT } : pushed?.conflicts.length ? {
       next: "The folder kept both: the newest at each path, this computer's copy beside it as keptAs. Compare them, keep one, delete the other (or the user picks on the canvas: Folder → Conflict), then sync again."
     } : {}
   };
@@ -5258,10 +5319,10 @@ async function cmdSync(a) {
   mkdirSync8(dir2, { recursive: true });
   await layFlowith(ctx.api, dir2, canvas.id);
   if (!has(a, "watch")) {
-    const { round } = await syncRound(ctx.api, dir2, state, { agent, message });
-    const line = heldLine(round.held);
+    const { round: round2 } = await syncRound(ctx.api, dir2, state, { agent, message });
+    const line = heldLine(round2.held);
     if (line) log(line);
-    return out(roundReport(canvas, url, dir2, round));
+    return out(roundReport(canvas, url, dir2, round2));
   }
   const every = (num(a, "every") ?? WATCH_EVERY_S) * 1e3;
   if (!(every >= 2e3)) throw new CliError("--every takes seconds, at least 2.", "INVALID_PARAM");

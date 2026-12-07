@@ -5,7 +5,7 @@
       "url": "https://flowith-creator-agent-preview.fly.dev/mcp",
       "headers": {
         "x-flowith-mcp-client": "workbuddy",
-        "x-flowith-plugin-version": "2.3.3",
+        "x-flowith-plugin-version": "2.3.4",
         "x-flowith-install-source": "workbuddy-mcp-json"
       }
     }

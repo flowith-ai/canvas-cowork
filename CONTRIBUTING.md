@@ -43,7 +43,13 @@ bun run check          # types, lint and format, generated files, the built CLI,
 - A command that makes or changes something on a canvas is a call of Flowith's hosted tools
   (`scripts/commands/hosted.ts`), never a second implementation: what the tools lack is added to them
   (creater-agent's MCP server), and the command follows. Only what happens on this computer (sign-in, `sync`,
-  `shots`, `save`) is the CLI's own.
+  `shots`, `save`) is the CLI's own; `models` is `list_models` once signed in, the catalogue's list before.
+- The hosted tools' inputs are creater-agent's: it publishes its MCP contract (each tool's input schema, list_models'
+  answer, the commit) at `/creator/mcp-contract.json` on every deployment, and
+  `scripts/__tests__/fixtures/mcp-contract.json` pins one copy. The stand-in server refuses any call its tool's pinned
+  schema doesn't take, as the real one does, so a command whose calls drifted fails its test. When the tools change,
+  `node scripts/mcp-contract.ts --pin next-gen` pins what next-gen serves, then `bun run test`; the `contract`
+  workflow compares the pin with next-gen every six hours (`--live`). Never edit the pin by hand: the check fails.
 - Comments say why, in full sentences. A comment that only restates the code is better left out.
 - A user-facing change gets a test: `scripts/__tests__/cli.test.ts` runs the real CLI against `fake-flowith.ts`.
 

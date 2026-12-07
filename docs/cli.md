@@ -53,7 +53,8 @@ would make and their price without making anything. [references/cli.md](../refer
   feed shows them in any open tab.
 - **Credits**: work within your ask-above limit runs at once; above it a command stops with `needs_budget` and the
   price, and runs once you agree (`open_budget`, then `--budget`).
-- **Only what happens on this computer is the CLI's own**: signing in, `sync`, `shots`, `save`, `models`, `spent`.
+- **Only what happens on this computer is the CLI's own**: signing in, `sync`, `shots`, `save`, `spent`. `models` is
+  the hosted `list_models` (price, and whether your credits pay) once you're signed in.
   (`video --draft` is too, until the hosted tools on your site take it.)
 
 ## Signing out

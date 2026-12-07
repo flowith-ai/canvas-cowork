@@ -55,7 +55,7 @@ over anything here.
 The commands below are the same tools with shorter words: each is one or more of their calls (the
 command and the tool are named side by side in the table), so its prices, refusals and results are the
 tool's. What only happens on this computer stays the CLI's own: signing in, `use`, `open`, `shots`,
-`save`, `sync`, `models` and `spent`.
+`save`, `sync` and `spent`.
 
 ## The loop
 
@@ -119,7 +119,8 @@ refusal (`status: "refused"` with the tool's message).
 | Organise | `rename <card\|group> "title"` · `group <cards…> --name "…"` · `ungroup <group>` · `link <from> <to>` / `unlink` · `copy <card>` · `delete <cards…>` | `move`; `write` (references; from); `delete` |
 | Lay out | `move <card> --to x,y \| --right-of c \| --below c` · `arrange <cards…> --as row\|column\|grid` · `arrange <group>` | `layout_canvas` (a script); `write` (a group's layout) |
 | Read | `look [words] [--kind image] [--status running\|failed] [--by codex]` · `read <card…>` · `wait [taskId\|card…]` | `list`, `read`, `get_task` |
-| On this computer | `shots [cards] [--full]` · `save <cards…> --out dir` · `sync <dir> [--watch]` ([folder](folder.md)) · `models [kind]` · `models <id>` · `spent [--since 30m]` · `use` · `open` | — |
+| Models | `models [kind] [--canvas c]`: each model's price and whether your credits pay for it (on a team's canvas, the team's) · `models <id>`: one model's full limits | `list_models`; the catalogue |
+| On this computer | `shots [cards] [--full]` · `save <cards…> --out dir` · `sync <dir> [--watch]` ([folder](folder.md)) · `spent [--since 30m]` · `use` · `open` | — |
 | Account | `credits` · `canvases [words]` · `new "title"` · `rename canvas "title"` · `whoami` · `logout` · `<command> --help` | `credits`, `list_canvases`, `create_canvas`, `rename_canvas` |
 
 `note`, `write`, `rename`, `group`, `ungroup`, `link`, `copy` and `delete` are the canvas folder's own tools, as

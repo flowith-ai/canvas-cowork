@@ -45,7 +45,7 @@ click **Allow** once on flowith.io.
 ### By hand
 
 <!-- generated:install -->
-Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (`npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.3.tgz`, Node 18+), which opens flowith.io: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.
+Paste the line and your agent does the rest. It connects through Flowith's CLI in its own shell (`npx -y https://edge.flowith.io/cw/canvas-cowork-2.3.4.tgz`, Node 18+), which opens flowith.io: you click **Allow** once (nothing to click when you copied the line there), and your task is done in the same conversation, with nothing to reload and no new chat. Only an agent on another computer (SSH, no display) shows you a link and a code to type instead.
 
 In the same step it adds Flowith to your app, so the next conversation has its tools. Where the app signs them in on this computer, that sign-in passes by itself for 30 days after you allowed it here:
 
@@ -53,7 +53,7 @@ In the same step it adds Flowith to your app, so the next conversation has its t
 |---|---|
 | Claude Code | `claude plugin marketplace add flowith-ai/canvas-cowork`<br>`claude plugin install flowith@flowith` |
 | Codex | `codex plugin marketplace add flowith-ai/canvas-cowork`<br>`codex plugin add flowith@flowith`<br>`codex mcp login flowith` |
-| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMy4zIiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>and the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
+| Cursor | [Add to Cursor](https://cursor.com/install-mcp?name=flowith&config=eyJ1cmwiOiJodHRwczovL2FnZW50LmZsb3dpdGguaW8vbWNwIiwiaGVhZGVycyI6eyJ4LWZsb3dpdGgtbWNwLWNsaWVudCI6ImN1cnNvciIsIngtZmxvd2l0aC1wbHVnaW4tdmVyc2lvbiI6IjIuMy40IiwieC1mbG93aXRoLWluc3RhbGwtc291cmNlIjoiY3Vyc29yLWRlZXBsaW5rIn19)<br>and the skill, into `~/.cursor/skills/flowith` (INSTALL.md) |
 | Antigravity | `agy plugin install https://github.com/flowith-ai/canvas-cowork/tree/main/plugins/antigravity/flowith` |
 | WorkBuddy | the `flowith` entry in `~/.workbuddy/mcp.json` (INSTALL.md)<br>and the skill, into `~/.workbuddy/skills/flowith` (INSTALL.md) |
 | DeepSeek Harness | `npx -y skills add flowith-ai/canvas-cowork -g -a codex -y` (the skill; it keeps using the CLI) |

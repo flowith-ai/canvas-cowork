@@ -43,7 +43,8 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
-MODELS      models [image|video|text|audio] · models <id>
+MODELS      models [image|video|text|audio] [--canvas c]   price, and whether your credits pay (list_models)
+            models <id>   one model's full limits
 FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
             canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
             here with <<<<<<< markers until resolved

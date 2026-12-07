@@ -891,6 +891,41 @@ describe("signing out", () => {
 	});
 });
 
+describe("models", () => {
+	test("signed in: the server's list_models, each model's price and whether the user's credits pay for it", async () => {
+		const f = fake();
+		const all = await f.run("models");
+		expect(all.code).toBe(0);
+		expect(all.json.models.map((m: { kind: string; payable: boolean }) => `${m.kind} ${m.payable}`)).toEqual([
+			"text true",
+			"image true",
+			"video false",
+			"audio true",
+		]);
+		expect(all.json.models[2]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		const video = await f.run("models", "video", "--canvas", CONV);
+		expect(video.json.models.map((m: { id: string }) => m.id)).toEqual(["seedance-2.5-flash"]);
+		expect(callsOf(f, "list_models")).toEqual([{}, { kind: "video", canvasId: CONV }]);
+	});
+	test("a server from before list_models: the catalogue's models, with no verdict", async () => {
+		const f = fake({ mcpOlder: true });
+		const r = await f.run("models", "video");
+		expect(r.code).toBe(0);
+		expect(r.json.models.length).toBeGreaterThan(0);
+		expect(r.json.models.every((m: { kind: string; payable: null }) => m.kind === "video" && m.payable === null)).toBe(
+			true,
+		);
+		expect(r.json.models.find((m: { default?: true }) => m.default)?.id).toBe("seedance-2.5-flash");
+		expect(callsOf(f, "list_models")).toEqual([]);
+	});
+	test("models <id> is one model's full limits, from the catalogue", async () => {
+		const f = fake();
+		const r = await f.run("models", "seedance-2.5-flash");
+		expect(r.json).toMatchObject({ id: "seedance-2.5-flash" });
+		expect(callsOf(f, "list_models")).toEqual([]);
+	});
+});
+
 // Last: every call any command above made passes its tool's input schema in the pinned contract (scripts/mcp-contract.ts),
 // as the hosted server checks it. A failure names the tool, the field and why.
 test("every call the commands made passes its tool's schema in the pinned MCP contract", () => {

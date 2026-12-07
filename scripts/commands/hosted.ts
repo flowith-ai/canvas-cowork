@@ -42,6 +42,7 @@ const READ_TOOLS = new Set([
 	"view_canvas",
 	"read_selection",
 	"credits",
+	"list_models",
 	"quote_plan",
 	"get_task",
 ]);

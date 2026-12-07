@@ -3,6 +3,23 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.4 — 2026-12-07
+
+One list of models, the server's. Agents guessed model ids (`__catalog__` probes) and learned a model was beyond the
+user's credits only after it said "generating" (agent health 12-07). Flowith's hosted tools now have `list_models`:
+each model's id, tier, price and whether the user's credits pay for it now, the verdict a call of it gets. The CLI's
+calls are checked against the tools' published contract, so a command and the tool it calls can't drift apart.
+
+- **Changed:** `models [kind]` is `list_models` once you're signed in: each model's price, tier and `payable` (with
+  `reason` when not); `--canvas` asks for a team's canvas, which its team pays for. `--json` prints the tool's answer
+  (`{models, payer?, note}`). Signed out, or on a server from before `list_models`, it lists the catalogue as before,
+  in the same shape with `payable: null`. `models <id>` is still one model's full limits from the catalogue.
+- **Added:** creater-agent publishes its MCP contract (each tool's input schema for both audiences, `list_models`'
+  answer, the commit) at `/creator/mcp-contract.json`; `scripts/__tests__/fixtures/mcp-contract.json` pins it, the
+  tests refuse any call a command makes that its tool's pinned schema doesn't take, `bun run check` and CI check the
+  pin is whole, and the `contract` workflow compares it with next-gen every six hours
+  (`node scripts/mcp-contract.ts --pin next-gen` to pin again).
+
 ## 2.3.3 — 2026-12-03
 
 One way to do each thing. The CLI made and changed cards with code of its own (the canvas's routes, its own placement,

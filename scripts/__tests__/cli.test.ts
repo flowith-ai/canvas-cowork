@@ -7,7 +7,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONV, NEW_CONV, approveLogin, cliCommand, fakeFlowith, ids } from "./fake-flowith.ts";
+import { CONV, NEW_CONV, approveLogin, cliCommand, contractViolations, fakeFlowith, ids } from "./fake-flowith.ts";
 
 const ref = (id: string) => id.slice(0, 8);
 const fakes: Array<{ stop: () => void }> = [];
@@ -141,9 +141,9 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		expect(asked.json.cards).toEqual([
 			{ status: "needs_budget", credits: 400, message: "This costs 400 credits: ask the user." },
 		]);
-		const agreed = await f.run("image", "one", "--budget", "b-1");
+		const agreed = await f.run("image", "one", "--budget", "budget_0123456789abcdef");
 		expect(agreed.code).toBe(0);
-		expect(callsOf(f, "generate_image").at(-1)).toMatchObject({ budgetId: "b-1" });
+		expect(callsOf(f, "generate_image").at(-1)).toMatchObject({ budgetId: "budget_0123456789abcdef" });
 	});
 
 	test("a tool's refusal is its message alone, and exits 1", async () => {
@@ -692,11 +692,12 @@ describe("Flowith's hosted tools from the shell", () => {
 				content: [{ type: "text", text: JSON.stringify({ status: "done", name, args }) }],
 			}),
 		});
-		const called = await f.runWith({ env: hosted(f) }, "call", "generate_image", '{"prompt":"an autumn latte"}');
+		const latte = { canvasId: CONV, title: "Latte", prompt: "an autumn latte" };
+		const called = await f.runWith({ env: hosted(f) }, "call", "generate_image", JSON.stringify(latte));
 		expect(called.code).toBe(0);
 		expect(called.json).toEqual({
 			tool: "generate_image",
-			answer: { status: "done", name: "generate_image", args: { prompt: "an autumn latte" } },
+			answer: { status: "done", name: "generate_image", args: latte },
 		});
 		expect((await f.runWith({ env: hosted(f) }, "call", "generate_image", "not json")).json.error).toBe(
 			"INVALID_PARAM",
@@ -765,7 +766,7 @@ describe("Flowith's hosted tools from the shell", () => {
 		const refused = await f.runWith({ env: hosted(f) }, "call", "list_canvases");
 		expect(refused.code).toBe(1);
 		expect(refused.json).toMatchObject({ isError: true, answer: "Out of credits." });
-		const seen = await f.runWith({ env: hosted(f) }, "call", "generate_image", "{}");
+		const seen = await f.runWith({ env: hosted(f) }, "call", "view_canvas", JSON.stringify({ canvasId: CONV }));
 		expect(readFileSync(seen.json.pictures[0], "utf8")).toBe("png");
 	});
 });
@@ -888,4 +889,45 @@ describe("signing out", () => {
 		expect(r.json.error).toBe("NOT_LOGGED_IN");
 		expect(f.requests.some((q) => q.path.startsWith("/rest/v1/flow_node"))).toBe(false);
 	});
+});
+
+describe("models", () => {
+	test("signed in: the server's list_models, each model's price and whether the user's credits pay for it", async () => {
+		const f = fake();
+		const all = await f.run("models");
+		expect(all.code).toBe(0);
+		expect(all.json.models.map((m: { kind: string; payable: boolean }) => `${m.kind} ${m.payable}`)).toEqual([
+			"text true",
+			"image true",
+			"video false",
+			"audio true",
+		]);
+		expect(all.json.models[2]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		const video = await f.run("models", "video", "--canvas", CONV);
+		expect(video.json.models.map((m: { id: string }) => m.id)).toEqual(["seedance-2.5-flash"]);
+		expect(callsOf(f, "list_models")).toEqual([{}, { kind: "video", canvasId: CONV }]);
+	});
+	test("a server from before list_models: the catalogue's models, with no verdict", async () => {
+		const f = fake({ mcpOlder: true });
+		const r = await f.run("models", "video");
+		expect(r.code).toBe(0);
+		expect(r.json.models.length).toBeGreaterThan(0);
+		expect(r.json.models.every((m: { kind: string; payable: null }) => m.kind === "video" && m.payable === null)).toBe(
+			true,
+		);
+		expect(r.json.models.find((m: { default?: true }) => m.default)?.id).toBe("seedance-2.5-flash");
+		expect(callsOf(f, "list_models")).toEqual([]);
+	});
+	test("models <id> is one model's full limits, from the catalogue", async () => {
+		const f = fake();
+		const r = await f.run("models", "seedance-2.5-flash");
+		expect(r.json).toMatchObject({ id: "seedance-2.5-flash" });
+		expect(callsOf(f, "list_models")).toEqual([]);
+	});
+});
+
+// Last: every call any command above made passes its tool's input schema in the pinned contract (scripts/mcp-contract.ts),
+// as the hosted server checks it. A failure names the tool, the field and why.
+test("every call the commands made passes its tool's schema in the pinned MCP contract", () => {
+	expect(contractViolations).toEqual([]);
 });

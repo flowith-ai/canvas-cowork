@@ -1,32 +1,120 @@
-/** The models the canvas offers, live from its catalogue. */
+/**
+ * The models there are. Signed in: the hosted `list_models`, the server's own list (each model's price and whether the
+ * user's credits pay for it, the verdict a call of it gets); signed out, or a server from before it: the canvas's
+ * catalogue, with no verdict. `models <id>` is one model's full limits from the catalogue (ratios, sizes, durations).
+ */
 
-import { type Args, has } from "../cli/args.ts";
-import { context } from "../cli/context.ts";
-import { mode, out } from "../cli/output.ts";
+import { type Args, flag, has } from "../cli/args.ts";
+import { canvasOf, context } from "../cli/context.ts";
+import { log, mode, out } from "../cli/output.ts";
 import { defaultModel, fetchCatalog, type Kind, modelLine, modelsOf } from "../lib/catalog.ts";
 import { CliError } from "../lib/http.ts";
-import { siteUrl, workerFor } from "../lib/session.ts";
+import { mcpUrlFor, siteUrl, workerFor } from "../lib/session.ts";
+import { hosted, messageOf, takes } from "./hosted.ts";
+
+const KINDS: Kind[] = ["image", "video", "text", "audio"];
+const isKind = (word: string): word is Kind => (KINDS as string[]).includes(word);
+
+/** One model as list_models answers it (creater-agent creator-mcp-models.ts, pinned in the MCP contract). */
+interface ListedModel {
+	kind: Kind;
+	id: string;
+	name: string;
+	tier?: "advanced" | "standard";
+	tools: string[];
+	modes?: string[];
+	default?: true;
+	price?:
+		| { per: "1k_tokens"; input: number; output: number; callAtMost?: number }
+		| { per: "image" | "second"; credits: number; estimated?: true };
+	payable: boolean | null;
+	reason?: string;
+}
+
+interface ModelList {
+	models: ListedModel[];
+	payer?: "self" | "team";
+	note: string;
+}
+
+const round = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 100) / 100);
+
+const priceOf = (price: ListedModel["price"]) => {
+	if (!price) return "-";
+	if (price.per === "1k_tokens")
+		return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== undefined ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
+	return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
+};
+
+const verdictOf = (m: ListedModel) =>
+	m.payable === true ? "pays" : m.payable === false ? `not now${m.reason ? ` (${m.reason})` : ""}` : "?";
+
+/** list_models' answer under this login, or undefined where there is none (signed out, no hosted tools, an older server). */
+async function listed(a: Args, kind: Kind | undefined): Promise<ModelList | undefined> {
+	const ctx = await context(a).catch(() => null);
+	if (!ctx || !mcpUrlFor(ctx.site)) return undefined;
+	return hosted(a, async (h) => {
+		if (!(await takes(h, "list_models"))) return undefined;
+		// A team's canvas is paid by its team: --canvas asks about that canvas's payer; none, the user's own credits.
+		const canvasId = flag(a, "canvas") ? (await canvasOf(h.ctx, a)).id : undefined;
+		const answer = await h.call("list_models", { ...(kind ? { kind } : {}), ...(canvasId ? { canvasId } : {}) });
+		if (answer.isError) throw new CliError(messageOf(answer.answer) ?? "list_models refused.", "ERROR");
+		return answer.answer as ModelList;
+	});
+}
 
 export async function cmdModels(a: Args) {
+	const kind = a.pos.find(isKind);
+	const id = a.pos.find((p) => !isKind(p));
+	if (!id) {
+		const list = await listed(a, kind);
+		if (list) return printListed(list, kind);
+	}
 	const ctx = await context(a).catch(() => null);
 	// Not logged in: the worker the site's pages use (FLOWITH_URL, else the default site).
 	const catalog = await fetchCatalog(ctx?.session.workerURL ?? workerFor(siteUrl()), { fresh: has(a, "fresh") });
-	const kinds = (
-		a.pos[0] && ["image", "video", "text", "audio"].includes(a.pos[0])
-			? [a.pos[0]]
-			: ["image", "video", "text", "audio"]
-	) as Kind[];
-	const id = a.pos.find((p) => !["image", "video", "text", "audio"].includes(p));
 	if (id) {
 		const m = catalog[id] ?? Object.entries(catalog).find(([, v]) => v.title?.toLowerCase() === id.toLowerCase())?.[1];
 		if (!m) throw new CliError(`No model "${id}".`, "INVALID_MODEL");
 		const { logo: _l, icon: _i, descI18n: _d, titleI18n: _t, ...rest } = m as Record<string, unknown>;
 		return out({ id, ...rest });
 	}
-	if (mode.json) return out(Object.fromEntries(kinds.map((k) => [k, modelsOf(catalog, k).map(([mid]) => mid)])));
+	const kinds = kind ? [kind] : KINDS;
+	const note = ctx
+		? "This server has no list_models yet: the catalogue's models, without whether your credits pay for each."
+		: "Signed out: the catalogue's models. `login` for whether your credits pay for each.";
+	if (mode.json)
+		return out({
+			models: kinds.flatMap((k) => {
+				const fallback = defaultModel(catalog, k);
+				return modelsOf(catalog, k).map(([mid, m]) => ({
+					kind: k,
+					id: mid,
+					name: m.title ?? mid,
+					...(mid === fallback ? { default: true } : {}),
+					payable: null,
+				}));
+			}),
+			note,
+		});
 	for (const k of kinds) {
-		console.log(`\n${k.toUpperCase()}  (default: ${defaultModel(catalog, k === "audio" ? "audio" : k)})`);
+		console.log(`\n${k.toUpperCase()}  (default: ${defaultModel(catalog, k)})`);
 		for (const [mid, m] of modelsOf(catalog, k)) console.log(`  ${modelLine(mid, m)}`);
 	}
-	console.log("\n`models <id>` for one model's full limits. 1 credit = $0.001.");
+	console.log(`\n${note}\n\`models <id>\` for one model's full limits. 1 credit = $0.001.`);
+}
+
+function printListed(list: ModelList, kind: Kind | undefined) {
+	if (mode.json) return out(list);
+	for (const k of kind ? [kind] : KINDS) {
+		const models = list.models.filter((m) => m.kind === k);
+		if (!models.length) continue;
+		console.log(`\n${k.toUpperCase()}`);
+		for (const m of models)
+			console.log(
+				`  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}`,
+			);
+	}
+	if (list.payer === "team") log("The canvas's team pays.");
+	console.log(`\n${list.note}\n\`models <id>\` for one model's full limits. 1 credit = $0.001.`);
 }

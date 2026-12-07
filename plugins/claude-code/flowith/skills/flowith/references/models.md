@@ -1,9 +1,10 @@
 # Which model for what
 
-The live list is the canvas's own catalogue (the same one its model picker shows): the generation tools'
-descriptions name the models they take, and the CLI's `cw models [image|video|text|audio]` lists
-ratios, sizes, durations, reference limits and approximate credits (`cw models <id>` for one model's full
-limits). Every value you pass is checked against it, and a wrong one answers with the allowed list.
+The live list is Flowith's `list_models` tool (CLI: `cw models [image|video|text|audio]`): each model's id, tier,
+price and whether the user's credits pay for it right now (`payable`, the same verdict a call of it gets; `reason`
+when not). Pick from it rather than guessing an id. `cw models <id>` gives one model's full limits from the canvas's
+catalogue (ratios, sizes, durations, reference limits). Every value you pass is checked, and a wrong one answers with
+the allowed list.
 Prices below are what the canvas actually charged in tests, in credits (1 credit = $0.001), 2026-11;
 `credits` (`cw spent`) shows yours. "advanced" models (tier t1) need paid credits; free / trial credits cover only
 the others.

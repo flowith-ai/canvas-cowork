@@ -8,7 +8,9 @@ import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { b64url, openWith, sealWith } from "../lib/realtime.ts";
+import { pinnedContract } from "../mcp-contract.ts";
 import { type CardFile, type CardOp, fakeFolder } from "./fake-folder.ts";
+import { schemaErrors } from "./json-schema.ts";
 
 /**
  * The runtime the real CLI runs under in these tests: Bun by default, `CW_TEST_RUNTIME=node` for Node
@@ -26,6 +28,25 @@ export const RUNTIME_NODE = Number(
 );
 /** Whether the runtime watches a folder with everything in it (`sync --watch`): on Linux, Node 20 and later, and Bun. */
 export const WATCHES_FOLDERS = process.platform !== "linux" || RUNTIME === "bun" || RUNTIME_NODE >= 20;
+
+/**
+ * The hosted tools' input schemas as the pinned contract gives them (scripts/mcp-contract.ts): every call a command
+ * makes is checked against its tool's, as the server checks it, and what fails is kept here (each test file's last
+ * test asserts none).
+ */
+const contract = pinnedContract();
+const contractTools = new Map(contract.audiences.user.tools.map((tool) => [tool.name, tool.inputSchema]));
+export const contractViolations: string[] = [];
+const offContract = (name: string, args: unknown) => {
+	const schema = contractTools.get(name);
+	if (!schema) return [`${name}: no such tool in the pinned contract`];
+	return schemaErrors(schema, args).map((error) => `${name} ${error}`);
+};
+/** A stand-in answer of a tool whose answer the contract gives (list_models): checked as the CLI's reading of it. */
+const offAnswer = (name: string, answer: unknown) => {
+	const schema = contract.outputs[name];
+	return schema ? schemaErrors(schema, answer).map((error) => `${name} answer ${error}`) : [];
+};
 
 export const USER = "11111111-1111-4111-8111-111111111111";
 export const CONV = "22222222-2222-4222-8222-222222222222";
@@ -288,6 +309,8 @@ export interface FakeOptions {
 	mcpNewer?: boolean;
 	/** Answers the next tools/call with 401 this many times (an access token that expired meanwhile). */
 	mcpExpired?: number;
+	/** The hosted server is from before list_models (`models` reads the catalogue instead). */
+	mcpOlder?: boolean;
 	/**
 	 * How a generation submit is answered: ok; an HTTP refusal; the gateway giving up on the worker (504); or the
 	 * connection breaking off mid-answer (the CLI sees a network error).
@@ -635,6 +658,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		].map((name) => tool(name)),
 		tool("generate_video", { prompt: { type: "string" }, ...(opts.mcpNewer ? { draft: { type: "boolean" } } : {}) }),
 		...(opts.mcpNewer ? [tool("rename_canvas")] : []),
+		...(opts.mcpOlder ? [] : [tool("list_models", { kind: { type: "string" }, canvasId: { type: "string" } }, true)]),
 	];
 	/** Every tools/call, in order. */
 	const mcpCalls: Array<{ name: string; args: Record<string, any> }> = [];
@@ -673,6 +697,52 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 				credits: 5,
 				next: "Call get_task.",
 			};
+		if (name === "list_models")
+			return {
+				models: [
+					{
+						kind: "text",
+						id: "gemini-3.8-flash",
+						name: "Gemini 3.8 Flash",
+						tier: "standard",
+						tools: ["generate_text"],
+						price: { per: "1k_tokens", input: 0.3, output: 2.5, callAtMost: 12 },
+						payable: true,
+					},
+					{
+						kind: "image",
+						id: "dola-seedream-5-5-261028",
+						name: "Seedream 5.5",
+						tier: "standard",
+						tools: ["generate_image", "edit_image"],
+						default: true,
+						price: { per: "image", credits: 21 },
+						payable: true,
+					},
+					{
+						kind: "video",
+						id: "seedance-2.5-flash",
+						name: "Seedance 2.5 Flash",
+						tier: "advanced",
+						tools: ["generate_video"],
+						modes: ["text", "first_frame"],
+						default: true,
+						price: { per: "second", credits: 40, estimated: true },
+						payable: false,
+						reason: "needs_paid_credits",
+					},
+					{
+						kind: "audio",
+						id: "seed-audio-1.5",
+						name: "Seed Audio 1.5",
+						tools: ["generate_audio"],
+						default: true,
+						price: { per: "second", credits: 1 },
+						payable: true,
+					},
+				].filter((m) => !args.kind || m.kind === args.kind),
+				note: "payable is the verdict a call of the model gets now (stand-in).",
+			};
 		if (name === "list" || name === "read") return `${name} of ${args.path ?? "the canvas"} (stand-in)`;
 		return { status: "done", tool: name, arguments: args };
 	};
@@ -700,7 +770,21 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			}
 			const { name, arguments: args } = body.params;
 			mcpCalls.push({ name, args });
+			// The server refuses a call its tool's schema does not take (Mastra validates every input): so does this one.
+			const off = offContract(name, args ?? {});
+			if (off.length) {
+				contractViolations.push(...off);
+				return Response.json(
+					{
+						jsonrpc: "2.0",
+						id: body.id,
+						result: { content: [{ type: "text", text: `Tool validation failed: ${off.join("; ")}` }], isError: true },
+					},
+					{ headers: session },
+				);
+			}
 			const fallback = mcpDefault(name, args);
+			contractViolations.push(...offAnswer(name, fallback));
 			const answer = opts.mcpCall?.(name, args) ?? {
 				content: [{ type: "text", text: typeof fallback === "string" ? fallback : JSON.stringify(fallback) }],
 			};

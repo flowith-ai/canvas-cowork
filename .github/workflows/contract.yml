@@ -1,0 +1,35 @@
+# The pinned MCP contract (scripts/__tests__/fixtures/mcp-contract.json) against what a Flowith deployment serves now:
+# creater-agent publishes it at /creator/mcp-contract.json, from the same code that serves /mcp. Red means a tool's input
+# or list_models' answer changed since the pin: run `node scripts/mcp-contract.ts --pin next-gen`, then `bun run test`
+# (a command whose calls no longer pass fails there), and open a pull request with both.
+name: contract
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      site:
+        description: "next-gen (the pin's source) or flowith"
+        required: false
+        default: next-gen
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: pin matches ${{ inputs.site || 'next-gen' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.18.0
+      - name: The pin is what the deployment serves
+        env:
+          SITE: ${{ inputs.site || 'next-gen' }}
+        run: node scripts/mcp-contract.ts --live "$SITE"

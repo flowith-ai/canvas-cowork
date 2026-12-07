@@ -39,6 +39,8 @@ jobs:
         run: node hosts/generate.ts --check
       - name: The built CLI matches the sources
         run: node scripts/build.ts --check
+      - name: The pinned MCP contract is whole (the tests check every hosted call against it)
+        run: node scripts/mcp-contract.ts
       - name: Tests (Bun)
         run: bun run test
       - name: CLI tests from the sources (Node 22.18, the oldest they run on)

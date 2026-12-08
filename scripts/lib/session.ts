@@ -13,7 +13,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Api, CliError } from "./http.ts";
-import { LoopbackUnavailable, oauthLogin } from "./oauth.ts";
+import { LoopbackUnavailable, OAUTH_WAIT_MS, oauthLogin } from "./oauth.ts";
 
 export const DEFAULT_SITE = "https://flowith.io";
 
@@ -557,17 +557,19 @@ export async function loginWithCode(
 		const params = new URLSearchParams({ cli_nonce: nonce, cli_bot: agent, cli_code: code, cli_key: keys.publicKey });
 		// The production root serves the marketing site; /blank always enters the canvas app.
 		const url = `${site}/blank?${params}`;
+		// As long as the browser login waits: someone on another device opens the link, signs in, types the code and
+		// clicks Allow, which took longer than the 2.5 minutes this was (qi Qi, 12-08: timed out twice).
 		const timer = setTimeout(
 			() =>
 				finish(() =>
 					reject(
 						new CliError(
-							`No answer from the browser within 2.5 minutes. Run \`login\` again and click Allow on the Flowith page.`,
+							`No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 60_000)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
 							"LOGIN_TIMEOUT",
 						),
 					),
 				),
-			150_000,
+			OAUTH_WAIT_MS,
 		);
 		const opened = opts.open !== false && openBrowser(url);
 		log(

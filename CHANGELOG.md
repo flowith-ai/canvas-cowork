@@ -3,6 +3,12 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.5 — 2026-12-08
+
+- **Fixed:** `login --code` waits ten minutes for the answer, as the browser login does, instead of 2.5. Someone
+  signing in on another device (open the link, sign in, type the code, click Allow) timed out twice at 2.5 minutes
+  (qi Qi, 12-08). Flowith's page keeps the link good as long (hypergpt-frontend#2065).
+
 ## 2.3.4 — 2026-12-07
 
 One list of models, the server's. Agents guessed model ids (`__catalog__` probes) and learned a model was beyond the

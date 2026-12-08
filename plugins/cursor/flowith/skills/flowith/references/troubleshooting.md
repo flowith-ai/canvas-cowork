@@ -21,7 +21,7 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 | Code | Meaning | What to do |
 |---|---|---|
 | `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login --agent <your app>` (it opens Flowith; the user clicks Allow if asked) |
-| `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes; 2.5 with a code) | Run `login` again and send your one line again |
+| `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes) | Run `login` again and send your one line again |
 | `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's realtime service, which carries it back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
 | `status: "needs_canvas"` | A step the open canvas runs (selection, focus, layout, card tools), and no canvas open | Open the answer's `handoffUrl` (or `url`) in a browser, wait a few seconds, run the command again |
 | `status: "needs_budget"` / `"over_budget"` | Above the user's ask-above limit, or above the budget passed; nothing was made | Tell the user the price; on a yes, `cw call open_budget '{"credits": …, "label": "…"}'` and run the command again with `--budget <budgetId>` |

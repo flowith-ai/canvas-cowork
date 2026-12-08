@@ -1936,12 +1936,12 @@ async function loginWithCode(agent, log2, opts = {}) {
       () => finish2(
         () => reject(
           new CliError(
-            `No answer from the browser within 2.5 minutes. Run \`login\` again and click Allow on the Flowith page.`,
+            `No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 6e4)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
             "LOGIN_TIMEOUT"
           )
         )
       ),
-      15e4
+      OAUTH_WAIT_MS
     );
     const opened = opts.open !== false && openBrowser(url);
     log2(

@@ -2818,6 +2818,7 @@ init_desk();
 init_http();
 
 // scripts/commands/hosted.ts
+import { createHash as createHash3 } from "node:crypto";
 import { mkdirSync as mkdirSync5, readFileSync as readFileSync6, statSync as statSync3, writeFileSync as writeFileSync5 } from "node:fs";
 import { basename as basename2, join as join5, resolve as resolve3 } from "node:path";
 init_desk();
@@ -3275,10 +3276,12 @@ async function addFile(c, input, dir2 = "", title) {
   if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
   const path = freeName(now, dir2, title ? `${title}${extOf2(own)}` : own);
   if (mode.dryRun) return path;
+  const bytes = readFileSync6(file);
+  const sha2562 = createHash3("sha256").update(bytes).digest("hex");
   const asked = await c.h.call("write", {
     canvasId: c.id,
     path,
-    upload: { fileName: own, contentType: mimeOf(own), sizeBytes: size }
+    upload: { fileName: own, contentType: mimeOf(own), sizeBytes: bytes.byteLength, sha256: sha2562 }
   });
   const ticket = asked.answer;
   if (asked.isError || !ticket?.uploadId || !ticket.uploadUrl)
@@ -3287,7 +3290,7 @@ async function addFile(c, input, dir2 = "", title) {
   const put = await fetch(ticket.uploadUrl, {
     method: "PUT",
     headers: ticket.headers ?? { "Content-Type": mimeOf(own) },
-    body: readFileSync6(file),
+    body: bytes,
     signal: AbortSignal.timeout(6e5)
   }).catch((e) => {
     throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");
@@ -4793,7 +4796,7 @@ init_desk();
 // scripts/lib/folder.ts
 init_desk();
 init_http();
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import {
   existsSync as existsSync4,
   mkdirSync as mkdirSync7,
@@ -4818,7 +4821,7 @@ var BYTES_MAX = 5e8;
 var COMMIT_CHANGES_MAX = 1e3;
 var FOLDER_REQUESTS_AT_ONCE = 6;
 var PATH_MAX = 1024;
-var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
+var sha256 = (bytes) => createHash4("sha256").update(bytes).digest("hex");
 var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
 function asSeen(file, seen) {
   const now = statSync4(file, { throwIfNoEntry: false });

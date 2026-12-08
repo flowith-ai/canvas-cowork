@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "596923b2fd7ccb4c347b5ed78df51755f237a152",
-	"sha256": "2fc166f624a35e20f55b1471f40eff97e79166ea1ff708cc3f757bd87aac526e",
+	"commit": "7456ede441d6b0b1e770337aca09aca609abe99d",
+	"sha256": "153e58246a1c24f8383dcbfb310b66e482679af55d06c53abee7e17787176ac4",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -370,6 +370,11 @@
 										"description": "The file's name, e.g. clip.mp4.",
 										"maxLength": 200,
 										"minLength": 1,
+										"type": "string"
+									},
+									"sha256": {
+										"description": "Its SHA-256 in hex (shasum -a 256, sha256sum): the upload is checked as it arrives and placed faster. The command then sends it; a file that doesn't match is refused.",
+										"pattern": "^[0-9a-fA-F]{64}$",
 										"type": "string"
 									},
 									"sizeBytes": {
@@ -5658,6 +5663,11 @@
 										"description": "The file's name, e.g. clip.mp4.",
 										"maxLength": 200,
 										"minLength": 1,
+										"type": "string"
+									},
+									"sha256": {
+										"description": "Its SHA-256 in hex (shasum -a 256, sha256sum): the upload is checked as it arrives and placed faster. The command then sends it; a file that doesn't match is refused.",
+										"pattern": "^[0-9a-fA-F]{64}$",
 										"type": "string"
 									},
 									"sizeBytes": {

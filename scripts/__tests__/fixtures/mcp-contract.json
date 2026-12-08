@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "43a14a2285afee19aa1d76323f19250ac2efb56e",
-	"sha256": "96ba2bc2d2ca6df8ce037c251fb4af469fd6bafacf36ffccc512f9fae1d868e9",
+	"commit": "5c99f3ebf5cf75b1075dee44274de7a44bfa6d5b",
+	"sha256": "406c55c23966acde2967d3523c7944738c63ef11450f749ccf5afd0cc72dc7fc",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -1188,7 +1188,7 @@
 								"type": "string"
 							},
 							"durationSeconds": {
-								"description": "About how long. The price is estimated from it (from the clip's length with video; 30 seconds when left out).",
+								"description": "How many seconds to make: music, ambience, effects and mixes come out this long unless the prompt places its own [0.0s:…] ranges; a voice-over is as long as its lines; with video, the clip's length. The price is estimated from it (30 seconds when left out).",
 								"maximum": 360,
 								"minimum": 1,
 								"type": "number"
@@ -6556,7 +6556,7 @@
 								"type": "string"
 							},
 							"durationSeconds": {
-								"description": "About how long. The price is estimated from it (from the clip's length with video; 30 seconds when left out).",
+								"description": "How many seconds to make: music, ambience, effects and mixes come out this long unless the prompt places its own [0.0s:…] ranges; a voice-over is as long as its lines; with video, the clip's length. The price is estimated from it (30 seconds when left out).",
 								"maximum": 360,
 								"minimum": 1,
 								"type": "number"

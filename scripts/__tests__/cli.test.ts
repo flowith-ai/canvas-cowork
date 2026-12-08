@@ -102,7 +102,12 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 			{
 				canvasId: CONV,
 				path: "sketch.png",
-				upload: { fileName: "sketch.png", contentType: "image/png", sizeBytes: 8 },
+				upload: {
+					fileName: "sketch.png",
+					contentType: "image/png",
+					sizeBytes: 8,
+					sha256: createHash("sha256").update(png).digest("hex"),
+				},
 			},
 			{ canvasId: CONV, path: "sketch.png", uploadId: "up-1" },
 		]);

@@ -4,6 +4,7 @@
  * calls, with the same answers, prices and credits as a host's own Flowith connection, under this login.
  */
 
+import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { type Args, flag, num } from "../cli/args.ts";
@@ -316,10 +317,14 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 	if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
 	const path = freeName(now, dir, title ? `${title}${extOf(own)}` : own);
 	if (mode.dryRun) return path;
+	// Its sha256 said, the upload is signed with it: R2 checks the bytes as they arrive and keeps it, and the canvas
+	// folder takes it from there instead of reading the file again to hash it (creater-agent#591, flo-workers#1069).
+	const bytes = readFileSync(file);
+	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	const asked = await c.h.call("write", {
 		canvasId: c.id,
 		path,
-		upload: { fileName: own, contentType: mimeOf(own), sizeBytes: size },
+		upload: { fileName: own, contentType: mimeOf(own), sizeBytes: bytes.byteLength, sha256 },
 	});
 	const ticket = asked.answer as { uploadId?: string; uploadUrl?: string; headers?: Record<string, string> } | null;
 	if (asked.isError || !ticket?.uploadId || !ticket.uploadUrl)
@@ -328,7 +333,7 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 	const put = await fetch(ticket.uploadUrl, {
 		method: "PUT",
 		headers: ticket.headers ?? { "Content-Type": mimeOf(own) },
-		body: readFileSync(file),
+		body: bytes,
 		signal: AbortSignal.timeout(600_000),
 	}).catch((e: Error) => {
 		throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");

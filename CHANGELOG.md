@@ -3,6 +3,12 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.6 — 2026-12-08
+
+- **Changed:** `add` sends the file's sha256 with its upload. The upload is signed with it, so R2 checks the bytes as
+  they arrive and keeps the hash, and Flowith takes the file onto the canvas without reading it again to hash it
+  (creater-agent#591, flo-workers#1069). Hosts that upload with `write` say `sha256` in `upload` too (SKILL.md).
+
 ## 2.3.5 — 2026-12-08
 
 - **Fixed:** `login --code` waits ten minutes for the answer, as the browser login does, instead of 2.5. Someone

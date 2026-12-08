@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "5c99f3ebf5cf75b1075dee44274de7a44bfa6d5b",
-	"sha256": "406c55c23966acde2967d3523c7944738c63ef11450f749ccf5afd0cc72dc7fc",
+	"commit": "596923b2fd7ccb4c347b5ed78df51755f237a152",
+	"sha256": "2fc166f624a35e20f55b1471f40eff97e79166ea1ff708cc3f757bd87aac526e",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -5097,7 +5097,8 @@
 									"text",
 									"image",
 									"video",
-									"audio"
+									"audio",
+									"agent"
 								],
 								"type": "string"
 							}
@@ -10705,7 +10706,8 @@
 									"text",
 									"image",
 									"video",
-									"audio"
+									"audio",
+									"agent"
 								],
 								"type": "string"
 							}
@@ -10738,7 +10740,8 @@
 									"text",
 									"image",
 									"video",
-									"audio"
+									"audio",
+									"agent"
 								],
 								"type": "string"
 							},
@@ -10812,6 +10815,9 @@
 							"reason": {
 								"type": "string"
 							},
+							"said": {
+								"type": "string"
+							},
 							"tier": {
 								"enum": [
 									"advanced",
@@ -10824,6 +10830,38 @@
 									"type": "string"
 								},
 								"type": "array"
+							},
+							"unavailable": {
+								"additionalProperties": false,
+								"properties": {
+									"notice": {
+										"type": [
+											"string",
+											"null"
+										]
+									},
+									"until": {
+										"type": [
+											"number",
+											"null"
+										]
+									},
+									"why": {
+										"enum": [
+											"machines",
+											"operators",
+											"refusals",
+											"unknown"
+										],
+										"type": "string"
+									}
+								},
+								"required": [
+									"why",
+									"notice",
+									"until"
+								],
+								"type": "object"
 							}
 						},
 						"required": [

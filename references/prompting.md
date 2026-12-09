@@ -24,11 +24,40 @@ yours. Commands below are the CLI's (`cw`, see [cli](cli.md)); the hosted tools 
   accepted card. For a re-framing ("close-up of her hands") don't add a keep-line, it blocks the change.
 - **Lettering**: exact words in quotes — `招牌写着「橘猫咖啡」` / `a sign reading "ORANGE CAT CAFE"`.
   Seedream 5.5 and GPT Image 2.6 render it verbatim; keep it short.
-- **Stickers / cut-outs**: `--transparent` on Seedream 5.5 (keeps glass, steam and hair), or `cw cutout`
-  on an existing picture.
 - **Consistency across a set**: make one hero picture first, then pass it as `--ref` to every other shot
   ("same girl as @image1, same outfit"). For a character used across many shots, keep a front + side
   reference sheet card and always pass it.
+
+## Pictures: more than words
+
+Image models differ in what they take besides a prompt. `list_models` says what each offers (output formats,
+backgrounds, web search, a mask, a clip or a PDF as context, how many references). A model asked for something it
+doesn't offer is refused, and the answer says which ones do.
+
+- **Transparent assets** (stickers, icons, a product to place, overlays): `background: "transparent"` (`--transparent`)
+  makes the PNG without a background, cleaner than generating on white and cutting it out: glass, hair and smoke keep
+  their edges. Describe only the subject.
+- **An editable SVG** (logos, icons, posters, flat illustrations): `outputFormat: "svg"` (`--format svg`). The card's
+  file is the SVG, its shapes and lettering editable in any vector tool. Slower than a picture, minutes when it starts
+  from references. An existing picture: `card_tool vectorize` (`cw vectorize`; a photo keeps parts as images).
+- **Current facts and real things** (infographics, news, a product's specs, a landmark as it is now):
+  `webSearch: true` (`--web-search`) lets the model look them up and find pictures before it draws. Name what to
+  look up.
+- **A clip or a document as context**: `videoContext` (a video card, `--video <clip>`) for a poster, thumbnail or key
+  art from a clip; `pdfContext` (a PDF in the canvas folder, `--pdf <file>`) for a one-pager, cover or infographic from
+  a document. Say what to take from it.
+- **A precise edit**: `edit_image` with `mask` (`cw edit <card> "…" --mask mask.png`): a PNG of the first source's
+  pixel size, white where it may change, black where it must stay. Make the mask in code (a box, an ellipse, a shape
+  from a layer's alpha) instead of describing where; the prompt says only what goes in the white.
+- **Layers**: `card_tool layers` (`cw layers <card>`) splits a picture into 3–6 transparent layers, kept on one new
+  card whose picture is them flattened (the user can move, hide and reorder them on the canvas). Its layers are files
+  you can fetch (`read` gives each one's address and placement; CLI: `cw save <card> --layers`): move, swap or restyle
+  one, recompose in code and add the result, or make a replacement layer with `--transparent`.
+- **Cut out named things**: `card_tool segment` with `objects` (`cw cutout <card> "the cat" "the hat"`), one
+  transparent card per thing, up to 4. `remove-background` (`cw cutout <card>`) keeps the main subject.
+- **Upscale that redraws detail**: `upscale_image` with an upscale `model` (`cw upscale <card> --model … --to 4k`),
+  such as `nano-banana-3-upsample` at 2K, 4K or 8K (8K from a picture of 2K or more): it keeps the composition and
+  redraws fine detail, where a plain upscaler only enlarges. `list_models` lists the upscale models and their sizes.
 
 ## Clips
 

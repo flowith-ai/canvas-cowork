@@ -125,7 +125,7 @@ const GLOBAL_FLAGS = new Set([
 
 const PLACEMENT = "title near group into";
 
-const IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
+const IMAGE_FLAGS = `model ratio size quality n ref transparent background format web-search video pdf ${PLACEMENT}`;
 
 /** What `vary` and `retry` change of the card they make again. */
 const AGAIN_FLAGS = "model ratio n title group into";
@@ -142,14 +142,14 @@ const COMMAND_FLAGS: Record<string, string> = {
 	shots: "last full out",
 	save: "out layers",
 	image: IMAGE_FLAGS,
-	edit: IMAGE_FLAGS,
+	edit: `${IMAGE_FLAGS} mask`,
 	vary: AGAIN_FLAGS,
 	retry: AGAIN_FLAGS,
 	video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
 	text: `model ref system title group into`,
 	speech: "voice for duration title",
 	music: "lyrics duration for instrumental vocals title",
-	upscale: "to",
+	upscale: "to model",
 	expand: "ratio",
 	add: "title group into",
 	note: "file title group into",

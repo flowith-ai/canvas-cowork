@@ -630,6 +630,34 @@ export async function push(
 	return { pushed, sent, held };
 }
 
+/**
+ * One file from this computer put in the canvas folder at `path` (a free one: refused if something is there), as a
+ * `sync` round hands one back: its bytes stored, then one commit on the folder's latest version. For files the hosted
+ * `write { upload }` doesn't take (a PDF a tool reads from the folder); the folder's version it made.
+ */
+export async function putFile(
+	api: Api,
+	canvasId: string,
+	path: string,
+	bytes: Uint8Array,
+	opts: { agent: string; message?: string },
+): Promise<number | null> {
+	const hash = sha256(bytes);
+	await worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 300_000 });
+	const head = await folderHead(api, canvasId);
+	const answer = await worker<{ seq: number | null }>(api, `${base(canvasId)}/commit`, {
+		json: {
+			base: head?.seq ?? null,
+			agent: opts.agent,
+			...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
+			clash: "refuse",
+			changes: [{ path, hash, size: bytes.byteLength }],
+		},
+		timeoutMs: 120_000,
+	});
+	return answer.seq ?? null;
+}
+
 /** The agent name the folder takes (`^[a-z0-9][a-z0-9-]{0,39}$`): what this computer's agent is called, made to fit. */
 export function folderAgent(name: string): string {
 	const fitted = name

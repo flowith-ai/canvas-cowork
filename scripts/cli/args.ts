@@ -14,6 +14,7 @@ export const BOOLEAN_FLAGS = new Set([
 	"audio",
 	"draft",
 	"transparent",
+	"web-search",
 	"no-open",
 	"code",
 	"open",

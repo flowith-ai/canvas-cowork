@@ -11,6 +11,7 @@ import { type Args, flag, num } from "../cli/args.ts";
 import { canvasOf, context, type Ctx } from "../cli/context.ts";
 import { agentName, log, mode, out } from "../cli/output.ts";
 import { canvasUrl } from "../lib/desk.ts";
+import { folderAgent, putFile } from "../lib/folder.ts";
 import { type FolderNow, folderNow, freeName, pathOf } from "../lib/folder-cards.ts";
 import { CliError, guardWrite } from "../lib/http.ts";
 import { type McpCallResult, McpClient, type McpTool } from "../lib/mcp.ts";
@@ -353,6 +354,24 @@ const isFile = (input: string) => {
 		return false;
 	}
 };
+
+/**
+ * A file in the canvas folder a tool reads (a PDF as context): a file on this computer is put in the folder first, at
+ * its own name (a free one), as `sync` would hand it back; anything else is a path or card already there.
+ */
+export async function folderFileOf(c: Canvas, input: string, agent: string): Promise<string> {
+	if (!isFile(input)) return c.path(input);
+	const file = resolve(input);
+	const path = freeName(await c.now(), "", basename(file));
+	if (mode.dryRun) return path;
+	log(`Putting ${basename(file)} in the canvas folder…`);
+	await putFile(c.h.ctx.api, c.id, path, new Uint8Array(readFileSync(file)), {
+		agent: folderAgent(agent === "other" ? "local" : agent),
+		message: `${basename(file)}, for a tool to read`,
+	});
+	await c.now(true);
+	return path;
+}
 
 /** Card inputs (--ref, --first…): cards on the canvas by name, or files here and URLs, added to the canvas first. */
 export async function cardsOf(c: Canvas, inputs: string[]): Promise<string[]> {

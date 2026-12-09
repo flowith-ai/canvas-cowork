@@ -58,8 +58,28 @@ With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It
 2. Scenes from the product, product kept exact:
    `cw image "@image1 放在大理石台面上，晨光，留白在左侧" "@image1 被一只手拿着，户外逆光" --ref <product> --group "产品场景"`
 3. Formats *(CLI)*: `cw expand <ref> --ratio 9:16`, `--ratio 4:5`, `--ratio 16:9`.
-4. Cut-out for the store *(CLI)*: `cw cutout <ref>`; sharper print: `cw upscale <ref> --to 4k`.
+4. Cut-out for the store *(CLI)*: `cw cutout <ref>` (or the product made transparent from the start: `--transparent`);
+   sharper print: `cw upscale <ref> --to 4k`.
 5. A 5-second product clip: `cw video "镜头缓慢环绕 @image1，柔和反光" --ref <best scene> --duration 5`.
+
+## Design assets you can take apart
+
+Which model offers what is `list_models`' answer ([prompting](prompting.md#pictures-more-than-words)); pass one that
+does with `--model`.
+
+1. A logo or icon as an editable vector: `cw image "flat logo: an orange cat in a circle, two colours" --format svg`.
+   An existing picture: `cw vectorize <card>`.
+2. Stickers and assets with no background, made that way: `cw image "the cat waving" "the cat asleep" --transparent
+   --ref <logo> --group "贴纸"`.
+3. A poster or infographic on current facts: `cw image "an infographic of …, with the latest figures" --web-search
+   --ratio 3:4`; from a clip or a document: `--video <clip>` (key art, a thumbnail) or `--pdf report.pdf` (a one-pager).
+4. Change one region only: draw `mask.png` in code (the poster's pixel size; white where it changes, black elsewhere),
+   then `cw edit <poster> "a red SALE badge" --mask mask.png`.
+5. Rework the layout: `cw layers <poster>` makes one card that keeps its layers; `cw save <it> --layers --out ./poster`
+   downloads them with `layers.json` (where each sits). Move, swap or restyle layers in code (a new one with
+   `--transparent`), composite them in order, then `cw add ./poster/final.png --title "海报 v2"`.
+6. Pieces of a photo: `cw cutout <card> "the bottle" "the glass"` (one transparent card each); sharper print with a
+   detail-redraw model: `cw upscale <card> --model nano-banana-3-upsample --to 4k`.
 
 ## The same character everywhere
 

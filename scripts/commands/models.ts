@@ -16,7 +16,7 @@ const KINDS: Kind[] = ["image", "video", "text", "audio"];
 const isKind = (word: string): word is Kind => (KINDS as string[]).includes(word);
 
 /** One model as list_models answers it (creater-agent creator-mcp-models.ts, pinned in the MCP contract). */
-interface ListedModel {
+export interface ListedModel {
 	kind: Kind;
 	id: string;
 	name: string;
@@ -29,6 +29,14 @@ interface ListedModel {
 		| { per: "image" | "second"; credits: number; estimated?: true };
 	payable: boolean | null;
 	reason?: string;
+	/**
+	 * The values its tools take; for an image model also what it offers besides words (per mode under byMode), and for
+	 * an upscale model (tools upscale_image) its sizes (tiers) or scales.
+	 */
+	params?: Record<string, unknown> & {
+		byMode?: Record<string, Record<string, unknown>>;
+		upscale?: { tiers?: string[]; scales?: number[] };
+	};
 }
 
 interface ModelList {
@@ -45,6 +53,29 @@ const priceOf = (price: ListedModel["price"]) => {
 		return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== undefined ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
 	return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
 };
+
+/**
+ * What an image model offers besides words (list_models' params, shared or in any mode), in a few words: an SVG, a
+ * transparent background, a web search, a mask, a clip or a PDF as context; an upscale model's sizes.
+ */
+export function offersOf(m: ListedModel): string {
+	const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
+	const list = (key: string) => all.flatMap((p) => (Array.isArray(p[key]) ? (p[key] as unknown[]) : []));
+	const context = (kind: string) => all.some((p) => !!(p.contextFiles as Record<string, unknown> | undefined)?.[kind]);
+	const upscale = m.params?.upscale;
+	return [
+		list("outputFormats").includes("svg") ? "svg" : "",
+		list("backgrounds").includes("transparent") ? "transparent" : "",
+		all.some((p) => p.webSearch === true) ? "web search" : "",
+		all.some((p) => p.maskEdit === true) ? "mask" : "",
+		context("video") ? "video context" : "",
+		context("pdf") ? "pdf context" : "",
+		upscale?.tiers?.length ? `upscale ${upscale.tiers.join("/")}` : "",
+		upscale?.scales?.length ? `upscale ${upscale.scales.map((n) => `${n}x`).join("/")}` : "",
+	]
+		.filter(Boolean)
+		.join(", ");
+}
 
 const verdictOf = (m: ListedModel) =>
 	m.payable === true ? "pays" : m.payable === false ? `not now${m.reason ? ` (${m.reason})` : ""}` : "?";
@@ -110,10 +141,12 @@ function printListed(list: ModelList, kind: Kind | undefined) {
 		const models = list.models.filter((m) => m.kind === k);
 		if (!models.length) continue;
 		console.log(`\n${k.toUpperCase()}`);
-		for (const m of models)
+		for (const m of models) {
+			const offers = offersOf(m);
 			console.log(
-				`  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}`,
+				`  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${offers ? `\n  ${"".padEnd(30)} offers: ${offers}` : ""}`,
 			);
+		}
 	}
 	if (list.payer === "team") log("The canvas's team pays.");
 	console.log(`\n${list.note}\n\`models <id>\` for one model's full limits. 1 credit = $0.001.`);

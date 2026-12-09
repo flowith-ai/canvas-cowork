@@ -12,6 +12,8 @@ import { agentName } from "../cli/output.ts";
 import { agentDisplayName, landingPage } from "../lib/oauth.ts";
 import { browserElsewhere, mcpUrlFor, openCommand } from "../lib/session.ts";
 import { layoutScript } from "../commands/on-canvas.ts";
+import { offersOf } from "../commands/models.ts";
+import { layersOf } from "../lib/layers.ts";
 import { moveInto, pathOf } from "../lib/folder-cards.ts";
 import { cardSize, nearestFree } from "../lib/write.ts";
 import { NodeWebSocket } from "../lib/websocket.ts";
@@ -271,6 +273,11 @@ describe("reading the canvas", () => {
 		expect(findCard(cards, "clip").id).toBe(b);
 		expect(() => findCard(cards, "zzzz")).toThrow(/No card/);
 	});
+	test("a card is found by its path in the canvas folder, as list and read give it", () => {
+		expect(findCard(cards, "Clip.mp4").id).toBe(b);
+		expect(findCard(cards, "Shots/Clip.mp4").id).toBe(b);
+		expect(() => findCard(cards, "Shots/Nothing.png")).toThrow(/No card/);
+	});
 });
 
 describe("layout helpers", () => {
@@ -435,6 +442,60 @@ describe("signing in", () => {
 		expect(mcpUrlFor("https://flowith.io")).toBe("https://agent.flowith.io/mcp");
 		expect(mcpUrlFor("next-gen.flowith.io")).toBe("https://flowith-creator-agent-preview.fly.dev/mcp");
 		expect(mcpUrlFor("https://beta.flowith.io")).toBeUndefined();
+	});
+});
+
+describe("pictures beyond words", () => {
+	test("models says what an image model offers besides words, in any mode, and an upscale model's sizes", () => {
+		expect(
+			offersOf({
+				kind: "image",
+				id: "nano-banana-3",
+				name: "Nano Banana 3",
+				tools: ["generate_image", "edit_image"],
+				payable: true,
+				params: {
+					outputFormats: ["png", "svg"],
+					backgrounds: ["auto", "transparent"],
+					webSearch: true,
+					contextFiles: { video: { max: 1 }, pdf: { max: 1 } },
+					byMode: { "image-edit": { maskEdit: true } },
+				},
+			}),
+		).toBe("svg, transparent, web search, mask, video context, pdf context");
+		const upscaler = { kind: "image" as const, id: "u", name: "U", tools: ["upscale_image"], payable: null };
+		expect(offersOf({ ...upscaler, params: { upscale: { tiers: ["2k", "4k", "8k"], scales: [] } } })).toBe(
+			"upscale 2k/4k/8k",
+		);
+		expect(offersOf({ ...upscaler, params: { outputFormats: ["png", "jpeg"] } })).toBe("");
+	});
+
+	test("a card's layers are read while they still make the picture it shows, as the canvas reads them", () => {
+		const layer = {
+			id: "l1",
+			url: "https://cdn.test/l1.png",
+			name: "背景",
+			width: 10,
+			height: 8,
+			x: 5,
+			y: 4,
+			scale: 1,
+		};
+		const doc = { version: 1, width: 10, height: 8, composite: "https://cdn.test/flat.png", layers: [layer] };
+		expect(layersOf({ value: "https://cdn.test/flat.png", layers: doc })).toEqual({
+			width: 10,
+			height: 8,
+			layers: [{ url: layer.url, name: "背景", width: 10, height: 8, visible: true, opacity: 1, x: 5, y: 4, scale: 1 }],
+		});
+		// imageURL (its last) is the picture before value.
+		expect(
+			layersOf({ imageURL: ["https://cdn.test/old.png", "https://cdn.test/flat.png"], value: "x", layers: doc }),
+		).toBeDefined();
+		expect(layersOf({ value: "https://cdn.test/other.png", layers: doc })).toBeUndefined();
+		expect(layersOf({ value: "https://cdn.test/flat.png", layers: { ...doc, version: 2 } })).toBeUndefined();
+		expect(
+			layersOf({ value: "https://cdn.test/flat.png", layers: { ...doc, layers: [{ ...layer, scale: 0 }] } }),
+		).toBeUndefined();
 	});
 });
 

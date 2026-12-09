@@ -8,6 +8,7 @@ import { canvasOf, context } from "../cli/context.ts";
 import { mode, out } from "../cli/output.ts";
 import { findCard, readCanvas } from "../lib/desk.ts";
 import { CliError } from "../lib/http.ts";
+import { layersOf, saveLayers } from "../lib/layers.ts";
 import { download, fileFor } from "../lib/media.ts";
 import { canvasFor, entryOf, hosted, report, stopped } from "./hosted.ts";
 
@@ -98,11 +99,15 @@ export async function cmdShots(a: Args) {
 	out({ dir, files, hint: "Open each file to see it (your Read tool shows images)." });
 }
 
+/**
+ * `save <card…> [--out dir] [--layers]`: each card's original (or text) downloaded; with --layers, a layered picture's
+ * layers too, into a folder beside it with layers.json (where each sits), to recompose in code.
+ */
 export async function cmdSave(a: Args) {
 	const ctx = await context(a);
 	const canvas = await canvasOf(ctx, a);
 	const cards = await readCanvas(ctx.api, canvas.id);
-	if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
+	if (!a.pos.length) throw new CliError("save <card…> [--out dir] [--layers]", "INVALID_PARAM");
 	const dir = flag(a, "out") ?? ".";
 	const saved: Array<Record<string, unknown>> = [];
 	for (const r of a.pos) {
@@ -114,7 +119,29 @@ export async function cmdSave(a: Args) {
 			saved.push({ ref: c.ref, file: path });
 		} else if (c.url) {
 			const path = fileFor(dir, c.ref, c.title, c.url, c.kind === "video" ? "mp4" : c.kind === "audio" ? "mp3" : "png");
-			saved.push({ ref: c.ref, ...(await download(c.url, path)) });
+			const file = await download(c.url, path);
+			const doc = c.kind === "image" ? layersOf(c.data) : undefined;
+			if (has(a, "layers") && doc) {
+				const layers = await saveLayers(doc, path.replace(/\.[^.]+$/, "-layers"), {
+					ref: c.ref,
+					title: c.title,
+					picture: path,
+				});
+				saved.push({ ref: c.ref, ...file, layers });
+			} else if (has(a, "layers")) {
+				process.exitCode = 1;
+				saved.push({
+					ref: c.ref,
+					...file,
+					layers: null,
+					note: `${c.ref} keeps no layers: \`layers ${c.ref}\` splits a picture into them, as one new card that keeps them (wait for it, then save that card).`,
+				});
+			} else
+				saved.push({
+					ref: c.ref,
+					...file,
+					...(doc ? { note: `It keeps ${doc.layers.length} layers: --layers downloads them.` } : {}),
+				});
 		} else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
 	}
 	out({ saved });

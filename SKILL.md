@@ -2,8 +2,9 @@
 name: canvas-cowork
 description: >
   Work directly on the user's Flowith 3.0 canvas (画布): generate and edit images, videos, text, speech
-  and music as cards, extend and vary them, upscale / cut out / expand, place uploads, and organise the
-  canvas, the same way Flo, Flowith's in-app agent, does. Use for any Flowith / canvas / 画布 request,
+  and music as cards, extend and vary them, upscale / cut out / expand, split a picture into layers (拆图层),
+  make transparent PNGs and SVGs, place uploads, and organise the canvas, the same way Flo, Flowith's
+  in-app agent, does. Use for any Flowith / canvas / 画布 request,
   and whenever the user wants pictures, clips, storyboards, voice-over or music made, or a clip scored
   or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Seed Audio,
   ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the same tools
@@ -113,6 +114,13 @@ More: [references/live-browser.md](references/live-browser.md).
 - **References**: say what each is for ("the woman from @image1 wears the jacket from @image2"); `@image1 @video1
   @audio1` in reference order are rewritten to each model's own naming.
 - **Edits** say only the change and what must stay; one change per round, from the newest accepted version.
+- **Pictures take more than words** on some models: a transparent background (`background`), an editable SVG
+  (`outputFormat`), a web search first for current facts and real things (`webSearch`), a clip or a PDF as context
+  (`videoContext`, `pdfContext`), and in `edit_image` a `mask` (a PNG the source's size, white where it may change:
+  make it in code). `list_models` says which model offers what (Nano Banana 3, for one); with no `model`, Flowith
+  picks one that does. `card_tool layers` takes a picture apart into one card that keeps its layers (`read` gives each
+  layer's file and place, to recompose in code). When each helps:
+  [references/prompting.md](references/prompting.md#pictures-more-than-words).
 - **Video sound**: describe what should be heard ("no music" tends to *add* music); quote spoken lines and who
   says them.
 

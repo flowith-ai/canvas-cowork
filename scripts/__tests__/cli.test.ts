@@ -116,10 +116,82 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 			["Watercolour 2", ["Cat.png", "sketch.png"]],
 		]);
 		expect(r.json.cards).toHaveLength(2);
+		// A server whose picture tools take no background yet: --transparent is the transparent-image tool, alone.
 		await f.run("image", "a sticker of a fox", "--transparent", "--ratio", "1:1");
 		expect(callsOf(f, "make_transparent_image")).toEqual([
 			{ canvasId: CONV, prompt: "a sticker of a fox", title: "a sticker of a fox", aspectRatio: "1:1" },
 		]);
+		const alone = await f.run("image", "a fox", "--transparent", "--web-search");
+		expect(alone.code).toBe(1);
+		expect(alone.json).toMatchObject({ error: "UNSUPPORTED" });
+		expect(alone.json.message).toContain("--web-search");
+		expect(callsOf(f, "make_transparent_image")).toHaveLength(1);
+	});
+
+	test("image and edit send what some models take besides words, only when asked; a local PDF goes to the canvas folder, a local mask onto the canvas", async () => {
+		const png = Buffer.from("89504e470d0a1a0a", "hex");
+		const f = fake({
+			cardFolder: true,
+			mcpPictureInputs: true,
+			mcpCall: (name, args) =>
+				name === "write" && args.upload
+					? answer({
+							uploadId: "up-1",
+							uploadUrl: `${f.origin}/canvas-folder/${CONV}/blobs/${createHash("sha256").update(png).digest("hex")}`,
+							headers: { "Content-Type": "image/png" },
+						})
+					: undefined,
+		});
+		await f.run("image", "a flat fox logo", "--format", "SVG", "--model", "nano-banana-3");
+		await f.run("image", "a fox sticker", "--transparent", "--model", "nano-banana-3");
+		const pdf = join(f.home, "report.pdf");
+		writeFileSync(pdf, "%PDF-1.4 report");
+		const facts = await f.run("image", "a one-pager of this report", "--web-search", "--video", "Clip", "--pdf", pdf);
+		expect(facts.code).toBe(0);
+		expect(callsOf(f, "generate_image")).toEqual([
+			{
+				canvasId: CONV,
+				title: "a flat fox logo",
+				prompt: "a flat fox logo",
+				model: "nano-banana-3",
+				outputFormat: "svg",
+			},
+			{
+				canvasId: CONV,
+				title: "a fox sticker",
+				prompt: "a fox sticker",
+				model: "nano-banana-3",
+				background: "transparent",
+			},
+			{
+				canvasId: CONV,
+				title: "a one-pager of this report",
+				prompt: "a one-pager of this report",
+				webSearch: true,
+				videoContext: "Clip.mp4",
+				pdfContext: "report.pdf",
+			},
+		]);
+		// The PDF went into the canvas folder as a file, as `sync` hands one back: its bytes, then one commit.
+		expect(f.folder.commits.map((c) => c.changes.map((change) => change.path))).toEqual([["report.pdf"]]);
+		expect(f.folder.commits[0]!.agent).toBe("claude-code");
+		expect(callsOf(f, "make_transparent_image")).toEqual([]);
+
+		const mask = join(f.home, "mask.png");
+		writeFileSync(mask, png);
+		const edited = await f.run("edit", "Cat", "a red SALE badge", "--mask", mask);
+		expect(edited.code).toBe(0);
+		expect(callsOf(f, "write").map((a) => a.path)).toEqual(["mask.png", "mask.png"]);
+		expect(callsOf(f, "edit_image")).toEqual([
+			{ canvasId: CONV, title: "a red SALE badge", prompt: "a red SALE badge", sources: ["Cat.png"], mask: "mask.png" },
+		]);
+		const jpeg = join(f.home, "mask.jpg");
+		writeFileSync(jpeg, "jpeg");
+		expect((await f.run("edit", "Cat", "x", "--mask", jpeg)).json.error).toBe("INVALID_PARAM");
+		expect((await f.run("image", "x", "--background", "purple")).json.error).toBe("INVALID_PARAM");
+		// --mask is an edit's.
+		expect((await f.run("image", "x", "--mask", mask)).json.error).toBe("INVALID_PARAM");
+		expect(callsOf(f, "edit_image")).toHaveLength(1);
 	});
 
 	test("results go into one group (--group) once made, in one move; one result keeps its name inside", async () => {
@@ -275,7 +347,13 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		await f.run("upscale", "Clip", "--to", "4k");
 		await f.run("cutout", "Cat");
 		await f.run("expand", "Cat", "--ratio", "16:9");
-		expect(callsOf(f, "upscale_image")).toEqual([{ canvasId: CONV, source: "Cat.png", scale: 4 }]);
+		await f.run("upscale", "Cat", "--model", "nano-banana-3-upsample", "--to", "8k");
+		expect((await f.run("upscale", "Cat", "--to", "8k")).json.message).toContain("--model");
+		expect((await f.run("upscale", "Clip", "--model", "nano-banana-3-upsample")).json.error).toBe("INVALID_PARAM");
+		expect(callsOf(f, "upscale_image")).toEqual([
+			{ canvasId: CONV, source: "Cat.png", scale: 4 },
+			{ canvasId: CONV, source: "Cat.png", model: "nano-banana-3-upsample", tier: "8k" },
+		]);
 		expect(callsOf(f, "card_tool")).toEqual([
 			{ canvasId: CONV, nodeId: "Clip.mp4", tool: "upscale-video", resolution: "4K" },
 			{ canvasId: CONV, nodeId: "Cat.png", tool: "remove-background" },
@@ -423,6 +501,12 @@ describe("canvas tools that run in the user's open canvas", () => {
 			tool: "lipsync",
 			withNodeId: "Note.md",
 		});
+		await f.run("layers", "Cat", "--count", "5");
+		await f.run("layers", "Done");
+		expect(callsOf(f, "card_tool").slice(2)).toEqual([
+			{ canvasId: CONV, nodeId: "Cat.png", tool: "layers", layerCount: 5 },
+			{ canvasId: CONV, nodeId: "Done.png", tool: "layers" },
+		]);
 		await f.run("focus", "Cat", "Done");
 		expect(callsOf(f, "show_user")).toEqual([{ canvasId: CONV, nodeIds: ["Cat.png", "Done.png"] }]);
 		expect((await f.run("soundtrack", "Clip")).code).toBe(1);
@@ -441,6 +525,60 @@ describe("canvas tools that run in the user's open canvas", () => {
 		expect((await f.run("do", "nope")).json.error).toBe("INVALID_PARAM");
 		// Nothing went over the browser's sealed channel, whatever the login.
 		expect(f.requests.some((r) => r.path.startsWith("/realtime"))).toBe(false);
+	});
+
+	test("save --layers downloads a layered picture's layers with where each sits; a card without them says how", async () => {
+		const f = fake({ cardFolder: true });
+		const composite = `${f.origin}/media/flat.png`;
+		const layer = (name: string, extra: Record<string, unknown> = {}) => ({
+			id: `id-${name}`,
+			url: `${f.origin}/media/${name.replace(" ", "-")}.png`,
+			name,
+			width: 1024,
+			height: 768,
+			visible: true,
+			opacity: 1,
+			x: 512,
+			y: 384,
+			scale: 1,
+			...extra,
+		});
+		const layered = f.rows.find((row) => row.id === ids.finishedAgent)!;
+		Object.assign(layered.data as object, {
+			value: composite,
+			layers: {
+				version: 1,
+				width: 1024,
+				height: 768,
+				composite,
+				layers: [layer("Background", { background: true }), layer("Layer 1", { opacity: 0.5, visible: false })],
+			},
+		});
+		const out = join(f.home, "export");
+		const r = await f.run("save", "Done", "--layers", "--out", out);
+		expect(r.code).toBe(0);
+		const saved = r.json.saved[0];
+		expect(readFileSync(saved.file, "utf8")).toBe("media flat.png");
+		expect(saved.layers.files.map((file: string) => readFileSync(file, "utf8"))).toEqual([
+			"media Background.png",
+			"media Layer-1.png",
+		]);
+		const doc = JSON.parse(readFileSync(saved.layers.json, "utf8"));
+		expect(doc).toMatchObject({ card: ref(ids.finishedAgent), width: 1024, height: 768, picture: saved.file });
+		expect(doc.layers.map((l: any) => [l.file, l.x, l.y, l.scale, l.opacity, l.visible])).toEqual([
+			["01-Background.png", 512, 384, 1, 1, true],
+			["02-Layer-1.png", 512, 384, 1, 0.5, false],
+		]);
+		// Without --layers the picture alone, saying it keeps them.
+		expect((await f.run("save", "Done", "--out", out)).json.saved[0].note).toContain("--layers");
+		// A card whose picture changed since no longer shows its layers; one that never had them says how to make them.
+		Object.assign(layered.data as object, { value: `${f.origin}/media/other.png` });
+		const stale = await f.run("save", "Done", "--layers", "--out", out);
+		expect(stale.code).toBe(1);
+		expect(stale.json.saved[0]).toMatchObject({ layers: null });
+		expect(stale.json.saved[0].note).toContain("`layers ");
+		// Nothing about saving goes through Flowith's tools: it reads the canvas and downloads here.
+		expect(f.mcpCalls).toEqual([]);
 	});
 
 	test("soundtrack music prepares its plan, then runs it with the planVersion, as card_tool asks", async () => {
@@ -538,6 +676,18 @@ describe("--dry-run calls nothing that changes the canvas", () => {
 });
 
 describe("flags and canvases are checked before anything is sent", () => {
+	test("<command> --help gives its lines whole, with the flags on the lines that carry on from them", async () => {
+		const f = fake();
+		const help = async (...args: string[]) => String((await f.run(...args, "--help")).json);
+		expect(await help("image")).toContain("[--web-search]");
+		expect(await help("image")).toContain("[--pdf <file>]");
+		expect(await help("edit")).toContain("[--mask mask.png]");
+		expect(await help("upscale")).toContain("--model <upscaler>");
+		expect(await help("layers")).toContain("layers <card> [--count 3-6]");
+		expect(await help("save")).toContain("--layers");
+		expect(f.mcpCalls).toEqual([]);
+	});
+
 	test("a link to a different environment and unsupported flags are refused", async () => {
 		const f = fake({ cardFolder: true });
 		const wrongSite = `https://beta.flowith.io/conv/${CONV}`;
@@ -905,10 +1055,15 @@ describe("models", () => {
 		expect(all.json.models.map((m: { kind: string; payable: boolean }) => `${m.kind} ${m.payable}`)).toEqual([
 			"text true",
 			"image true",
+			"image true",
+			"image null",
 			"video false",
 			"audio true",
 		]);
-		expect(all.json.models[2]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		expect(all.json.models[4]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		// What an image model offers besides words, and an upscale model's sizes, as list_models gives them.
+		expect(all.json.models[2].params).toMatchObject({ webSearch: true, byMode: { "image-edit": { maskEdit: true } } });
+		expect(all.json.models[3].params.upscale.tiers).toEqual(["2k", "4k", "8k"]);
 		const video = await f.run("models", "video", "--canvas", CONV);
 		expect(video.json.models.map((m: { id: string }) => m.id)).toEqual(["seedance-2.5-flash"]);
 		expect(callsOf(f, "list_models")).toEqual([{}, { kind: "video", canvasId: CONV }]);

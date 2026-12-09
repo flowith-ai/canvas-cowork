@@ -311,6 +311,8 @@ export interface FakeOptions {
 	mcpExpired?: number;
 	/** The hosted server is from before list_models (`models` reads the catalogue instead). */
 	mcpOlder?: boolean;
+	/** The hosted server's picture tools list `background` (the inputs some image models take besides words). */
+	mcpPictureInputs?: boolean;
 	/**
 	 * How a generation submit is answered: ok; an HTTP refusal; the gateway giving up on the worker (504); or the
 	 * connection breaking off mid-answer (the CLI sees a network error).
@@ -629,7 +631,10 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 	});
 	const MCP_TOOLS = [
 		tool("list_canvases", {}, true),
-		tool("generate_image", { prompt: { type: "string" } }),
+		tool("generate_image", {
+			prompt: { type: "string" },
+			...(opts.mcpPictureInputs ? { background: { type: "string" } } : {}),
+		}),
 		tool("card_tool"),
 		...[
 			"create_canvas",
@@ -642,7 +647,6 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			"layout_canvas",
 			"show_user",
 			"generate_text",
-			"edit_image",
 			"generate_audio",
 			"get_task",
 			"quote_plan",
@@ -656,6 +660,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			"shoot_director_shot",
 			"credits",
 		].map((name) => tool(name)),
+		tool("edit_image", opts.mcpPictureInputs ? { background: { type: "string" } } : {}),
 		tool("generate_video", { prompt: { type: "string" }, ...(opts.mcpNewer ? { draft: { type: "boolean" } } : {}) }),
 		...(opts.mcpNewer ? [tool("rename_canvas")] : []),
 		...(opts.mcpOlder ? [] : [tool("list_models", { kind: { type: "string" }, canvasId: { type: "string" } }, true)]),
@@ -718,6 +723,30 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 						default: true,
 						price: { per: "image", credits: 21 },
 						payable: true,
+					},
+					{
+						kind: "image",
+						id: "nano-banana-3",
+						name: "Nano Banana 3",
+						tier: "advanced",
+						tools: ["generate_image", "edit_image"],
+						params: {
+							outputFormats: ["png", "jpeg", "webp", "svg"],
+							backgrounds: ["auto", "transparent", "opaque"],
+							webSearch: true,
+							contextFiles: { video: { max: 1, maxBytes: 15_000_000 }, pdf: { max: 1, maxBytes: 15_000_000 } },
+							byMode: { "image-edit": { maskEdit: true } },
+						},
+						price: { per: "image", credits: 80 },
+						payable: true,
+					},
+					{
+						kind: "image",
+						id: "nano-banana-3-upsample",
+						name: "Nano Banana 3 Upsample",
+						tools: ["upscale_image"],
+						params: { upscale: { tiers: ["2k", "4k", "8k"], scales: [], outputFormats: ["png"] } },
+						payable: null,
 					},
 					{
 						kind: "video",
@@ -856,6 +885,9 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		if (p === "/auth/v1/logout") return new Response(null, { status: 204 });
 		if (p === "/auth/v1/token") return Response.json({ access_token: jwt(), refresh_token: "r2", expires_in: 3600 });
 		if (p === "/models") return Response.json(catalog);
+		// Media a card points at (a picture, a layer): its bytes say which file it is.
+		if (p.startsWith("/media/"))
+			return new Response(`media ${p.slice(7)}`, { headers: { "Content-Type": "image/png" } });
 		if (p.startsWith("/canvas-folder/")) return folder.handle(req, url, body);
 		if (p.startsWith("/rest/v1/conversation")) {
 			if (req.method !== "GET" && body && typeof body === "object" && "title" in body && typeof body.title === "string")

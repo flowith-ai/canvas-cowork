@@ -4,11 +4,13 @@
  * answers as a host's own Flowith connection; it waits for what they started (get_task) unless --no-wait.
  */
 
+import { existsSync } from "node:fs";
 import { type Args, flag, flags, has, num } from "../cli/args.ts";
-import { log, mode, out } from "../cli/output.ts";
+import { agentName, log, mode, out } from "../cli/output.ts";
 import { type Card, readCanvas } from "../lib/desk.ts";
 import { moveInto, nameFromTitle } from "../lib/folder-cards.ts";
 import { CliError } from "../lib/http.ts";
+import { isUrl } from "../lib/media.ts";
 import { cmdVideoOnPage } from "./draft.ts";
 import {
 	type Answer,
@@ -17,6 +19,7 @@ import {
 	canvasFor,
 	cardsOf,
 	entryOf,
+	folderFileOf,
 	hosted,
 	isGoing,
 	stopped,
@@ -144,29 +147,86 @@ function titleOf(a: Args, prompt: string, index: number, count: number, model?: 
 	return count > 1 ? `${title} ${index + 1}` : title;
 }
 
-/** `image "prompt" ["prompt"…]`: generate_image, edit_image with --ref, make_transparent_image with --transparent. */
+/**
+ * `image "prompt" ["prompt"…]`: generate_image, edit_image with --ref; with --transparent, a transparent background
+ * (make_transparent_image on a server from before generate_image took one).
+ */
 export async function cmdImage(a: Args) {
 	const prompts = a.pos.map((p) => p.trim()).filter(Boolean);
 	if (!prompts.length) throw new CliError('image "prompt" ["prompt" …]', "INVALID_PARAM");
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a, titleFrom(prompts[0]!, 24));
 		const refs = await cardsOf(c, flags(a, "ref"));
-		await runCalls(
-			a,
-			c,
-			pictureCalls(a, prompts, refs, flag(a, "near") ? await c.path(flag(a, "near")!) : undefined),
-			300,
-		);
+		const extras = await pictureExtras(a, c, refs.length ? "edit_image" : "generate_image");
+		const near = flag(a, "near") ? await c.path(flag(a, "near")!) : undefined;
+		await runCalls(a, c, pictureCalls(a, prompts, refs, extras, near), extras.outputFormat === "svg" ? 600 : 300);
 	});
 }
 
-/** The picture calls for prompts × models × --n: from references (edit_image) or not, or with no background. */
-function pictureCalls(a: Args, prompts: string[], sources: string[], near?: string, keepFraming = false): Call[] {
+/** The inputs only some image models take (list_models says which), as the picture tools name them. */
+interface Extras {
+	outputFormat?: string;
+	background?: string;
+	webSearch?: true;
+	videoContext?: string;
+	pdfContext?: string;
+	mask?: string;
+	/** --transparent on a server whose picture tools take no background: make_transparent_image instead. */
+	oldTransparent?: true;
+}
+
+/**
+ * --format, --background (--transparent), --web-search, --video, --pdf and --mask: sent only when asked, so a server
+ * from before them still makes everything else. A clip or mask from this computer is put on the canvas first (as a
+ * --ref is), a PDF in the canvas folder.
+ */
+async function pictureExtras(a: Args, c: Canvas, tool: "generate_image" | "edit_image"): Promise<Extras> {
+	const background = has(a, "transparent") ? "transparent" : flag(a, "background");
+	if (background && !BACKGROUNDS.includes(background))
+		throw new CliError(`--background takes ${BACKGROUNDS.join(", ")}.`, "INVALID_PARAM");
+	const mask = flag(a, "mask");
+	if (mask && !isUrl(mask) && existsSync(mask) && !/\.png$/i.test(mask))
+		throw new CliError(
+			"--mask takes a PNG: white where the picture may change, black where it stays.",
+			"INVALID_PARAM",
+		);
+	const others = ["format", "web-search", "video", "pdf", "mask"].filter((name) => has(a, name));
+	// --transparent on a server from before the picture tools took a background: the transparent-image tool, alone.
+	if (has(a, "transparent") && !(await takes(c.h, tool, "background"))) {
+		if (others.length)
+			throw new CliError(
+				`This Flowith's ${tool} takes no background yet, so --transparent can't go with ${others.map((name) => `--${name}`).join(", ")} here.`,
+				"UNSUPPORTED",
+			);
+		return { oldTransparent: true };
+	}
+	return defined({
+		outputFormat: flag(a, "format")?.toLowerCase(),
+		background,
+		webSearch: has(a, "web-search") || undefined,
+		videoContext: flag(a, "video") ? (await cardsOf(c, [flag(a, "video")!]))[0] : undefined,
+		pdfContext: flag(a, "pdf") ? await folderFileOf(c, flag(a, "pdf")!, agentName(a)) : undefined,
+		mask: mask ? (await cardsOf(c, [mask]))[0] : undefined,
+	});
+}
+
+const BACKGROUNDS = ["auto", "transparent", "opaque"];
+
+/** The picture calls for prompts × models × --n: from references (edit_image) or not, with the inputs asked for. */
+function pictureCalls(
+	a: Args,
+	prompts: string[],
+	sources: string[],
+	extras: Extras,
+	near?: string,
+	keepFraming = false,
+): Call[] {
 	const models = flags(a, "model");
 	const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
 	const jobs = prompts.flatMap((prompt) =>
 		(models.length ? models : [undefined]).flatMap((model) => Array.from({ length: n }, () => ({ prompt, model }))),
 	);
+	const { oldTransparent, ...inputs } = extras;
 	return jobs.map(({ prompt, model }, i) => {
 		const title = titleOf(a, prompt, i, jobs.length, models.length > 1 ? model : undefined);
 		const step = defined({
@@ -177,7 +237,7 @@ function pictureCalls(a: Args, prompts: string[], sources: string[], near?: stri
 			...pictureOptions(a),
 			references: sources.length || undefined,
 		});
-		if (has(a, "transparent"))
+		if (oldTransparent)
 			return {
 				tool: "make_transparent_image",
 				args: defined({
@@ -191,7 +251,7 @@ function pictureCalls(a: Args, prompts: string[], sources: string[], near?: stri
 		if (keepFraming && !flag(a, "ratio")) delete options.aspectRatio;
 		return {
 			tool: sources.length ? "edit_image" : "generate_image",
-			args: defined({ title, prompt, model, ...options, ...(sources.length ? { sources } : {}), near }),
+			args: defined({ title, prompt, model, ...options, ...inputs, ...(sources.length ? { sources } : {}), near }),
 			step,
 		};
 	});
@@ -206,7 +266,13 @@ export async function cmdEdit(a: Args) {
 		const source = await c.path(card);
 		const refs = await cardsOf(c, flags(a, "ref"));
 		const prompts = changes.map((p) => p.trim()).filter(Boolean);
-		await runCalls(a, c, pictureCalls(a, prompts, [source, ...refs], undefined, true), 300);
+		const extras = await pictureExtras(a, c, "edit_image");
+		await runCalls(
+			a,
+			c,
+			pictureCalls(a, prompts, [source, ...refs], extras, undefined, true),
+			extras.outputFormat === "svg" ? 600 : 300,
+		);
 	});
 }
 
@@ -361,13 +427,19 @@ export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 	});
 }
 
-/** `upscale <card> [--to 2k|4k]`: upscale_image for a picture, the canvas's upscale-video card tool for a clip. */
+/**
+ * `upscale <card> [--to 2k|4k] [--model id]`: upscale_image for a picture (an upscale model by --model, such as one
+ * that redraws detail, at its size --to), the canvas's upscale-video card tool for a clip.
+ */
 export async function cmdUpscale(a: Args) {
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a);
 		const card = await sourceCard(c, a.pos[0]);
 		const to = flag(a, "to")?.toUpperCase();
+		const model = flag(a, "model");
 		if (card.kind === "video") {
+			if (model)
+				throw new CliError("--model picks a picture upscaler; a clip's upscale is the canvas's own.", "INVALID_PARAM");
 			if (to && to !== "2K" && to !== "4K") throw new CliError("--to takes 2k or 4k for a clip.", "INVALID_PARAM");
 			return runCalls(
 				a,
@@ -376,18 +448,25 @@ export async function cmdUpscale(a: Args) {
 				1200,
 			);
 		}
-		const scale = to
-			? Number(/^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] ?? (to === "4K" ? 4 : to === "2K" ? 2 : Number.NaN))
-			: undefined;
-		if (scale !== undefined && !Number.isFinite(scale))
-			throw new CliError("--to takes 2k, 4k or a scale such as 2x.", "INVALID_PARAM");
+		const times = to ? /^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] : undefined;
+		const size = to && /^\d+K$/.test(to) ? to : undefined;
+		if (to && !times && !size)
+			throw new CliError("--to takes a size such as 4k, or a scale such as 2x.", "INVALID_PARAM");
+		// A model's sizes are its tiers, as list_models spells them (2k, 4k, 8k); the default upscaler takes 2K and 4K as
+		// a scale.
+		const scale = times ? Number(times) : size && !model ? { "2K": 2, "4K": 4 }[size] : undefined;
+		if (size && !model && scale === undefined)
+			throw new CliError(
+				`--to ${flag(a, "to")} needs an upscale --model that makes it (list_models lists them).`,
+				"INVALID_PARAM",
+			);
 		await runCalls(
 			a,
 			c,
 			[
 				{
 					tool: "upscale_image",
-					args: defined({ source: card.path, scale }),
+					args: defined({ source: card.path, model, scale, tier: model ? size?.toLowerCase() : undefined }),
 					step: { kind: "upscale", label: "upscale" },
 				},
 			],

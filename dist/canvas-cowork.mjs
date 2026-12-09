@@ -416,13 +416,13 @@ var init_realtime = __esm({
       }
       async connect() {
         const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           this.ws = typeof WebSocket === "function" ? new WebSocket(ws) : new NodeWebSocket(ws);
           const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15e3);
           this.ws.onopen = () => {
             clearTimeout(timer);
             this.heartbeat = setInterval(() => this.push("phoenix", "heartbeat", {}), 25e3);
-            resolve5();
+            resolve6();
           };
           this.ws.onerror = () => {
             clearTimeout(timer);
@@ -449,7 +449,7 @@ var init_realtime = __esm({
       async join(topic) {
         const full = `realtime:${topic}`;
         const ref = String(++this.ref);
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           const timer = setTimeout(() => {
             this.listeners.delete(onReply);
             reject(new Error(`Joining ${topic} timed out`));
@@ -458,7 +458,7 @@ var init_realtime = __esm({
             if (m.ref !== ref || m.event !== "phx_reply") return;
             clearTimeout(timer);
             this.listeners.delete(onReply);
-            if (field(m.payload, "status") === "ok") resolve5();
+            if (field(m.payload, "status") === "ok") resolve6();
             else reject(new Error(`Joining ${topic} was refused`));
           };
           this.listeners.add(onReply);
@@ -675,6 +675,8 @@ function findCard(cards, ref, opts = {}) {
   if (exact) return exact;
   let hits = /^[0-9a-f-]{4,}$/i.test(q) ? cards.filter((c) => c.id.startsWith(lower)) : [];
   if (!hits.length) hits = cards.filter((c) => c.title?.toLowerCase() === lower);
+  const named2 = lower.split("/").pop()?.replace(/\.(png|jpe?g|webp|gif|svg|mp4|mov|webm|mp3|wav|m4a|md|txt|cut)$/, "");
+  if (!hits.length && named2 && named2 !== lower) hits = cards.filter((c) => c.title?.toLowerCase() === named2);
   if (!hits.length && !opts.strict)
     hits = cards.filter((c) => c.title?.toLowerCase().includes(lower) && lower.length >= 2);
   if (hits.length === 1) return hits[0];
@@ -1201,6 +1203,7 @@ var BOOLEAN_FLAGS = /* @__PURE__ */ new Set([
   "audio",
   "draft",
   "transparent",
+  "web-search",
   "no-open",
   "code",
   "open",
@@ -1208,6 +1211,7 @@ var BOOLEAN_FLAGS = /* @__PURE__ */ new Set([
   "instrumental",
   "vocals",
   "layout",
+  "layers",
   "add",
   "help",
   "watch"
@@ -1277,10 +1281,15 @@ CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · ren
 SEE         look [words] [--kind image] [--status running|failed] [--by codex]   the canvas map, or the cards that match
             read <card…>                 a card in full: what made it, its text or media (pictures saved to look at)
             shots [card…] [--full]       download previews to look at (Read the files)
-            save <card…> [--out dir]     download originals / text
+            save <card…> [--out dir]     download originals / text; --layers: a layered picture's layers too, with
+                                         layers.json (where each sits), to recompose in code and add back
 MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 2K] [--quality low] [--n 4] [--ref card|file|url]…
-                                         [--transparent]
+                                         where the model offers them (list_models; with no --model, Flowith picks one):
+                                         [--transparent] [--format png|jpeg|webp|svg] [--web-search] (looks things up
+                                         first) [--video <clip>] [--pdf <file>] (as context)
             edit <card> "change" ["change2"…]  new pictures made from that one, beside it [--model] [--ratio] [--size] [--title]
+                                         [--mask mask.png] (white: may change; black: stays; the picture's size), and
+                                         --transparent, --format, --web-search, --video, --pdf as above
             vary <card> [--n 3]           a picture, clip or text card's prompt run again, beside it [--model] [--ratio]
             retry [card…]                 failed cards again (all failed cards when none named): a clip in place, a picture
                                          or text card beside the failed one
@@ -1289,7 +1298,8 @@ MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
             speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
             (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
-TOOLS       upscale <card> [--to 4k] · cutout <card> · expand <card> --ratio 16:9
+TOOLS       upscale <card> [--to 4k] [--model <upscaler>] (--to 2k|4k|8k: that model's sizes) · cutout <card>
+            expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c
             arrange <cards…> --as row|column|grid  ·  arrange <group>  ·  group <cards…> --name "…" · ungroup <group>
             rename <card|group> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
@@ -1301,6 +1311,7 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             move, arrange and tidy [cards…] [--as row|column|grid|left|top|hdistribute…] (no cards: Organize)
             split <card> --rows 2 --cols 2 · angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]
             relight <card> --preset window|golden|blueHour|neon|rim|noir|studio|candle
+            layers <card> [--count 3-6] (拆图层: one new card that keeps its layers; save it --layers)
             lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
@@ -1393,7 +1404,7 @@ var LoopbackUnavailable = class extends Error {
 };
 async function listenLoopback(page) {
   let deliver;
-  const next = new Promise((resolve5) => deliver = resolve5);
+  const next = new Promise((resolve6) => deliver = resolve6);
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname !== "/callback") {
@@ -1411,9 +1422,9 @@ async function listenLoopback(page) {
     }).end(page(callback, String(req.headers["accept-language"] ?? "")));
     deliver(callback);
   });
-  await new Promise((resolve5, reject) => {
+  await new Promise((resolve6, reject) => {
     server.once("error", (error) => reject(new LoopbackUnavailable(error.message)));
-    server.listen(0, "127.0.0.1", () => resolve5());
+    server.listen(0, "127.0.0.1", () => resolve6());
   });
   const address = server.address();
   if (!address || typeof address === "string") {
@@ -1881,7 +1892,7 @@ async function loginWithCode(agent, log2, opts = {}) {
       "LOGIN_UNAVAILABLE"
     );
   }
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     let done = false;
     const finish2 = (fn) => {
       if (done) return;
@@ -1904,7 +1915,7 @@ async function loginWithCode(agent, log2, opts = {}) {
         savedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       saveSession(s);
-      finish2(() => resolve5(s));
+      finish2(() => resolve6(s));
       return true;
     };
     const refuse = (type) => {
@@ -2635,8 +2646,8 @@ async function download(url, path) {
 }
 function fileFor(dir2, ref, title, url, fallbackExt) {
   const ext = extOf(url) || fallbackExt;
-  const slug = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return join4(resolve(dir2), `${ref}${slug ? `-${slug}` : ""}.${ext}`);
+  const slug2 = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return join4(resolve(dir2), `${ref}${slug2 ? `-${slug2}` : ""}.${ext}`);
 }
 
 // scripts/cli/context.ts
@@ -2819,18 +2830,466 @@ init_desk();
 init_http();
 
 // scripts/commands/hosted.ts
-import { createHash as createHash3 } from "node:crypto";
-import { mkdirSync as mkdirSync5, readFileSync as readFileSync6, statSync as statSync3, writeFileSync as writeFileSync5 } from "node:fs";
-import { basename as basename2, join as join5, resolve as resolve3 } from "node:path";
+import { createHash as createHash4 } from "node:crypto";
+import { mkdirSync as mkdirSync6, readFileSync as readFileSync7, statSync as statSync4, writeFileSync as writeFileSync6 } from "node:fs";
+import { basename as basename2, join as join6, resolve as resolve3 } from "node:path";
 init_desk();
+
+// scripts/lib/folder.ts
+init_desk();
+init_http();
+import { createHash as createHash3 } from "node:crypto";
+import {
+  existsSync as existsSync4,
+  mkdirSync as mkdirSync5,
+  readdirSync as readdirSync2,
+  readFileSync as readFileSync6,
+  renameSync as renameSync3,
+  statSync as statSync3,
+  unlinkSync as unlinkSync3,
+  writeFileSync as writeFileSync5
+} from "node:fs";
+import { dirname as dirname2, join as join5, relative, sep } from "node:path";
+var STATE_FILE = ".flowith-folder.json";
+var CONFLICTS_DIR = ".flowith-conflicts";
+var FLOWITH_DIR = ".flowith";
+var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache", FLOWITH_DIR]);
+var SKIP_FILES = /* @__PURE__ */ new Set([".DS_Store", STATE_FILE]);
+var SCRATCH = /^(?:\..*\.sw[a-p]|.*\.swp|4913|\.#.*|.*~|.*\.crdownload|.*\.part)$/;
+var leftHere = (name) => SKIP_FILES.has(name) || name.endsWith(".flowith-tmp") || SCRATCH.test(name);
+var SETTLE_MS = 300;
+var FILES_MAX = 5e3;
+var BYTES_MAX = 5e8;
+var COMMIT_CHANGES_MAX = 1e3;
+var FOLDER_REQUESTS_AT_ONCE = 6;
+var PATH_MAX = 1024;
+var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
+var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
+function asSeen(file, seen) {
+  const now = statSync3(file, { throwIfNoEntry: false });
+  if (!now || !seen) return !now && !seen;
+  return now.isFile() && now.size === seen.size && now.mtimeMs === seen.mtimeMs;
+}
+function folderPath(dir2, file) {
+  const path = relative(dir2, file).split(sep).join("/");
+  if (!path || path.length > PATH_MAX || path.includes("\0") || path.split("/").some((part) => !part || part === "." || part === ".."))
+    return void 0;
+  return path;
+}
+function readState(dir2) {
+  const file = join5(dir2, STATE_FILE);
+  if (!existsSync4(file)) return void 0;
+  try {
+    const state = JSON.parse(readFileSync6(file, "utf8"));
+    return state?.v === 1 && typeof state.canvasId === "string" ? state : void 0;
+  } catch {
+    throw new CliError(
+      `${file} isn't a canvas folder record. Move it away to start this directory afresh.`,
+      "FOLDER_STATE_INVALID"
+    );
+  }
+}
+function writeState(dir2, state) {
+  const file = join5(dir2, STATE_FILE);
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync5(temp, `${JSON.stringify(state, null, 1)}
+`);
+  renameSync3(temp, file);
+}
+function scanDirectory(dir2, known = {}) {
+  const found = /* @__PURE__ */ new Map();
+  let bytes = 0;
+  const walk = (at) => {
+    for (const entry of readdirSync2(at, { withFileTypes: true })) {
+      const full = join5(at, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name) && !(at === dir2 && entry.name === CONFLICTS_DIR)) {
+          try {
+            walk(full);
+          } catch (e) {
+            if (!gone(e)) throw e;
+          }
+        }
+        continue;
+      }
+      if (!entry.isFile() || leftHere(entry.name)) continue;
+      const path = folderPath(dir2, full);
+      if (!path) continue;
+      let stat;
+      let hash;
+      try {
+        stat = statSync3(full);
+        const before = known[path];
+        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync6(full));
+      } catch (e) {
+        if (gone(e)) continue;
+        throw e;
+      }
+      found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
+      bytes += stat.size;
+      if (found.size > FILES_MAX || bytes > BYTES_MAX)
+        throw new CliError(
+          `The canvas folder holds at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir2} has more.`,
+          "TOO_LARGE"
+        );
+    }
+  };
+  walk(dir2);
+  return found;
+}
+function localChanges(state, scanned) {
+  const changed = [];
+  const deleted = [];
+  for (const [path, file] of scanned)
+    if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
+  for (const path of Object.keys(state.files)) if (!scanned.has(path)) deleted.push(path);
+  return { changed, deleted };
+}
+var MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
+function hasMarkers(file) {
+  try {
+    return MARKER_LINE.test(readFileSync6(file, "utf8"));
+  } catch {
+    return false;
+  }
+}
+var fileOf2 = (dir2, path) => join5(dir2, ...path.split("/"));
+function handBack(dir2, state, scanned = scanDirectory(dir2, state.files)) {
+  const { changed, deleted } = localChanges(state, scanned);
+  const waiting = changed.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf2(dir2, path))).map(({ path }) => path);
+  return { changed: changed.filter(({ path }) => !waiting.includes(path)), deleted, waiting };
+}
+function resolved(dir2, state, path, held) {
+  if (held.yoursAt) return !existsSync4(fileOf2(dir2, held.yoursAt));
+  const file = fileOf2(dir2, path);
+  if (!existsSync4(file)) return !(path in state.files);
+  return !hasMarkers(file) && sha256(readFileSync6(file)) === state.files[path]?.hash;
+}
+function heldReport(dir2, state) {
+  return Object.entries(state.held ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([path, held]) => ({
+    path,
+    markers: Boolean(held.markers) && hasMarkers(fileOf2(dir2, path)),
+    ...held.yoursAt ? { yoursAt: held.yoursAt } : {}
+  }));
+}
+function dueHere(dir2, state) {
+  const local = handBack(dir2, state);
+  if (local.changed.length || local.deleted.length) return true;
+  if (Object.keys(state.stale ?? {}).some((path) => !local.waiting.includes(path))) return true;
+  return Object.entries(state.held ?? {}).some(([path, held]) => resolved(dir2, state, path, held));
+}
+var base = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
+async function folderHead(api, canvasId) {
+  return (await worker(api, base(canvasId))).head;
+}
+async function folderFiles(api, canvasId, seq) {
+  const listing = await worker(api, `${base(canvasId)}/files?seq=${seq}`);
+  if (listing.truncated)
+    throw new CliError(
+      `Version ${seq} of the canvas folder has more files than this computer can take in one listing.`,
+      "TOO_LARGE"
+    );
+  return listing.files;
+}
+async function folderFile(api, canvasId, seq, path) {
+  const resp = await workerResponse(api, `${base(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
+    timeoutMs: 3e5
+  });
+  return new Uint8Array(await resp.arrayBuffer());
+}
+async function layFlowith(api, dir2, canvasId) {
+  let files;
+  try {
+    files = (await worker(api, `${base(canvasId)}/flowith`)).files ?? {};
+  } catch {
+    return [];
+  }
+  const laid = [];
+  for (const [path, text] of Object.entries(files)) {
+    const file = join5(dir2, ...path.split("/"));
+    if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir2, file) !== path) continue;
+    const bytes = new TextEncoder().encode(text);
+    if (existsSync4(file) && sha256(readFileSync6(file)) === sha256(bytes)) continue;
+    writeWhole(file, bytes);
+    laid.push(path);
+  }
+  return laid;
+}
+function writeWhole(file, bytes) {
+  mkdirSync5(dirname2(file), { recursive: true });
+  const temp = `${file}.flowith-tmp`;
+  writeFileSync5(temp, bytes);
+  const { mtimeMs } = statSync3(temp);
+  renameSync3(temp, file);
+  return mtimeMs;
+}
+async function pull(api, dir2, state, seq, start = state) {
+  const pulled = { written: [], removed: [], kept: [] };
+  const remote = seq === null ? [] : await folderFiles(api, state.canvasId, seq);
+  const local = scanDirectory(dir2, state.files);
+  const files = {};
+  const stale = { ...state.stale };
+  const unchangedHere = (path) => local.get(path)?.hash === state.files[path]?.hash && !(path in stale);
+  const keep = (path) => {
+    if (!state.held?.[path]) pulled.kept.push(path);
+    if (!(path in stale)) stale[path] = start.stale?.[path] ?? start.seq;
+    const before = start.files[path];
+    if (before) files[path] = before;
+    else delete files[path];
+  };
+  const toWrite = [];
+  for (const file of remote) {
+    files[file.path] = { hash: file.hash, size: file.size };
+    const here = local.get(file.path);
+    if (here?.hash === file.hash) {
+      files[file.path] = here;
+      delete stale[file.path];
+      continue;
+    }
+    if (here && state.held?.[file.path]?.head === file.hash) {
+      delete stale[file.path];
+      continue;
+    }
+    if (here && !unchangedHere(file.path)) {
+      keep(file.path);
+      continue;
+    }
+    toWrite.push(file);
+  }
+  const downloaded = await eachAtMost(toWrite, FOLDER_REQUESTS_AT_ONCE, async (file) => {
+    const bytes = await folderFile(api, state.canvasId, seq, file.path);
+    if (sha256(bytes) !== file.hash)
+      throw new CliError(
+        `${file.path} arrived damaged; nothing was overwritten. Try again.`,
+        "FOLDER_DOWNLOAD_DAMAGED"
+      );
+    return bytes;
+  });
+  toWrite.forEach((file, at) => {
+    files[file.path] = {
+      hash: file.hash,
+      size: file.size,
+      mtimeMs: writeWhole(fileOf2(dir2, file.path), downloaded[at])
+    };
+    delete stale[file.path];
+    pulled.written.push(file.path);
+  });
+  const inVersion = new Set(remote.map((file) => file.path));
+  for (const path of /* @__PURE__ */ new Set([...Object.keys(state.files), ...Object.keys(stale)])) {
+    if (inVersion.has(path) || !local.has(path)) continue;
+    if (!unchangedHere(path)) {
+      keep(path);
+      continue;
+    }
+    unlinkSync3(join5(dir2, ...path.split("/")));
+    delete stale[path];
+    pulled.removed.push(path);
+  }
+  for (const path of Object.keys(stale)) if (!local.has(path) && !(path in files)) delete stale[path];
+  const next = { ...state, seq, files, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  if (Object.keys(stale).length) next.stale = stale;
+  else delete next.stale;
+  return { state: next, pulled };
+}
+async function eachAtMost(items, limit, work) {
+  const results = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const at = next++;
+        results[at] = await work(items[at]);
+      }
+    })
+  );
+  return results;
+}
+async function settled(dir2, changed, scanned, looked) {
+  const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
+  if (!recent.length) return changed;
+  await sleep(SETTLE_MS);
+  const moving = new Set(
+    recent.filter(({ path }) => !asSeen(fileOf2(dir2, path), scanned.get(path))).map(({ path }) => path)
+  );
+  return changed.filter(({ path }) => !moving.has(path));
+}
+function clashesOf(e) {
+  if (!(e instanceof CliError) || e.status !== 409) return void 0;
+  const body = obj(e.data);
+  if (body?.error !== "clash" || !Array.isArray(body.clashes)) return void 0;
+  return body.clashes.flatMap((item) => {
+    const path = str(obj(item)?.path);
+    if (!path) return [];
+    const text = str(obj(item)?.text);
+    return [{ path, head: str(obj(item)?.head) ?? null, ...text !== void 0 ? { text } : {} }];
+  });
+}
+function conflictCopyPath(dir2, path) {
+  const slash = path.lastIndexOf("/");
+  const dot = path.lastIndexOf(".");
+  const [stem, ext] = dot > slash + 1 ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
+  for (let n = 1; ; n++) {
+    const copy = `${CONFLICTS_DIR}/${n > 1 ? `${stem} (${n})${ext}` : path}`;
+    if (!existsSync4(fileOf2(dir2, copy))) return copy;
+  }
+}
+async function push(api, dir2, state, opts) {
+  const looked = Date.now();
+  const scanned = scanDirectory(dir2, state.files);
+  const { changed: all, deleted } = handBack(dir2, state, scanned);
+  const changed = await settled(dir2, all, scanned, looked);
+  if (!changed.length && !deleted.length) return null;
+  const uploaded = {};
+  await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
+    const bytes = readFileSync6(fileOf2(dir2, file.path));
+    const hash = sha256(bytes);
+    file.hash = hash;
+    file.size = bytes.byteLength;
+    await worker(api, `${base(state.canvasId)}/blobs/${hash}`, {
+      method: "PUT",
+      body: new Uint8Array(bytes),
+      timeoutMs: 3e5
+    });
+    uploaded[file.path] = { hash, size: bytes.byteLength };
+  });
+  for (const path of deleted) uploaded[path] = null;
+  const byBase = /* @__PURE__ */ new Map();
+  const add = (path, change) => {
+    const from = state.stale && path in state.stale ? state.stale[path] : state.seq;
+    byBase.set(from, [...byBase.get(from) ?? [], change]);
+  };
+  for (const { path, hash, size } of changed) add(path, { path, hash, size });
+  for (const path of deleted) add(path, { path, delete: true });
+  const pushed = { seq: state.seq, changed: 0, merged: false, conflicts: [], unchanged: true };
+  const sent = {};
+  const held = {};
+  const hold = (clash) => {
+    const file = fileOf2(dir2, clash.path);
+    const now = existsSync4(file) ? sha256(readFileSync6(file)) : null;
+    if (now !== (uploaded[clash.path]?.hash ?? null)) return;
+    if (clash.text !== void 0) {
+      writeWhole(file, new TextEncoder().encode(clash.text));
+      held[clash.path] = { head: clash.head, markers: true };
+      return;
+    }
+    if (now === null) return;
+    const yoursAt = conflictCopyPath(dir2, clash.path);
+    mkdirSync5(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
+    renameSync3(file, fileOf2(dir2, yoursAt));
+    held[clash.path] = { head: clash.head, yoursAt };
+  };
+  for (const [from, changes] of [...byBase].sort(([a], [b]) => (a ?? 0) - (b ?? 0))) {
+    let on = from;
+    for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
+      let batch = changes.slice(at, at + COMMIT_CHANGES_MAX);
+      while (batch.length) {
+        let answer;
+        try {
+          answer = await worker(api, `${base(state.canvasId)}/commit`, {
+            json: {
+              base: on,
+              agent: opts.agent,
+              ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
+              clash: "refuse",
+              changes: batch
+            },
+            timeoutMs: 12e4
+          });
+        } catch (e) {
+          const clashes = clashesOf(e);
+          const clashed = new Set(clashes?.map(({ path }) => path));
+          const rest2 = batch.filter(({ path }) => !clashed.has(path));
+          if (!clashes || rest2.length === batch.length) throw e;
+          for (const clash of clashes) if (batch.some(({ path }) => path === clash.path)) hold(clash);
+          batch = rest2;
+          continue;
+        }
+        on = answer.seq ?? on;
+        pushed.seq = answer.seq ?? pushed.seq;
+        pushed.merged ||= answer.merged;
+        pushed.conflicts.push(...answer.conflicts);
+        pushed.unchanged &&= Boolean(answer.unchanged);
+        pushed.changed += batch.length;
+        for (const { path } of batch) sent[path] = uploaded[path] ?? null;
+        break;
+      }
+    }
+  }
+  return { pushed, sent, held };
+}
+async function putFile(api, canvasId, path, bytes, opts) {
+  const hash = sha256(bytes);
+  await worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 3e5 });
+  const head = await folderHead(api, canvasId);
+  const answer = await worker(api, `${base(canvasId)}/commit`, {
+    json: {
+      base: head?.seq ?? null,
+      agent: opts.agent,
+      ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
+      clash: "refuse",
+      changes: [{ path, hash, size: bytes.byteLength }]
+    },
+    timeoutMs: 12e4
+  });
+  return answer.seq ?? null;
+}
+function folderAgent(name) {
+  const fitted = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return /^[a-z0-9]/.test(fitted) ? fitted : "local";
+}
+function freshState(workerURL, canvasId) {
+  return { v: 1, workerURL, canvasId, seq: null, files: {}, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
+}
+function isEmptyDirectory(dir2) {
+  if (!existsSync4(dir2)) return true;
+  return scanDirectory(dir2).size === 0;
+}
+async function syncRound(api, dir2, state, opts) {
+  const handed = await push(api, dir2, state, opts);
+  let after = state;
+  if (handed) {
+    const files = { ...state.files };
+    const held2 = { ...state.held };
+    for (const [path, known] of Object.entries(handed.sent)) {
+      if (known) files[path] = known;
+      else delete files[path];
+      delete held2[path];
+    }
+    Object.assign(held2, handed.held);
+    after = { ...state, files };
+    delete after.stale;
+    delete after.held;
+    if (Object.keys(held2).length) after.held = held2;
+  }
+  const fastForward = handed && handed.pushed.seq !== null && !handed.pushed.merged && !handed.pushed.conflicts.length && !Object.keys(handed.held ?? {}).length && !state.stale && Object.keys(handed.sent).length === handed.pushed.changed;
+  const pulled = fastForward ? {
+    state: { ...after, seq: handed.pushed.seq, syncedAt: (/* @__PURE__ */ new Date()).toISOString() },
+    pulled: { written: [], removed: [], kept: [] }
+  } : await pull(api, dir2, after, (await folderHead(api, state.canvasId))?.seq ?? handed?.pushed.seq ?? null, state);
+  const next = pulled.state;
+  const held = Object.entries(next.held ?? {}).filter(([path, entry]) => !resolved(dir2, next, path, entry));
+  delete next.held;
+  if (held.length) next.held = Object.fromEntries(held);
+  writeState(dir2, next);
+  return {
+    state: next,
+    round: {
+      base: state.seq,
+      seq: next.seq,
+      pushed: handed?.pushed ?? null,
+      pulled: pulled.pulled,
+      held: heldReport(dir2, next)
+    }
+  };
+}
 
 // scripts/lib/folder-cards.ts
 init_http();
-var base = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
+var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
 async function folderNow(api, canvasId) {
   const listing = await worker(
     api,
-    `${base(canvasId)}/files`
+    `${base2(canvasId)}/files`
   );
   return { seq: listing.seq ?? null, files: listing.files ?? [] };
 }
@@ -3116,13 +3575,13 @@ async function takes(h, tool, field2) {
 function savePictures(result) {
   const pictures = (result.content ?? []).filter((c) => c.type === "image" && typeof c.data === "string");
   if (!pictures.length) return [];
-  const dir2 = join5(home(), "tool-pictures", (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
-  mkdirSync5(dir2, { recursive: true });
+  const dir2 = join6(home(), "tool-pictures", (/* @__PURE__ */ new Date()).toISOString().slice(0, 10));
+  mkdirSync6(dir2, { recursive: true });
   const stamp = `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-${process.pid}-${Math.random().toString(36).slice(2, 6)}`;
   return pictures.map((picture, i) => {
     const ext = (picture.mimeType ?? "image/png").split("/")[1]?.replace("jpeg", "jpg") ?? "png";
-    const file = join5(dir2, `${stamp}-${i + 1}.${ext}`);
-    writeFileSync5(file, Buffer.from(picture.data, "base64"));
+    const file = join6(dir2, `${stamp}-${i + 1}.${ext}`);
+    writeFileSync6(file, Buffer.from(picture.data, "base64"));
     return file;
   });
 }
@@ -3269,7 +3728,7 @@ async function addFile(c, input, dir2 = "", title) {
   const file = resolve3(input);
   let size;
   try {
-    size = statSync3(file).size;
+    size = statSync4(file).size;
   } catch {
     throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
   }
@@ -3277,8 +3736,8 @@ async function addFile(c, input, dir2 = "", title) {
   if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
   const path = freeName(now, dir2, title ? `${title}${extOf2(own)}` : own);
   if (mode.dryRun) return path;
-  const bytes = readFileSync6(file);
-  const sha2562 = createHash3("sha256").update(bytes).digest("hex");
+  const bytes = readFileSync7(file);
+  const sha2562 = createHash4("sha256").update(bytes).digest("hex");
   const asked = await c.h.call("write", {
     canvasId: c.id,
     path,
@@ -3305,11 +3764,24 @@ async function addFile(c, input, dir2 = "", title) {
 }
 var isFile = (input) => {
   try {
-    return statSync3(resolve3(input)).isFile();
+    return statSync4(resolve3(input)).isFile();
   } catch {
     return false;
   }
 };
+async function folderFileOf(c, input, agent) {
+  if (!isFile(input)) return c.path(input);
+  const file = resolve3(input);
+  const path = freeName(await c.now(), "", basename2(file));
+  if (mode.dryRun) return path;
+  log(`Putting ${basename2(file)} in the canvas folder…`);
+  await putFile(c.h.ctx.api, c.id, path, new Uint8Array(readFileSync7(file)), {
+    agent: folderAgent(agent === "other" ? "local" : agent),
+    message: `${basename2(file)}, for a tool to read`
+  });
+  await c.now(true);
+  return path;
+}
 async function cardsOf(c, inputs) {
   const paths = [];
   for (const input of inputs)
@@ -3361,7 +3833,7 @@ async function readStdin() {
 }
 async function argumentsOf(a) {
   const file = flag(a, "input-file");
-  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync6(file, "utf8") : a.pos[1];
+  const raw = a.pos[1] === "-" ? await readStdin() : file ? readFileSync7(file, "utf8") : a.pos[1];
   if (raw === void 0 || raw.trim() === "") return {};
   try {
     const value = JSON.parse(raw);
@@ -3430,6 +3902,7 @@ async function cmdOpen(a) {
 }
 
 // scripts/commands/making.ts
+import { existsSync as existsSync5 } from "node:fs";
 init_desk();
 init_http();
 
@@ -3650,20 +4123,47 @@ async function cmdImage(a) {
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a, titleFrom2(prompts[0], 24));
     const refs = await cardsOf(c, flags(a, "ref"));
-    await runCalls(
-      a,
-      c,
-      pictureCalls(a, prompts, refs, flag(a, "near") ? await c.path(flag(a, "near")) : void 0),
-      300
-    );
+    const extras = await pictureExtras(a, c, refs.length ? "edit_image" : "generate_image");
+    const near = flag(a, "near") ? await c.path(flag(a, "near")) : void 0;
+    await runCalls(a, c, pictureCalls(a, prompts, refs, extras, near), extras.outputFormat === "svg" ? 600 : 300);
   });
 }
-function pictureCalls(a, prompts, sources, near, keepFraming = false) {
+async function pictureExtras(a, c, tool) {
+  const background = has(a, "transparent") ? "transparent" : flag(a, "background");
+  if (background && !BACKGROUNDS.includes(background))
+    throw new CliError(`--background takes ${BACKGROUNDS.join(", ")}.`, "INVALID_PARAM");
+  const mask = flag(a, "mask");
+  if (mask && !isUrl(mask) && existsSync5(mask) && !/\.png$/i.test(mask))
+    throw new CliError(
+      "--mask takes a PNG: white where the picture may change, black where it stays.",
+      "INVALID_PARAM"
+    );
+  const others = ["format", "web-search", "video", "pdf", "mask"].filter((name) => has(a, name));
+  if (has(a, "transparent") && !await takes(c.h, tool, "background")) {
+    if (others.length)
+      throw new CliError(
+        `This Flowith's ${tool} takes no background yet, so --transparent can't go with ${others.map((name) => `--${name}`).join(", ")} here.`,
+        "UNSUPPORTED"
+      );
+    return { oldTransparent: true };
+  }
+  return defined({
+    outputFormat: flag(a, "format")?.toLowerCase(),
+    background,
+    webSearch: has(a, "web-search") || void 0,
+    videoContext: flag(a, "video") ? (await cardsOf(c, [flag(a, "video")]))[0] : void 0,
+    pdfContext: flag(a, "pdf") ? await folderFileOf(c, flag(a, "pdf"), agentName(a)) : void 0,
+    mask: mask ? (await cardsOf(c, [mask]))[0] : void 0
+  });
+}
+var BACKGROUNDS = ["auto", "transparent", "opaque"];
+function pictureCalls(a, prompts, sources, extras, near, keepFraming = false) {
   const models = flags(a, "model");
   const n = Math.max(1, Math.min(8, num(a, "n") ?? 1));
   const jobs = prompts.flatMap(
     (prompt) => (models.length ? models : [void 0]).flatMap((model) => Array.from({ length: n }, () => ({ prompt, model })))
   );
+  const { oldTransparent, ...inputs } = extras;
   return jobs.map(({ prompt, model }, i) => {
     const title = titleOf2(a, prompt, i, jobs.length, models.length > 1 ? model : void 0);
     const step = defined({
@@ -3674,7 +4174,7 @@ function pictureCalls(a, prompts, sources, near, keepFraming = false) {
       ...pictureOptions(a),
       references: sources.length || void 0
     });
-    if (has(a, "transparent"))
+    if (oldTransparent)
       return {
         tool: "make_transparent_image",
         args: defined({
@@ -3688,7 +4188,7 @@ function pictureCalls(a, prompts, sources, near, keepFraming = false) {
     if (keepFraming && !flag(a, "ratio")) delete options.aspectRatio;
     return {
       tool: sources.length ? "edit_image" : "generate_image",
-      args: defined({ title, prompt, model, ...options, ...sources.length ? { sources } : {}, near }),
+      args: defined({ title, prompt, model, ...options, ...inputs, ...sources.length ? { sources } : {}, near }),
       step
     };
   });
@@ -3701,7 +4201,13 @@ async function cmdEdit(a) {
     const source = await c.path(card);
     const refs = await cardsOf(c, flags(a, "ref"));
     const prompts = changes.map((p) => p.trim()).filter(Boolean);
-    await runCalls(a, c, pictureCalls(a, prompts, [source, ...refs], void 0, true), 300);
+    const extras = await pictureExtras(a, c, "edit_image");
+    await runCalls(
+      a,
+      c,
+      pictureCalls(a, prompts, [source, ...refs], extras, void 0, true),
+      extras.outputFormat === "svg" ? 600 : 300
+    );
   });
 }
 var hasHan2 = (text) => new RegExp("\\p{Script=Han}", "u").test(text);
@@ -3832,7 +4338,10 @@ async function cmdUpscale(a) {
     const c = await canvasFor(h, a);
     const card = await sourceCard(c, a.pos[0]);
     const to = flag(a, "to")?.toUpperCase();
+    const model = flag(a, "model");
     if (card.kind === "video") {
+      if (model)
+        throw new CliError("--model picks a picture upscaler; a clip's upscale is the canvas's own.", "INVALID_PARAM");
       if (to && to !== "2K" && to !== "4K") throw new CliError("--to takes 2k or 4k for a clip.", "INVALID_PARAM");
       return runCalls(
         a,
@@ -3841,16 +4350,23 @@ async function cmdUpscale(a) {
         1200
       );
     }
-    const scale = to ? Number(/^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] ?? (to === "4K" ? 4 : to === "2K" ? 2 : Number.NaN)) : void 0;
-    if (scale !== void 0 && !Number.isFinite(scale))
-      throw new CliError("--to takes 2k, 4k or a scale such as 2x.", "INVALID_PARAM");
+    const times = to ? /^(\d+(?:\.\d+)?)X$/.exec(to)?.[1] : void 0;
+    const size = to && /^\d+K$/.test(to) ? to : void 0;
+    if (to && !times && !size)
+      throw new CliError("--to takes a size such as 4k, or a scale such as 2x.", "INVALID_PARAM");
+    const scale = times ? Number(times) : size && !model ? { "2K": 2, "4K": 4 }[size] : void 0;
+    if (size && !model && scale === void 0)
+      throw new CliError(
+        `--to ${flag(a, "to")} needs an upscale --model that makes it (list_models lists them).`,
+        "INVALID_PARAM"
+      );
     await runCalls(
       a,
       c,
       [
         {
           tool: "upscale_image",
-          args: defined({ source: card.path, scale }),
+          args: defined({ source: card.path, model, scale, tier: model ? size?.toLowerCase() : void 0 }),
           step: { kind: "upscale", label: "upscale" }
         }
       ],
@@ -4059,6 +4575,22 @@ var priceOf = (price) => {
     return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== void 0 ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
   return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
 };
+function offersOf(m) {
+  const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
+  const list = (key) => all.flatMap((p) => Array.isArray(p[key]) ? p[key] : []);
+  const context2 = (kind) => all.some((p) => !!p.contextFiles?.[kind]);
+  const upscale = m.params?.upscale;
+  return [
+    list("outputFormats").includes("svg") ? "svg" : "",
+    list("backgrounds").includes("transparent") ? "transparent" : "",
+    all.some((p) => p.webSearch === true) ? "web search" : "",
+    all.some((p) => p.maskEdit === true) ? "mask" : "",
+    context2("video") ? "video context" : "",
+    context2("pdf") ? "pdf context" : "",
+    upscale?.tiers?.length ? `upscale ${upscale.tiers.join("/")}` : "",
+    upscale?.scales?.length ? `upscale ${upscale.scales.map((n) => `${n}x`).join("/")}` : ""
+  ].filter(Boolean).join(", ");
+}
 var verdictOf = (m) => m.payable === true ? "pays" : m.payable === false ? `not now${m.reason ? ` (${m.reason})` : ""}` : "?";
 async function listed2(a, kind) {
   const ctx = await context(a).catch(() => null);
@@ -4118,10 +4650,13 @@ function printListed(list, kind) {
     if (!models.length) continue;
     console.log(`
 ${k.toUpperCase()}`);
-    for (const m of models)
+    for (const m of models) {
+      const offers = offersOf(m);
       console.log(
-        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}`
+        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${offers ? `
+  ${"".padEnd(30)} offers: ${offers}` : ""}`
       );
+    }
   }
   if (list.payer === "team") log("The canvas's team pays.");
   console.log(`
@@ -4297,6 +4832,17 @@ var ON_CANVAS = {
     }),
     600
   ),
+  // One new picture card that keeps its layers (`save <it> --layers` downloads them, with where each sits).
+  layers: (a) => making(
+    a,
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0]),
+      tool: "layers",
+      ...num(a, "count") !== void 0 ? { layerCount: num(a, "count") } : {}
+    }),
+    600
+  ),
   lipsync: (a) => making(
     a,
     "card_tool",
@@ -4385,7 +4931,7 @@ var ON_CANVAS = {
 };
 
 // scripts/commands/organising.ts
-import { readFileSync as readFileSync7 } from "node:fs";
+import { readFileSync as readFileSync8 } from "node:fs";
 init_desk();
 init_http();
 var parentOf = (path) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
@@ -4430,7 +4976,7 @@ async function cmdAdd(a) {
   });
 }
 async function cmdNote(a) {
-  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync7(flag(a, "file"), "utf8") : "");
+  const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync8(flag(a, "file"), "utf8") : "");
   if (!text.trim()) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a, titleFrom2(text, 24));
@@ -4450,7 +4996,7 @@ async function cmdNote(a) {
   });
 }
 async function cmdWrite(a) {
-  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync7(flag(a, "file"), "utf8") : "");
+  const text = a.pos.slice(1).join(" ").trim() || (flag(a, "file") ? readFileSync8(flag(a, "file"), "utf8") : "");
   if (!a.pos[0] || !text) throw new CliError('write <text card> "new text" (or --file)', "INVALID_PARAM");
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a);
@@ -4636,11 +5182,86 @@ async function cmdDelete(a) {
 }
 
 // scripts/commands/seeing.ts
-import { mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdirSync as mkdirSync8, readFileSync as readFileSync9, writeFileSync as writeFileSync8 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join8 } from "node:path";
 init_desk();
 init_http();
+
+// scripts/lib/layers.ts
+init_desk();
+import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync7 } from "node:fs";
+import { join as join7, resolve as resolve4 } from "node:path";
+var finite = (v) => typeof v === "number" && Number.isFinite(v);
+var positive = (v) => finite(v) && v > 0;
+var pictureOf = (data) => {
+  const pick2 = (v) => str(Array.isArray(v) ? v[v.length - 1] : v)?.trim() ?? "";
+  return pick2(data.imageURL) || pick2(data.value);
+};
+function layerOf(value) {
+  const l = obj(value);
+  const url = str(l?.url);
+  if (!l || !url || !/^https?:/.test(url)) return void 0;
+  if (!positive(l.width) || !positive(l.height) || !finite(l.x) || !finite(l.y) || !positive(l.scale)) return void 0;
+  return {
+    url,
+    name: str(l.name) ?? "",
+    width: l.width,
+    height: l.height,
+    visible: l.visible !== false,
+    opacity: finite(l.opacity) ? Math.min(1, Math.max(0, l.opacity)) : 1,
+    x: l.x,
+    y: l.y,
+    scale: l.scale,
+    ...finite(l.rotation) && l.rotation !== 0 ? { rotation: l.rotation } : {},
+    ...l.background === true ? { background: true } : {}
+  };
+}
+function layersOf(data) {
+  const doc = obj(data.layers);
+  if (doc?.version !== 1 || !positive(doc.width) || !positive(doc.height) || !Array.isArray(doc.layers))
+    return void 0;
+  const layers = doc.layers.map(layerOf);
+  if (!layers.length || layers.some((l) => !l)) return void 0;
+  if (str(doc.composite) !== pictureOf(data)) return void 0;
+  return { width: Math.round(doc.width), height: Math.round(doc.height), layers };
+}
+var DRAW = "Bottom to top on a width × height picture: each visible layer at its opacity, its centre at (x, y), scaled by scale (picture pixels per layer pixel), turned by rotation degrees clockwise. A split's layers each cover the whole picture, so drawing them in order (alpha over) makes it again.";
+var slug = (s) => s.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+async function saveLayers(doc, dir2, card) {
+  const folder = resolve4(dir2);
+  mkdirSync7(folder, { recursive: true });
+  const pad = Math.max(2, String(doc.layers.length).length);
+  const files = await Promise.all(
+    doc.layers.map(async (layer, i) => {
+      const ext = /\.(png|webp|jpe?g)(\?|$)/i.exec(layer.url)?.[1]?.toLowerCase() ?? "png";
+      const name = `${String(i + 1).padStart(pad, "0")}${slug(layer.name) ? `-${slug(layer.name)}` : layer.background ? "-background" : ""}.${ext}`;
+      await download(layer.url, join7(folder, name));
+      return name;
+    })
+  );
+  const file = join7(folder, "layers.json");
+  writeFileSync7(
+    file,
+    `${JSON.stringify(
+      {
+        card: card.ref,
+        ...card.title ? { title: card.title } : {},
+        ...card.picture ? { picture: card.picture } : {},
+        width: doc.width,
+        height: doc.height,
+        draw: DRAW,
+        layers: doc.layers.map((layer, i) => ({ file: files[i], ...layer }))
+      },
+      null,
+      2
+    )}
+`
+  );
+  return { dir: folder, json: file, files: files.map((name) => join7(folder, name)) };
+}
+
+// scripts/commands/seeing.ts
 var STATES = { running: "generating", generating: "generating", failed: "failed" };
 async function cmdLook(a) {
   const status = flag(a, "status");
@@ -4682,8 +5303,8 @@ async function cmdShots(a) {
   const canvas = await canvasOf(ctx, a);
   const cards = await readCanvas(ctx.api, canvas.id);
   const chosen = a.pos.length ? a.pos.map((r) => findCard(cards, r)) : cards.filter((c) => (c.kind === "image" || c.kind === "video") && c.url).slice(-(num(a, "last") ?? 12));
-  const dir2 = flag(a, "out") ?? join6(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
-  mkdirSync6(dir2, { recursive: true });
+  const dir2 = flag(a, "out") ?? join8(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
+  mkdirSync8(dir2, { recursive: true });
   const files = await Promise.all(
     chosen.map(async (c) => {
       const src = has(a, "full") ? c.url : c.preview ?? (c.kind === "image" ? c.url : void 0);
@@ -4703,7 +5324,7 @@ async function cmdShots(a) {
       );
       try {
         await download(src, path);
-        const head = readFileSync8(path).subarray(0, 26);
+        const head = readFileSync9(path).subarray(0, 26);
         const alpha = head.length > 25 && head.readUInt32BE(0) === 2303741511 && (head[25] === 6 || head[25] === 4);
         return {
           ref: c.ref,
@@ -4723,19 +5344,41 @@ async function cmdSave(a) {
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const cards = await readCanvas(ctx.api, canvas.id);
-  if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
+  if (!a.pos.length) throw new CliError("save <card…> [--out dir] [--layers]", "INVALID_PARAM");
   const dir2 = flag(a, "out") ?? ".";
   const saved = [];
   for (const r of a.pos) {
     const c = findCard(cards, r);
     if (c.text && !c.url) {
       const path = fileFor(dir2, c.ref, c.title, "x.md", "md");
-      mkdirSync6(dir2, { recursive: true });
-      writeFileSync6(path, c.text);
+      mkdirSync8(dir2, { recursive: true });
+      writeFileSync8(path, c.text);
       saved.push({ ref: c.ref, file: path });
     } else if (c.url) {
       const path = fileFor(dir2, c.ref, c.title, c.url, c.kind === "video" ? "mp4" : c.kind === "audio" ? "mp3" : "png");
-      saved.push({ ref: c.ref, ...await download(c.url, path) });
+      const file = await download(c.url, path);
+      const doc = c.kind === "image" ? layersOf(c.data) : void 0;
+      if (has(a, "layers") && doc) {
+        const layers = await saveLayers(doc, path.replace(/\.[^.]+$/, "-layers"), {
+          ref: c.ref,
+          title: c.title,
+          picture: path
+        });
+        saved.push({ ref: c.ref, ...file, layers });
+      } else if (has(a, "layers")) {
+        process.exitCode = 1;
+        saved.push({
+          ref: c.ref,
+          ...file,
+          layers: null,
+          note: `${c.ref} keeps no layers: \`layers ${c.ref}\` splits a picture into them, as one new card that keeps them (wait for it, then save that card).`
+        });
+      } else
+        saved.push({
+          ref: c.ref,
+          ...file,
+          ...doc ? { note: `It keeps ${doc.layers.length} layers: --layers downloads them.` } : {}
+        });
     } else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
   }
   out({ saved });
@@ -4803,444 +5446,10 @@ async function cmdSpent(a) {
 }
 
 // scripts/commands/sync.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync8, watch } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync9, watch } from "node:fs";
 import { constants } from "node:os";
-import { resolve as resolve4 } from "node:path";
+import { resolve as resolve5 } from "node:path";
 init_desk();
-
-// scripts/lib/folder.ts
-init_desk();
-init_http();
-import { createHash as createHash4 } from "node:crypto";
-import {
-  existsSync as existsSync4,
-  mkdirSync as mkdirSync7,
-  readdirSync as readdirSync2,
-  readFileSync as readFileSync9,
-  renameSync as renameSync3,
-  statSync as statSync4,
-  unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync7
-} from "node:fs";
-import { dirname as dirname2, join as join7, relative, sep } from "node:path";
-var STATE_FILE = ".flowith-folder.json";
-var CONFLICTS_DIR = ".flowith-conflicts";
-var FLOWITH_DIR = ".flowith";
-var SKIP_DIRS = /* @__PURE__ */ new Set(["node_modules", ".venv", ".git", "__pycache__", ".cache", FLOWITH_DIR]);
-var SKIP_FILES = /* @__PURE__ */ new Set([".DS_Store", STATE_FILE]);
-var SCRATCH = /^(?:\..*\.sw[a-p]|.*\.swp|4913|\.#.*|.*~|.*\.crdownload|.*\.part)$/;
-var leftHere = (name) => SKIP_FILES.has(name) || name.endsWith(".flowith-tmp") || SCRATCH.test(name);
-var SETTLE_MS = 300;
-var FILES_MAX = 5e3;
-var BYTES_MAX = 5e8;
-var COMMIT_CHANGES_MAX = 1e3;
-var FOLDER_REQUESTS_AT_ONCE = 6;
-var PATH_MAX = 1024;
-var sha256 = (bytes) => createHash4("sha256").update(bytes).digest("hex");
-var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
-function asSeen(file, seen) {
-  const now = statSync4(file, { throwIfNoEntry: false });
-  if (!now || !seen) return !now && !seen;
-  return now.isFile() && now.size === seen.size && now.mtimeMs === seen.mtimeMs;
-}
-function folderPath(dir2, file) {
-  const path = relative(dir2, file).split(sep).join("/");
-  if (!path || path.length > PATH_MAX || path.includes("\0") || path.split("/").some((part) => !part || part === "." || part === ".."))
-    return void 0;
-  return path;
-}
-function readState(dir2) {
-  const file = join7(dir2, STATE_FILE);
-  if (!existsSync4(file)) return void 0;
-  try {
-    const state = JSON.parse(readFileSync9(file, "utf8"));
-    return state?.v === 1 && typeof state.canvasId === "string" ? state : void 0;
-  } catch {
-    throw new CliError(
-      `${file} isn't a canvas folder record. Move it away to start this directory afresh.`,
-      "FOLDER_STATE_INVALID"
-    );
-  }
-}
-function writeState(dir2, state) {
-  const file = join7(dir2, STATE_FILE);
-  const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync7(temp, `${JSON.stringify(state, null, 1)}
-`);
-  renameSync3(temp, file);
-}
-function scanDirectory(dir2, known = {}) {
-  const found = /* @__PURE__ */ new Map();
-  let bytes = 0;
-  const walk = (at) => {
-    for (const entry of readdirSync2(at, { withFileTypes: true })) {
-      const full = join7(at, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name) && !(at === dir2 && entry.name === CONFLICTS_DIR)) {
-          try {
-            walk(full);
-          } catch (e) {
-            if (!gone(e)) throw e;
-          }
-        }
-        continue;
-      }
-      if (!entry.isFile() || leftHere(entry.name)) continue;
-      const path = folderPath(dir2, full);
-      if (!path) continue;
-      let stat;
-      let hash;
-      try {
-        stat = statSync4(full);
-        const before = known[path];
-        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync9(full));
-      } catch (e) {
-        if (gone(e)) continue;
-        throw e;
-      }
-      found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
-      bytes += stat.size;
-      if (found.size > FILES_MAX || bytes > BYTES_MAX)
-        throw new CliError(
-          `The canvas folder holds at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir2} has more.`,
-          "TOO_LARGE"
-        );
-    }
-  };
-  walk(dir2);
-  return found;
-}
-function localChanges(state, scanned) {
-  const changed = [];
-  const deleted = [];
-  for (const [path, file] of scanned)
-    if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
-  for (const path of Object.keys(state.files)) if (!scanned.has(path)) deleted.push(path);
-  return { changed, deleted };
-}
-var MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
-function hasMarkers(file) {
-  try {
-    return MARKER_LINE.test(readFileSync9(file, "utf8"));
-  } catch {
-    return false;
-  }
-}
-var fileOf2 = (dir2, path) => join7(dir2, ...path.split("/"));
-function handBack(dir2, state, scanned = scanDirectory(dir2, state.files)) {
-  const { changed, deleted } = localChanges(state, scanned);
-  const waiting = changed.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf2(dir2, path))).map(({ path }) => path);
-  return { changed: changed.filter(({ path }) => !waiting.includes(path)), deleted, waiting };
-}
-function resolved(dir2, state, path, held) {
-  if (held.yoursAt) return !existsSync4(fileOf2(dir2, held.yoursAt));
-  const file = fileOf2(dir2, path);
-  if (!existsSync4(file)) return !(path in state.files);
-  return !hasMarkers(file) && sha256(readFileSync9(file)) === state.files[path]?.hash;
-}
-function heldReport(dir2, state) {
-  return Object.entries(state.held ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([path, held]) => ({
-    path,
-    markers: Boolean(held.markers) && hasMarkers(fileOf2(dir2, path)),
-    ...held.yoursAt ? { yoursAt: held.yoursAt } : {}
-  }));
-}
-function dueHere(dir2, state) {
-  const local = handBack(dir2, state);
-  if (local.changed.length || local.deleted.length) return true;
-  if (Object.keys(state.stale ?? {}).some((path) => !local.waiting.includes(path))) return true;
-  return Object.entries(state.held ?? {}).some(([path, held]) => resolved(dir2, state, path, held));
-}
-var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
-async function folderHead(api, canvasId) {
-  return (await worker(api, base2(canvasId))).head;
-}
-async function folderFiles(api, canvasId, seq) {
-  const listing = await worker(api, `${base2(canvasId)}/files?seq=${seq}`);
-  if (listing.truncated)
-    throw new CliError(
-      `Version ${seq} of the canvas folder has more files than this computer can take in one listing.`,
-      "TOO_LARGE"
-    );
-  return listing.files;
-}
-async function folderFile(api, canvasId, seq, path) {
-  const resp = await workerResponse(api, `${base2(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
-    timeoutMs: 3e5
-  });
-  return new Uint8Array(await resp.arrayBuffer());
-}
-async function layFlowith(api, dir2, canvasId) {
-  let files;
-  try {
-    files = (await worker(api, `${base2(canvasId)}/flowith`)).files ?? {};
-  } catch {
-    return [];
-  }
-  const laid = [];
-  for (const [path, text] of Object.entries(files)) {
-    const file = join7(dir2, ...path.split("/"));
-    if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir2, file) !== path) continue;
-    const bytes = new TextEncoder().encode(text);
-    if (existsSync4(file) && sha256(readFileSync9(file)) === sha256(bytes)) continue;
-    writeWhole(file, bytes);
-    laid.push(path);
-  }
-  return laid;
-}
-function writeWhole(file, bytes) {
-  mkdirSync7(dirname2(file), { recursive: true });
-  const temp = `${file}.flowith-tmp`;
-  writeFileSync7(temp, bytes);
-  const { mtimeMs } = statSync4(temp);
-  renameSync3(temp, file);
-  return mtimeMs;
-}
-async function pull(api, dir2, state, seq, start = state) {
-  const pulled = { written: [], removed: [], kept: [] };
-  const remote = seq === null ? [] : await folderFiles(api, state.canvasId, seq);
-  const local = scanDirectory(dir2, state.files);
-  const files = {};
-  const stale = { ...state.stale };
-  const unchangedHere = (path) => local.get(path)?.hash === state.files[path]?.hash && !(path in stale);
-  const keep = (path) => {
-    if (!state.held?.[path]) pulled.kept.push(path);
-    if (!(path in stale)) stale[path] = start.stale?.[path] ?? start.seq;
-    const before = start.files[path];
-    if (before) files[path] = before;
-    else delete files[path];
-  };
-  const toWrite = [];
-  for (const file of remote) {
-    files[file.path] = { hash: file.hash, size: file.size };
-    const here = local.get(file.path);
-    if (here?.hash === file.hash) {
-      files[file.path] = here;
-      delete stale[file.path];
-      continue;
-    }
-    if (here && state.held?.[file.path]?.head === file.hash) {
-      delete stale[file.path];
-      continue;
-    }
-    if (here && !unchangedHere(file.path)) {
-      keep(file.path);
-      continue;
-    }
-    toWrite.push(file);
-  }
-  const downloaded = await eachAtMost(toWrite, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = await folderFile(api, state.canvasId, seq, file.path);
-    if (sha256(bytes) !== file.hash)
-      throw new CliError(
-        `${file.path} arrived damaged; nothing was overwritten. Try again.`,
-        "FOLDER_DOWNLOAD_DAMAGED"
-      );
-    return bytes;
-  });
-  toWrite.forEach((file, at) => {
-    files[file.path] = {
-      hash: file.hash,
-      size: file.size,
-      mtimeMs: writeWhole(fileOf2(dir2, file.path), downloaded[at])
-    };
-    delete stale[file.path];
-    pulled.written.push(file.path);
-  });
-  const inVersion = new Set(remote.map((file) => file.path));
-  for (const path of /* @__PURE__ */ new Set([...Object.keys(state.files), ...Object.keys(stale)])) {
-    if (inVersion.has(path) || !local.has(path)) continue;
-    if (!unchangedHere(path)) {
-      keep(path);
-      continue;
-    }
-    unlinkSync3(join7(dir2, ...path.split("/")));
-    delete stale[path];
-    pulled.removed.push(path);
-  }
-  for (const path of Object.keys(stale)) if (!local.has(path) && !(path in files)) delete stale[path];
-  const next = { ...state, seq, files, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  if (Object.keys(stale).length) next.stale = stale;
-  else delete next.stale;
-  return { state: next, pulled };
-}
-async function eachAtMost(items, limit, work) {
-  const results = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
-        const at = next++;
-        results[at] = await work(items[at]);
-      }
-    })
-  );
-  return results;
-}
-async function settled(dir2, changed, scanned, looked) {
-  const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
-  if (!recent.length) return changed;
-  await sleep(SETTLE_MS);
-  const moving = new Set(
-    recent.filter(({ path }) => !asSeen(fileOf2(dir2, path), scanned.get(path))).map(({ path }) => path)
-  );
-  return changed.filter(({ path }) => !moving.has(path));
-}
-function clashesOf(e) {
-  if (!(e instanceof CliError) || e.status !== 409) return void 0;
-  const body = obj(e.data);
-  if (body?.error !== "clash" || !Array.isArray(body.clashes)) return void 0;
-  return body.clashes.flatMap((item) => {
-    const path = str(obj(item)?.path);
-    if (!path) return [];
-    const text = str(obj(item)?.text);
-    return [{ path, head: str(obj(item)?.head) ?? null, ...text !== void 0 ? { text } : {} }];
-  });
-}
-function conflictCopyPath(dir2, path) {
-  const slash = path.lastIndexOf("/");
-  const dot = path.lastIndexOf(".");
-  const [stem, ext] = dot > slash + 1 ? [path.slice(0, dot), path.slice(dot)] : [path, ""];
-  for (let n = 1; ; n++) {
-    const copy = `${CONFLICTS_DIR}/${n > 1 ? `${stem} (${n})${ext}` : path}`;
-    if (!existsSync4(fileOf2(dir2, copy))) return copy;
-  }
-}
-async function push(api, dir2, state, opts) {
-  const looked = Date.now();
-  const scanned = scanDirectory(dir2, state.files);
-  const { changed: all, deleted } = handBack(dir2, state, scanned);
-  const changed = await settled(dir2, all, scanned, looked);
-  if (!changed.length && !deleted.length) return null;
-  const uploaded = {};
-  await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = readFileSync9(fileOf2(dir2, file.path));
-    const hash = sha256(bytes);
-    file.hash = hash;
-    file.size = bytes.byteLength;
-    await worker(api, `${base2(state.canvasId)}/blobs/${hash}`, {
-      method: "PUT",
-      body: new Uint8Array(bytes),
-      timeoutMs: 3e5
-    });
-    uploaded[file.path] = { hash, size: bytes.byteLength };
-  });
-  for (const path of deleted) uploaded[path] = null;
-  const byBase = /* @__PURE__ */ new Map();
-  const add = (path, change) => {
-    const from = state.stale && path in state.stale ? state.stale[path] : state.seq;
-    byBase.set(from, [...byBase.get(from) ?? [], change]);
-  };
-  for (const { path, hash, size } of changed) add(path, { path, hash, size });
-  for (const path of deleted) add(path, { path, delete: true });
-  const pushed = { seq: state.seq, changed: 0, merged: false, conflicts: [], unchanged: true };
-  const sent = {};
-  const held = {};
-  const hold = (clash) => {
-    const file = fileOf2(dir2, clash.path);
-    const now = existsSync4(file) ? sha256(readFileSync9(file)) : null;
-    if (now !== (uploaded[clash.path]?.hash ?? null)) return;
-    if (clash.text !== void 0) {
-      writeWhole(file, new TextEncoder().encode(clash.text));
-      held[clash.path] = { head: clash.head, markers: true };
-      return;
-    }
-    if (now === null) return;
-    const yoursAt = conflictCopyPath(dir2, clash.path);
-    mkdirSync7(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
-    renameSync3(file, fileOf2(dir2, yoursAt));
-    held[clash.path] = { head: clash.head, yoursAt };
-  };
-  for (const [from, changes] of [...byBase].sort(([a], [b]) => (a ?? 0) - (b ?? 0))) {
-    let on = from;
-    for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
-      let batch = changes.slice(at, at + COMMIT_CHANGES_MAX);
-      while (batch.length) {
-        let answer;
-        try {
-          answer = await worker(api, `${base2(state.canvasId)}/commit`, {
-            json: {
-              base: on,
-              agent: opts.agent,
-              ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
-              clash: "refuse",
-              changes: batch
-            },
-            timeoutMs: 12e4
-          });
-        } catch (e) {
-          const clashes = clashesOf(e);
-          const clashed = new Set(clashes?.map(({ path }) => path));
-          const rest2 = batch.filter(({ path }) => !clashed.has(path));
-          if (!clashes || rest2.length === batch.length) throw e;
-          for (const clash of clashes) if (batch.some(({ path }) => path === clash.path)) hold(clash);
-          batch = rest2;
-          continue;
-        }
-        on = answer.seq ?? on;
-        pushed.seq = answer.seq ?? pushed.seq;
-        pushed.merged ||= answer.merged;
-        pushed.conflicts.push(...answer.conflicts);
-        pushed.unchanged &&= Boolean(answer.unchanged);
-        pushed.changed += batch.length;
-        for (const { path } of batch) sent[path] = uploaded[path] ?? null;
-        break;
-      }
-    }
-  }
-  return { pushed, sent, held };
-}
-function folderAgent(name) {
-  const fitted = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return /^[a-z0-9]/.test(fitted) ? fitted : "local";
-}
-function freshState(workerURL, canvasId) {
-  return { v: 1, workerURL, canvasId, seq: null, files: {}, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
-}
-function isEmptyDirectory(dir2) {
-  if (!existsSync4(dir2)) return true;
-  return scanDirectory(dir2).size === 0;
-}
-async function syncRound(api, dir2, state, opts) {
-  const handed = await push(api, dir2, state, opts);
-  let after = state;
-  if (handed) {
-    const files = { ...state.files };
-    const held2 = { ...state.held };
-    for (const [path, known] of Object.entries(handed.sent)) {
-      if (known) files[path] = known;
-      else delete files[path];
-      delete held2[path];
-    }
-    Object.assign(held2, handed.held);
-    after = { ...state, files };
-    delete after.stale;
-    delete after.held;
-    if (Object.keys(held2).length) after.held = held2;
-  }
-  const fastForward = handed && handed.pushed.seq !== null && !handed.pushed.merged && !handed.pushed.conflicts.length && !Object.keys(handed.held ?? {}).length && !state.stale && Object.keys(handed.sent).length === handed.pushed.changed;
-  const pulled = fastForward ? {
-    state: { ...after, seq: handed.pushed.seq, syncedAt: (/* @__PURE__ */ new Date()).toISOString() },
-    pulled: { written: [], removed: [], kept: [] }
-  } : await pull(api, dir2, after, (await folderHead(api, state.canvasId))?.seq ?? handed?.pushed.seq ?? null, state);
-  const next = pulled.state;
-  const held = Object.entries(next.held ?? {}).filter(([path, entry]) => !resolved(dir2, next, path, entry));
-  delete next.held;
-  if (held.length) next.held = Object.fromEntries(held);
-  writeState(dir2, next);
-  return {
-    state: next,
-    round: {
-      base: state.seq,
-      seq: next.seq,
-      pushed: handed?.pushed ?? null,
-      pulled: pulled.pulled,
-      held: heldReport(dir2, next)
-    }
-  };
-}
-
-// scripts/commands/sync.ts
 init_http();
 var WATCH_EVERY_S = 2;
 var FATAL = ["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"];
@@ -5286,7 +5495,7 @@ async function cmdSync(a) {
   const target = a.pos[0];
   if (!target || a.pos.length > 1)
     throw new CliError("Name one directory: `sync <dir>` (made when missing).", "INVALID_PARAM");
-  const dir2 = resolve4(target);
+  const dir2 = resolve5(target);
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const url = canvasUrl(ctx.site, canvas.id);
@@ -5319,8 +5528,8 @@ async function cmdSync(a) {
   const agent = folderAgent(agentName(a) === "other" ? "local" : agentName(a));
   const message = flag(a, "message") ?? "Synced from a directory on this computer";
   if (mode.dryRun) {
-    const local = existsSync5(dir2) ? handBack(dir2, state) : { changed: [], deleted: [] };
-    const held = existsSync5(dir2) ? heldReport(dir2, state) : [];
+    const local = existsSync6(dir2) ? handBack(dir2, state) : { changed: [], deleted: [] };
+    const held = existsSync6(dir2) ? heldReport(dir2, state) : [];
     return out({
       canvas: canvas.id,
       url,
@@ -5334,7 +5543,7 @@ async function cmdSync(a) {
       dryRun: true
     });
   }
-  mkdirSync8(dir2, { recursive: true });
+  mkdirSync9(dir2, { recursive: true });
   await layFlowith(ctx.api, dir2, canvas.id);
   if (!has(a, "watch")) {
     const { round: round2 } = await syncRound(ctx.api, dir2, state, { agent, message });
@@ -5487,7 +5696,7 @@ var GLOBAL_FLAGS = /* @__PURE__ */ new Set([
   "budget"
 ]);
 var PLACEMENT = "title near group into";
-var IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
+var IMAGE_FLAGS = `model ratio size quality n ref transparent background format web-search video pdf ${PLACEMENT}`;
 var AGAIN_FLAGS = "model ratio n title group into";
 var COMMAND_FLAGS = {
   login: "site no-open code",
@@ -5498,16 +5707,16 @@ var COMMAND_FLAGS = {
   open: "handoff",
   look: "kind status by",
   shots: "last full out",
-  save: "out",
+  save: "out layers",
   image: IMAGE_FLAGS,
-  edit: IMAGE_FLAGS,
+  edit: `${IMAGE_FLAGS} mask`,
   vary: AGAIN_FLAGS,
   retry: AGAIN_FLAGS,
   video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
   text: `model ref system title group into`,
   speech: "voice for duration title",
   music: "lyrics duration for instrumental vocals title",
-  upscale: "to",
+  upscale: "to model",
   expand: "ratio",
   add: "title group into",
   note: "file title group into",
@@ -5521,6 +5730,7 @@ var COMMAND_FLAGS = {
   split: "rows cols",
   angles: "angles",
   relight: "preset",
+  layers: "count",
   lipsync: "with",
   motion: "with",
   soundtrack: "voice",
@@ -5580,6 +5790,7 @@ var PREVIEWS = /* @__PURE__ */ new Set([
   "split",
   "angles",
   "relight",
+  "layers",
   "lipsync",
   "motion",
   "soundtrack",
@@ -5616,7 +5827,13 @@ async function main() {
   }
   if (a.cmd === "help") return void process.stdout.write(HELP);
   if (has(a, "help")) {
-    const lines = HELP.split("\n").filter((l) => new RegExp(`(^|[\\s·(])${a.cmd}\\b`).test(l));
+    const named2 = new RegExp(`(^|[\\s·(])${a.cmd}\\b`);
+    const lines = [];
+    let carrying = false;
+    for (const line of HELP.split("\n")) {
+      carrying = named2.test(line) || carrying && /^ {13,}\S|^ {12}\(/.test(line);
+      if (carrying) lines.push(line);
+    }
     return void process.stdout.write(`${lines.join("\n") || HELP}
 
 ${HELP.slice(HELP.indexOf("Placement"))}`);

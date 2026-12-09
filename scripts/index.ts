@@ -125,7 +125,7 @@ const GLOBAL_FLAGS = new Set([
 
 const PLACEMENT = "title near group into";
 
-const IMAGE_FLAGS = `model ratio size quality n ref transparent ${PLACEMENT}`;
+const IMAGE_FLAGS = `model ratio size quality n ref transparent background format web-search video pdf ${PLACEMENT}`;
 
 /** What `vary` and `retry` change of the card they make again. */
 const AGAIN_FLAGS = "model ratio n title group into";
@@ -140,16 +140,16 @@ const COMMAND_FLAGS: Record<string, string> = {
 	look: "kind status by",
 
 	shots: "last full out",
-	save: "out",
+	save: "out layers",
 	image: IMAGE_FLAGS,
-	edit: IMAGE_FLAGS,
+	edit: `${IMAGE_FLAGS} mask`,
 	vary: AGAIN_FLAGS,
 	retry: AGAIN_FLAGS,
 	video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
 	text: `model ref system title group into`,
 	speech: "voice for duration title",
 	music: "lyrics duration for instrumental vocals title",
-	upscale: "to",
+	upscale: "to model",
 	expand: "ratio",
 	add: "title group into",
 	note: "file title group into",
@@ -163,6 +163,7 @@ const COMMAND_FLAGS: Record<string, string> = {
 	split: "rows cols",
 	angles: "angles",
 	relight: "preset",
+	layers: "count",
 	lipsync: "with",
 	motion: "with",
 	soundtrack: "voice",
@@ -227,6 +228,7 @@ const PREVIEWS = new Set([
 	"split",
 	"angles",
 	"relight",
+	"layers",
 	"lipsync",
 	"motion",
 	"soundtrack",
@@ -267,8 +269,15 @@ async function main() {
 	}
 	if (a.cmd === "help") return void process.stdout.write(HELP);
 	if (has(a, "help")) {
-		// The help lines that name this command, with the shared notes.
-		const lines = HELP.split("\n").filter((l) => new RegExp(`(^|[\\s·(])${a.cmd}\\b`).test(l));
+		// The help lines that name this command and the lines that carry on from them (indented deeper, or a note in
+		// brackets), with the shared notes.
+		const named = new RegExp(`(^|[\\s·(])${a.cmd}\\b`);
+		const lines: string[] = [];
+		let carrying = false;
+		for (const line of HELP.split("\n")) {
+			carrying = named.test(line) || (carrying && /^ {13,}\S|^ {12}\(/.test(line));
+			if (carrying) lines.push(line);
+		}
 		return void process.stdout.write(`${lines.join("\n") || HELP}\n\n${HELP.slice(HELP.indexOf("Placement"))}`);
 	}
 	const run = COMMANDS[a.cmd];

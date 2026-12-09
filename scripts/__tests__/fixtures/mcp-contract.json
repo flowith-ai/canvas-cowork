@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "eec8c147fc3071830770194de53111d7ac70b299",
-	"sha256": "d9a7c1657f35e0b5847285dc5cb3924508b649632a3f170a214c6f7f8c3ac881",
+	"commit": "155de2c5daf303d76ba206a397c844a5aa61edb3",
+	"sha256": "24b227789ddcfcc7c95630e3378050caff512ac180f58d51042395de8ef49f58",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -917,6 +917,15 @@
 								"minLength": 1,
 								"type": "string"
 							},
+							"background": {
+								"description": "transparent: a cut-out PNG.",
+								"enum": [
+									"auto",
+									"transparent",
+									"opaque"
+								],
+								"type": "string"
+							},
 							"canvasId": {
 								"description": "Leave it out: this run's own canvas.",
 								"type": "string"
@@ -929,6 +938,22 @@
 							},
 							"near": {
 								"description": "A card the result belongs beside (the one it varies or follows), by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"outputFormat": {
+								"description": "svg: an editable vector.",
+								"enum": [
+									"png",
+									"jpeg",
+									"webp",
+									"svg"
+								],
+								"type": "string"
+							},
+							"pdfContext": {
+								"description": "A .pdf's path in the canvas folder, read as context.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -968,6 +993,16 @@
 								"maxLength": 200,
 								"minLength": 1,
 								"type": "string"
+							},
+							"videoContext": {
+								"description": "A clip read as context, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"webSearch": {
+								"description": "Look up current facts and pictures first.",
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -996,8 +1031,23 @@
 								"minLength": 1,
 								"type": "string"
 							},
+							"background": {
+								"description": "transparent: a cut-out PNG.",
+								"enum": [
+									"auto",
+									"transparent",
+									"opaque"
+								],
+								"type": "string"
+							},
 							"canvasId": {
 								"description": "Leave it out: this run's own canvas.",
+								"type": "string"
+							},
+							"mask": {
+								"description": "A PNG mask the first source's size, white where it may change, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
 								"type": "string"
 							},
 							"model": {
@@ -1008,6 +1058,22 @@
 							},
 							"near": {
 								"description": "A card the result belongs beside (the one it varies or follows), by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"outputFormat": {
+								"description": "svg: an editable vector.",
+								"enum": [
+									"png",
+									"jpeg",
+									"webp",
+									"svg"
+								],
+								"type": "string"
+							},
+							"pdfContext": {
+								"description": "A .pdf's path in the canvas folder, read as context.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -1058,6 +1124,16 @@
 								"maxLength": 200,
 								"minLength": 1,
 								"type": "string"
+							},
+							"videoContext": {
+								"description": "A clip read as context, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"webSearch": {
+								"description": "Look up current facts and pictures first.",
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -1534,16 +1610,6 @@
 								"minLength": 1,
 								"type": "string"
 							},
-							"objects": {
-								"items": {
-									"maxLength": 80,
-									"minLength": 1,
-									"type": "string"
-								},
-								"maxItems": 4,
-								"minItems": 1,
-								"type": "array"
-							},
 							"planVersion": {
 								"pattern": "^[a-f0-9]{64}$",
 								"type": "string"
@@ -1596,9 +1662,7 @@
 									"lipsync",
 									"motion-transfer",
 									"soundtrack",
-									"layers",
-									"segment",
-									"vectorize"
+									"layers"
 								],
 								"type": "string"
 							},
@@ -1633,6 +1697,12 @@
 								"description": "Leave it out: this run's own canvas.",
 								"type": "string"
 							},
+							"model": {
+								"description": "Omit for Flowith's default.",
+								"maxLength": 200,
+								"minLength": 1,
+								"type": "string"
+							},
 							"outputFormat": {
 								"enum": [
 									"jpeg",
@@ -1663,6 +1733,7 @@
 								"type": "string"
 							},
 							"tier": {
+								"description": "One of its upscale.tiers (2k, 4k, 8k).",
 								"maxLength": 40,
 								"minLength": 1,
 								"type": "string"
@@ -5066,6 +5137,47 @@
 											"nodeIds"
 										],
 										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "rig2d",
+												"type": "string"
+											},
+											"size": {
+												"enum": [
+													"1k",
+													"2k"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"action"
+										],
+										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "rig2d-clip",
+												"type": "string"
+											},
+											"format": {
+												"enum": [
+													"gif",
+													"video"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"action",
+											"format"
+										],
+										"type": "object"
 									}
 								]
 							},
@@ -6286,6 +6398,15 @@
 								"minLength": 1,
 								"type": "string"
 							},
+							"background": {
+								"description": "transparent: a cut-out PNG.",
+								"enum": [
+									"auto",
+									"transparent",
+									"opaque"
+								],
+								"type": "string"
+							},
 							"budgetId": {
 								"description": "The budget the user agreed to for this work (open_budget): the call runs if its price fits what is left; over_budget says the shortfall.",
 								"pattern": "^budget_[A-Za-z0-9_-]{16,40}$",
@@ -6303,6 +6424,22 @@
 							},
 							"near": {
 								"description": "A card the result belongs beside (the one it varies or follows), by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"outputFormat": {
+								"description": "svg: an editable vector.",
+								"enum": [
+									"png",
+									"jpeg",
+									"webp",
+									"svg"
+								],
+								"type": "string"
+							},
+							"pdfContext": {
+								"description": "A .pdf's path in the canvas folder, read as context.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -6342,6 +6479,16 @@
 								"maxLength": 200,
 								"minLength": 1,
 								"type": "string"
+							},
+							"videoContext": {
+								"description": "A clip read as context, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"webSearch": {
+								"description": "Look up current facts and pictures first.",
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -6371,6 +6518,15 @@
 								"minLength": 1,
 								"type": "string"
 							},
+							"background": {
+								"description": "transparent: a cut-out PNG.",
+								"enum": [
+									"auto",
+									"transparent",
+									"opaque"
+								],
+								"type": "string"
+							},
 							"budgetId": {
 								"description": "The budget the user agreed to for this work (open_budget): the call runs if its price fits what is left; over_budget says the shortfall.",
 								"pattern": "^budget_[A-Za-z0-9_-]{16,40}$",
@@ -6378,6 +6534,12 @@
 							},
 							"canvasId": {
 								"description": "The canvas, from list_canvases or create_canvas.",
+								"type": "string"
+							},
+							"mask": {
+								"description": "A PNG mask the first source's size, white where it may change, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
 								"type": "string"
 							},
 							"model": {
@@ -6388,6 +6550,22 @@
 							},
 							"near": {
 								"description": "A card the result belongs beside (the one it varies or follows), by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"outputFormat": {
+								"description": "svg: an editable vector.",
+								"enum": [
+									"png",
+									"jpeg",
+									"webp",
+									"svg"
+								],
+								"type": "string"
+							},
+							"pdfContext": {
+								"description": "A .pdf's path in the canvas folder, read as context.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -6438,6 +6616,16 @@
 								"maxLength": 200,
 								"minLength": 1,
 								"type": "string"
+							},
+							"videoContext": {
+								"description": "A clip read as context, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
+							},
+							"webSearch": {
+								"description": "Look up current facts and pictures first.",
+								"type": "boolean"
 							}
 						},
 						"required": [
@@ -6983,16 +7171,6 @@
 								"minLength": 1,
 								"type": "string"
 							},
-							"objects": {
-								"items": {
-									"maxLength": 80,
-									"minLength": 1,
-									"type": "string"
-								},
-								"maxItems": 4,
-								"minItems": 1,
-								"type": "array"
-							},
 							"planVersion": {
 								"pattern": "^[a-f0-9]{64}$",
 								"type": "string"
@@ -7045,9 +7223,7 @@
 									"lipsync",
 									"motion-transfer",
 									"soundtrack",
-									"layers",
-									"segment",
-									"vectorize"
+									"layers"
 								],
 								"type": "string"
 							},
@@ -7088,6 +7264,12 @@
 								"description": "The canvas, from list_canvases or create_canvas.",
 								"type": "string"
 							},
+							"model": {
+								"description": "Omit for Flowith's default.",
+								"maxLength": 200,
+								"minLength": 1,
+								"type": "string"
+							},
 							"outputFormat": {
 								"enum": [
 									"jpeg",
@@ -7118,6 +7300,7 @@
 								"type": "string"
 							},
 							"tier": {
+								"description": "One of its upscale.tiers (2k, 4k, 8k).",
 								"maxLength": 40,
 								"minLength": 1,
 								"type": "string"
@@ -10586,6 +10769,47 @@
 											"nodeIds"
 										],
 										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "rig2d",
+												"type": "string"
+											},
+											"size": {
+												"enum": [
+													"1k",
+													"2k"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"action"
+										],
+										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "rig2d-clip",
+												"type": "string"
+											},
+											"format": {
+												"enum": [
+													"gif",
+													"video"
+												],
+												"type": "string"
+											}
+										},
+										"required": [
+											"action",
+											"format"
+										],
+										"type": "object"
 									}
 								]
 							},
@@ -10809,6 +11033,12 @@
 										},
 										"type": "array"
 									},
+									"backgrounds": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									},
 									"byMode": {
 										"additionalProperties": {
 											"additionalProperties": false,
@@ -10818,6 +11048,48 @@
 														"type": "string"
 													},
 													"type": "array"
+												},
+												"backgrounds": {
+													"items": {
+														"type": "string"
+													},
+													"type": "array"
+												},
+												"contextFiles": {
+													"additionalProperties": false,
+													"properties": {
+														"pdf": {
+															"additionalProperties": false,
+															"properties": {
+																"max": {
+																	"type": "number"
+																},
+																"maxBytes": {
+																	"type": "number"
+																}
+															},
+															"required": [
+																"max"
+															],
+															"type": "object"
+														},
+														"video": {
+															"additionalProperties": false,
+															"properties": {
+																"max": {
+																	"type": "number"
+																},
+																"maxBytes": {
+																	"type": "number"
+																}
+															},
+															"required": [
+																"max"
+															],
+															"type": "object"
+														}
+													},
+													"type": "object"
 												},
 												"defaults": {
 													"additionalProperties": {
@@ -10864,6 +11136,16 @@
 													},
 													"type": "array"
 												},
+												"maskEdit": {
+													"const": true,
+													"type": "boolean"
+												},
+												"outputFormats": {
+													"items": {
+														"type": "string"
+													},
+													"type": "array"
+												},
 												"quality": {
 													"items": {
 														"type": "string"
@@ -10878,12 +11160,52 @@
 												},
 												"unavailable": {
 													"type": "string"
+												},
+												"webSearch": {
+													"const": true,
+													"type": "boolean"
 												}
 											},
 											"type": "object"
 										},
 										"propertyNames": {
 											"type": "string"
+										},
+										"type": "object"
+									},
+									"contextFiles": {
+										"additionalProperties": false,
+										"properties": {
+											"pdf": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"maxBytes": {
+														"type": "number"
+													}
+												},
+												"required": [
+													"max"
+												],
+												"type": "object"
+											},
+											"video": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"maxBytes": {
+														"type": "number"
+													}
+												},
+												"required": [
+													"max"
+												],
+												"type": "object"
+											}
 										},
 										"type": "object"
 									},
@@ -10929,6 +11251,16 @@
 									"generateAudio": {
 										"items": {
 											"type": "boolean"
+										},
+										"type": "array"
+									},
+									"maskEdit": {
+										"const": true,
+										"type": "boolean"
+									},
+									"outputFormats": {
+										"items": {
+											"type": "string"
 										},
 										"type": "array"
 									},
@@ -11076,6 +11408,60 @@
 									},
 									"unavailable": {
 										"type": "string"
+									},
+									"upscale": {
+										"additionalProperties": false,
+										"properties": {
+											"creditsPerOutputMegapixel": {
+												"type": "number"
+											},
+											"minSourcePixels": {
+												"additionalProperties": {
+													"type": "number"
+												},
+												"propertyNames": {
+													"type": "string"
+												},
+												"type": "object"
+											},
+											"outputFormats": {
+												"items": {
+													"type": "string"
+												},
+												"type": "array"
+											},
+											"scales": {
+												"items": {
+													"type": "number"
+												},
+												"type": "array"
+											},
+											"tierCredits": {
+												"additionalProperties": {
+													"type": "number"
+												},
+												"propertyNames": {
+													"type": "string"
+												},
+												"type": "object"
+											},
+											"tiers": {
+												"items": {
+													"type": "string"
+												},
+												"type": "array"
+											}
+										},
+										"required": [
+											"tiers",
+											"scales",
+											"outputFormats"
+										],
+										"type": "object"
+									},
+									"webSearch": {
+										"const": true,
+										"type": "boolean"
 									}
 								},
 								"type": "object"

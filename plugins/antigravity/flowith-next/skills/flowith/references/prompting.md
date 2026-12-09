@@ -41,8 +41,7 @@ and the answer says which ones do.
 - **An editable SVG** (logos, icons, posters, flat illustrations): `outputFormat: "svg"` (`--format svg`). The card's
   file is the SVG, its shapes and lettering editable in any vector tool. It is drawn from the words and reference
   pictures alone (no web search, context, mask or background with it; some models take words only), and takes
-  minutes when it starts from references. An existing picture: `card_tool vectorize` (`cw vectorize`; a photo keeps
-  parts as images).
+  minutes when it starts from references.
 - **Current facts and real things** (infographics, news, a product's specs, a landmark as it is now):
   `webSearch: true` (`--web-search`) lets the model look them up and find pictures before it draws. Name what to
   look up.
@@ -56,8 +55,6 @@ and the answer says which ones do.
   card whose picture is them flattened (the user can move, hide and reorder them on the canvas). Its layers are files
   you can fetch (`read` gives each one's address and placement; CLI: `cw save <card> --layers`): move, swap or restyle
   one, recompose in code and add the result, or make a replacement layer with `--transparent`.
-- **Cut out named things**: `card_tool segment` with `objects` (`cw cutout <card> "the cat" "the hat"`), one
-  transparent card per thing, up to 4. `remove-background` (`cw cutout <card>`) keeps the main subject.
 - **Upscale that redraws detail**: `upscale_image` with an upscale `model` (`cw upscale <card> --model … --to 4k`),
   such as `nano-banana-3-upsample` at 2K, 4K or 8K (8K from a picture of 2K or more): it keeps the composition and
   redraws fine detail, where a plain upscaler only enlarges. `list_models` lists the upscale models and their sizes.

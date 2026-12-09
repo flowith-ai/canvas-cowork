@@ -154,10 +154,10 @@ More: [references/live-browser.md](references/live-browser.md).
 - **Pictures take more than words** on some models: a transparent background (`background`), an editable SVG
   (`outputFormat`), a web search first for current facts and real things (`webSearch`), a clip or a PDF as context
   (`videoContext`, `pdfContext`), and in `edit_image` a `mask` (a PNG the source's size, white where it may change:
-  make it in code). `list_models` says which model offers what (today Nano Banana 3 offers all of them); with no
-  `model`, Flowith picks one that does. `card_tool` takes a picture apart: `layers` (one card that keeps them; `read`
-  gives each layer's file and place, to recompose in code), `segment` (named things cut out), `vectorize` (SVG).
-  When each helps: [references/prompting.md](references/prompting.md#pictures-more-than-words).
+  make it in code). `list_models` says which model offers what (Nano Banana 3, for one); with no `model`, Flowith
+  picks one that does. `card_tool layers` takes a picture apart into one card that keeps its layers (`read` gives each
+  layer's file and place, to recompose in code). When each helps:
+  [references/prompting.md](references/prompting.md#pictures-more-than-words).
 - **Video sound**: describe what should be heard ("no music" tends to *add* music); quote spoken lines and who
   says them.
 

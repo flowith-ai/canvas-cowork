@@ -475,23 +475,12 @@ export async function cmdUpscale(a: Args) {
 	});
 }
 
-/**
- * `cutout <card> ["thing"…]`: the canvas's remove-background card tool; with things named, its segment tool, one
- * transparent card per thing.
- */
+/** `cutout <card>`: the canvas's remove-background card tool. */
 export async function cmdCutout(a: Args) {
-	const things = a.pos
-		.slice(1)
-		.map((p) => p.trim())
-		.filter(Boolean);
-	if (things.length > 4) throw new CliError("cutout takes up to 4 things at a time.", "INVALID_PARAM");
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a);
 		const card = await sourceCard(c, a.pos[0]);
-		const args = things.length
-			? { nodeId: card.path, tool: "segment", objects: things }
-			: { nodeId: card.path, tool: "remove-background" };
-		await runCalls(a, c, [{ tool: "card_tool", args }], 600);
+		await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "remove-background" } }], 600);
 	});
 }
 

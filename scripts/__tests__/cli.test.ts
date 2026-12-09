@@ -503,15 +503,10 @@ describe("canvas tools that run in the user's open canvas", () => {
 		});
 		await f.run("layers", "Cat", "--count", "5");
 		await f.run("layers", "Done");
-		await f.run("vectorize", "Cat");
-		await f.run("cutout", "Cat", "the cat", "the red hat");
 		expect(callsOf(f, "card_tool").slice(2)).toEqual([
 			{ canvasId: CONV, nodeId: "Cat.png", tool: "layers", layerCount: 5 },
 			{ canvasId: CONV, nodeId: "Done.png", tool: "layers" },
-			{ canvasId: CONV, nodeId: "Cat.png", tool: "vectorize" },
-			{ canvasId: CONV, nodeId: "Cat.png", tool: "segment", objects: ["the cat", "the red hat"] },
 		]);
-		expect((await f.run("cutout", "Cat", "a", "b", "c", "d", "e")).json.error).toBe("INVALID_PARAM");
 		await f.run("focus", "Cat", "Done");
 		expect(callsOf(f, "show_user")).toEqual([{ canvasId: CONV, nodeIds: ["Cat.png", "Done.png"] }]);
 		expect((await f.run("soundtrack", "Clip")).code).toBe(1);
@@ -690,7 +685,6 @@ describe("flags and canvases are checked before anything is sent", () => {
 		expect(await help("upscale")).toContain("--model <upscaler>");
 		expect(await help("layers")).toContain("layers <card> [--count 3-6]");
 		expect(await help("save")).toContain("--layers");
-		expect(await help("cutout")).toContain('cutout <card> ["thing"…]');
 		expect(f.mcpCalls).toEqual([]);
 	});
 

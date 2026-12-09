@@ -6,8 +6,8 @@ What changed in each version of the plugins, the skill and the CLI. Versions fol
 ## 2.4.0 — 2026-12-09
 
 Pictures that take more than words (DK 12-09: Flowith's cloud Claude Code and Codex should know Nano Banana 3 and use
-it smoothly). Flowith's image tools gained inputs some models offer, and the canvas's card tools take a picture apart;
-the skill says when each helps, and the CLI has them as flags and short commands.
+it smoothly). Flowith's image tools gained inputs some models offer, and a layer split's layers can be read; the skill
+says when each helps, and the CLI has them as flags and short commands.
 
 - **Added:** `image` and `edit` take `--transparent` (or `--background auto|transparent|opaque`), `--format
   png|jpeg|webp|svg`, `--web-search`, `--video <clip>` and `--pdf <file>` (a clip or a document read as context), and
@@ -17,16 +17,15 @@ the skill says when each helps, and the CLI has them as flags and short commands
   folder (the tool reads it from there), as `sync` would. An SVG waits up to 10 minutes.
 - **Added:** `upscale <card> --model <upscaler> --to 2k|4k|8k`: an upscale model and its size (`tier`), such as one
   that redraws detail.
-- **Added:** `layers <card> [--count 3-6]` (拆图层: one new card that keeps its layers), `vectorize <card>` (an editable
-  SVG) and `cutout <card> "thing"…` (one cut-out card per thing named, up to 4; without things it removes the
-  background as before): `card_tool`'s `layers`, `vectorize` and `segment`.
+- **Added:** `layers <card> [--count 3-6]` (拆图层: `card_tool layers`, one new card that keeps its layers).
 - **Added:** `save <card> --layers` downloads a layered picture's layers beside its picture, bottom first, with
   `layers.json` (the picture's size, each layer's file, centre, scale, opacity, visibility), to recompose in code and
   `add` back. `read` gives the same layers through the hosted tools.
 - **Changed:** the skill says what these are for, as facts: transparent assets instead of generating on white and
   cutting out, an editable SVG, a web search for current facts, a clip or PDF as context, a mask made in code, layers
-  recomposed in code, named cut-outs, an upscale that redraws detail. `list_models` says which model offers what;
-  with no model named, Flowith picks one that does (today Nano Banana 3 offers all of them).
+  recomposed in code, an upscale that redraws detail. `list_models` says which model offers what (`models` shows it);
+  with no model named, Flowith picks one that does.
+- **Added:** `models` shows what each image model offers besides words, and an upscale model's sizes.
 - **Fixed:** `<command> --help` keeps the lines that carry on from the command's own (image's `--transparent` was
   missing).
 - **Changed:** the pinned MCP contract is next-gen's at creater-agent `PIN`.

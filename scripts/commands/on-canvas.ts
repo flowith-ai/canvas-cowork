@@ -226,8 +226,6 @@ export const ON_CANVAS: Record<string, (a: Args) => Promise<unknown>> = {
 			}),
 			600,
 		),
-	vectorize: (a) =>
-		making(a, "card_tool", async (path) => ({ nodeId: await named(path, a.pos[0]), tool: "vectorize" }), 600),
 	lipsync: (a) =>
 		making(
 			a,

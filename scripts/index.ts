@@ -229,7 +229,6 @@ const PREVIEWS = new Set([
 	"angles",
 	"relight",
 	"layers",
-	"vectorize",
 	"lipsync",
 	"motion",
 	"soundtrack",

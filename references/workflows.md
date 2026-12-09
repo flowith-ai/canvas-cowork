@@ -68,7 +68,6 @@ Which model offers what is `list_models`' answer ([prompting](prompting.md#pictu
 `--model`, Flowith picks one that offers what the command asks for.
 
 1. A logo or icon as an editable vector: `cw image "flat logo: an orange cat in a circle, two colours" --format svg`.
-   An existing picture: `cw vectorize <card>`.
 2. Stickers and assets with no background, made that way: `cw image "the cat waving" "the cat asleep" --transparent
    --ref <logo> --group "贴纸"`.
 3. A poster or infographic on current facts: `cw image "an infographic of …, with the latest figures" --web-search

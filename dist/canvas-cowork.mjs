@@ -4576,6 +4576,22 @@ var priceOf = (price) => {
     return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== void 0 ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
   return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
 };
+function offersOf(m) {
+  const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
+  const list = (key) => all.flatMap((p) => Array.isArray(p[key]) ? p[key] : []);
+  const context2 = (kind) => all.some((p) => !!p.contextFiles?.[kind]);
+  const upscale = m.upscale ?? m.params?.upscale;
+  return [
+    list("outputFormats").includes("svg") ? "svg" : "",
+    list("backgrounds").includes("transparent") ? "transparent" : "",
+    all.some((p) => p.webSearch === true) ? "web search" : "",
+    all.some((p) => p.maskEdit === true) ? "mask" : "",
+    context2("video") ? "video context" : "",
+    context2("pdf") ? "pdf context" : "",
+    upscale?.tiers?.length ? `upscale ${upscale.tiers.join("/")}` : "",
+    upscale?.scales?.length ? `upscale ${upscale.scales.map((n) => `${n}x`).join("/")}` : ""
+  ].filter(Boolean).join(", ");
+}
 var verdictOf = (m) => m.payable === true ? "pays" : m.payable === false ? `not now${m.reason ? ` (${m.reason})` : ""}` : "?";
 async function listed2(a, kind) {
   const ctx = await context(a).catch(() => null);
@@ -4635,10 +4651,13 @@ function printListed(list, kind) {
     if (!models.length) continue;
     console.log(`
 ${k.toUpperCase()}`);
-    for (const m of models)
+    for (const m of models) {
+      const offers = offersOf(m);
       console.log(
-        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}`
+        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${offers ? `
+  ${"".padEnd(30)} offers: ${offers}` : ""}`
       );
+    }
   }
   if (list.payer === "team") log("The canvas's team pays.");
   console.log(`

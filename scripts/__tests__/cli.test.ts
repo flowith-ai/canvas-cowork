@@ -116,10 +116,16 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 			["Watercolour 2", ["Cat.png", "sketch.png"]],
 		]);
 		expect(r.json.cards).toHaveLength(2);
+		// A server whose picture tools take no background yet: --transparent is the transparent-image tool, alone.
 		await f.run("image", "a sticker of a fox", "--transparent", "--ratio", "1:1");
 		expect(callsOf(f, "make_transparent_image")).toEqual([
 			{ canvasId: CONV, prompt: "a sticker of a fox", title: "a sticker of a fox", aspectRatio: "1:1" },
 		]);
+		const alone = await f.run("image", "a fox", "--transparent", "--web-search");
+		expect(alone.code).toBe(1);
+		expect(alone.json).toMatchObject({ error: "UNSUPPORTED" });
+		expect(alone.json.message).toContain("--web-search");
+		expect(callsOf(f, "make_transparent_image")).toHaveLength(1);
 	});
 
 	test("results go into one group (--group) once made, in one move; one result keeps its name inside", async () => {

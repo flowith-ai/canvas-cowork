@@ -35,11 +35,13 @@ backgrounds, web search, a mask, a clip or a PDF as context, how many references
 doesn't offer is refused, and the answer says which ones do.
 
 - **Transparent assets** (stickers, icons, a product to place, overlays): `background: "transparent"` (`--transparent`)
-  makes the PNG without a background, cleaner than generating on white and cutting it out: glass, hair and smoke keep
+  makes a PNG with no background, cleaner than generating on white and cutting it out: glass, hair and smoke keep
   their edges. Describe only the subject.
 - **An editable SVG** (logos, icons, posters, flat illustrations): `outputFormat: "svg"` (`--format svg`). The card's
-  file is the SVG, its shapes and lettering editable in any vector tool. Slower than a picture, minutes when it starts
-  from references. An existing picture: `card_tool vectorize` (`cw vectorize`; a photo keeps parts as images).
+  file is the SVG, its shapes and lettering editable in any vector tool. It is drawn from the words and reference
+  pictures alone (no web search, context, mask or background with it; some models take words only), and takes
+  minutes when it starts from references. An existing picture: `card_tool vectorize` (`cw vectorize`; a photo keeps
+  parts as images).
 - **Current facts and real things** (infographics, news, a product's specs, a landmark as it is now):
   `webSearch: true` (`--web-search`) lets the model look them up and find pictures before it draws. Name what to
   look up.

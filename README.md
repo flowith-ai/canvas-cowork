@@ -104,7 +104,7 @@ are always the canvas's own.
 |---|---|
 | [INSTALL.md](./INSTALL.md) | How an agent installs Flowith. Written for agents, read word for word. |
 | [SKILL.md](./SKILL.md) | The agent's guide to working on a canvas: hosted tools first, the CLI as fallback. |
-| [references/](./references) | For agents: [the CLI](./references/cli.md), [models](./references/models.md), [prompting](./references/prompting.md), [workflows](./references/workflows.md), [troubleshooting](./references/troubleshooting.md). |
+| [references/](./references) | For agents: [the CLI](./references/cli.md), [prompting](./references/prompting.md), [workflows](./references/workflows.md), [troubleshooting](./references/troubleshooting.md). |
 | [docs/cli.md](./docs/cli.md) | The CLI for people: commands, sign-in, safe retries, signing out, environments, upgrading. |
 | [CHANGELOG.md](./CHANGELOG.md) | What changed in each version. |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Building, checking and releasing. |

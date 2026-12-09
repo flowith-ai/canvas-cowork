@@ -9,7 +9,8 @@ Flowith's hosted tools (the ones a host's own Flowith connection has), with the 
 SET UP      login [--agent claude-code] [--site flowith.io] [--no-open] [--code]   Flowith's sign-in page in the browser:
             one click on Allow (none when allowed lately); a link and a code only when the browser is elsewhere
             whoami · credits · spent [--since 30m] · logout
-FLOWITH     tools [tool…]                Flowith's hosted tools (the ones an app's own Flowith connection has), their input
+FLOWITH     tools [tool…]                Flowith's hosted tools (an app's own Flowith connection has the same): each by name
+            and title; named, each whole with its input
             call <tool> '{"arg": …}'     run one, answered as the tool answers (- reads the JSON from stdin)
 CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · rename canvas "title"
             open [--handoff]              open in the default browser, or return the URL for the agent's browser

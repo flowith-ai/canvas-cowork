@@ -670,7 +670,7 @@ describe("signing in through the consent card (OAuth)", () => {
 describe("Flowith's hosted tools from the shell", () => {
 	const hosted = (f: ReturnType<typeof fake>) => ({ FLOWITH_MCP_URL: `${f.origin}/mcp` });
 
-	test("tools lists what the server tells every agent first, and each tool's input", async () => {
+	test("tools lists what the server tells every agent first and each tool by name; named, a tool's input", async () => {
 		const f = fake();
 		const listed = await f.runWith({ env: hosted(f) }, "tools");
 		expect(listed.code).toBe(0);
@@ -680,9 +680,10 @@ describe("Flowith's hosted tools from the shell", () => {
 			"generate_image",
 			"card_tool",
 		]);
-		expect(listed.json.tools[0]).toMatchObject({ readOnly: true });
+		expect(listed.json.tools[0]).toEqual({ name: "list_canvases", title: "list_canvases (stand-in).", readOnly: true });
 		const one = await f.runWith({ env: hosted(f) }, "tools", "generate_image");
 		expect(one.json.tools).toHaveLength(1);
+		expect(one.json.tools[0]).toMatchObject({ name: "generate_image", input: { properties: { prompt: {} } } });
 		expect(one.json.instructions).toBeUndefined();
 		expect((await f.runWith({ env: hosted(f) }, "tools", "nope")).json.error).toBe("NOT_FOUND");
 		// Sent as this agent, from the CLI.

@@ -364,26 +364,48 @@ export async function cardsOf(c: Canvas, inputs: string[]): Promise<string[]> {
 	return paths;
 }
 
-/** `tools [name…]`: every tool (name, what it does, its input), or the ones named; the server's opening first. */
+/** A tool's one line: its title, else its description's first sentence. */
+const titleOf = (t: McpTool): string => {
+	const title = t.title ?? (typeof t.annotations?.title === "string" ? t.annotations.title : undefined);
+	if (title) return title;
+	const first = (t.description ?? "").split(/(?<=[.!?])\s/)[0] ?? "";
+	return first.length > 160 ? `${first.slice(0, 157)}…` : first;
+};
+
+/**
+ * `tools`: what the server tells every agent first, and every tool by name with its one line; `tools <name…>`: those
+ * tools whole (what each does, its input). All 48 tools whole are about 120k characters (drag audit C, 12-09): an agent
+ * that ran `tools` on its first install spent its context on tools it never called, so it asks for the ones it uses.
+ */
 export async function cmdTools(a: Args) {
 	await hosted(a, async (h) => {
 		const tools = await h.tools();
-		const named = a.pos.length ? tools.filter((t) => a.pos.includes(t.name)) : tools;
 		const unknown = a.pos.filter((name) => !tools.some((t) => t.name === name));
 		if (unknown.length)
 			throw new CliError(
 				`No tool named ${unknown.join(", ")}. Tools: ${tools.map((t) => t.name).join(", ")}.`,
 				"NOT_FOUND",
 			);
+		const readOnly = (t: McpTool) => (t.annotations?.readOnlyHint ? { readOnly: true } : {});
+		if (!a.pos.length) {
+			out({
+				instructions: h.instructions ?? null,
+				call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
+				input: "tools <name…> gives those tools whole: what each does and its input",
+				tools: tools.map((t) => ({ name: t.name, title: titleOf(t), ...readOnly(t) })),
+			});
+			return;
+		}
 		out({
-			...(a.pos.length ? {} : { instructions: h.instructions ?? null }),
 			call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
-			tools: named.map((t) => ({
-				name: t.name,
-				description: t.description ?? "",
-				input: t.inputSchema ?? {},
-				...(t.annotations?.readOnlyHint ? { readOnly: true } : {}),
-			})),
+			tools: tools
+				.filter((t) => a.pos.includes(t.name))
+				.map((t) => ({
+					name: t.name,
+					description: t.description ?? "",
+					input: t.inputSchema ?? {},
+					...readOnly(t),
+				})),
 		});
 	});
 }

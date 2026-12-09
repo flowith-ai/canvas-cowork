@@ -44,7 +44,7 @@ With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It
    beside the clip when the user will want to edit it.
 3. Voices to keep: the characters' audio cards (2–30 s each) as `voices`, in the order the script names
    them (@audio1…).
-4. Price: about 23 credits a second of clip (a 2-minute clip ~2,750). Say it and ask before a long one.
+4. Price: about 23 credits a second of clip (a 2-minute clip ~2,750); the call's answer has the exact one.
 5. `generate_audio { canvasId, title: "配音", prompt: <script>, video: <clip path>, voices: [<voice paths>], near: <clip path> }`,
    then `get_task`.
 6. Check the result: its length against the clip's (`get_task` gives the seconds made), and, where you can
@@ -74,8 +74,8 @@ With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It
 - Pictures: `cw image "…" --model dola-seedream-5-5-261028,gpt-image-2.6-flare,gemini-3-pro-image --title "对比"`
   — one card per model in one group, each titled with its model.
 - Text: `cw text "…" --model claude-opus-5-5,gpt-6.1-sol,gemini-4-argon` — one card per model.
-- Clips: run one `cw video … --model X` per model with the same prompt and `--into <group>`; ask first,
-  video comparisons are expensive.
+- Clips: run one `cw video … --model X` per model with the same prompt and `--into <group>` (each clip is
+  priced as its own call).
 
 ## Tidy a canvas *(CLI)*
 

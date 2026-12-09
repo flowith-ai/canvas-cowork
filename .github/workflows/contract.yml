@@ -31,7 +31,7 @@ concurrency:
 
 env:
   BRANCH: bot/contract-sync
-  ALERT: "Contract sync: the skill doesn't match Flowith's MCP contract"
+  ALERT: "Contract sync is failing"
 
 jobs:
   sync:
@@ -147,14 +147,39 @@ jobs:
         if: always() && steps.sync.outcome != 'skipped'
         env:
           RED: ${{ steps.sync.outcome == 'failure' || steps.sync.outputs.ok == 'false' || (steps.sync.outputs.changed == 'true' && steps.check.outcome != 'success') || steps.pr.outcome == 'failure' || job.status == 'failure' }}
+          SYNC: ${{ steps.sync.outcome }}
+          OK: ${{ steps.sync.outputs.ok }}
+          PROBLEMS: ${{ steps.sync.outputs.problems }}
+          CHECKED: ${{ steps.check.outcome }}
+          PR: ${{ steps.pr.outcome }}
           NUMBER: ${{ steps.pr.outputs.number }}
         run: |
           open=$(gh issue list --state open --search "\"$ALERT\" in:title" --json number --jq '.[0].number // empty')
           run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           if [ "$RED" = true ]; then
-            text="The contract sync failed: ${run}${NUMBER:+ (pull request #${NUMBER})}. The released skill stays as it was until the words or the CLI follow the contract."
-            # One issue for the whole spell: a run that fails again while it is open only turns red.
-            if [ -n "$open" ]; then echo "::error::Still failing; issue #${open} has the first failure."; else gh issue create --title "$ALERT" --body "$text"; fi
+            {
+              if [ "$SYNC" = failure ]; then
+                echo "The sync itself failed: it couldn't read the contract from next-gen or flowith.io, or the script broke."
+              elif [ "$OK" = false ]; then
+                echo "The skill names what Flowith's new MCP contract doesn't have. Change the words (SKILL.md, references/, hosts/skill-templates.md) on \`$BRANCH\`:"
+                echo; echo '```'; echo "$PROBLEMS"; echo '```'
+              elif [ "$CHECKED" != success ]; then
+                echo "\`bun run check\` fails on the new pin (a command's calls may no longer pass the new schemas)."
+              elif [ "$PR" = failure ]; then
+                echo "The skill follows the new contract, but the sync couldn't push \`$BRANCH\` or open its pull request: add the CANVAS_COWORK_BOT_TOKEN secret, or allow GitHub Actions to create pull requests (Settings → Actions → General)."
+              else
+                echo "Merging or releasing the sync's pull request failed."
+              fi
+              echo
+              echo "Run: ${run}${NUMBER:+ · pull request #${NUMBER}}. Nothing is released until this passes; the released skill stays as it was."
+            } > alert.md
+            # One issue for the whole spell, kept saying the latest cause: a run that fails again only turns red.
+            if [ -n "$open" ]; then
+              gh issue edit "$open" --body-file alert.md
+              echo "::error::Still failing; issue #${open} says why."
+            else
+              gh issue create --title "$ALERT" --body-file alert.md
+            fi
             exit 1
           elif [ -n "$open" ]; then
             gh issue close "$open" --comment "The contract sync passes again: ${run}."

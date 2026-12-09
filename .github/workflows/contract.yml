@@ -149,7 +149,8 @@ jobs:
           run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           if [ "$RED" = true ]; then
             text="The contract sync failed: ${run}${NUMBER:+ (pull request #${NUMBER})}. The released skill stays as it was until the words or the CLI follow the contract."
-            if [ -n "$open" ]; then gh issue comment "$open" --body "$text"; else gh issue create --title "$ALERT" --body "$text"; fi
+            # One issue for the whole spell: a run that fails again while it is open only turns red.
+            if [ -n "$open" ]; then echo "::error::Still failing; issue #${open} has the first failure."; else gh issue create --title "$ALERT" --body "$text"; fi
             exit 1
           elif [ -n "$open" ]; then
             gh issue close "$open" --comment "The contract sync passes again: ${run}."

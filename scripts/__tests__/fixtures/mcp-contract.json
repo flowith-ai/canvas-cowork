@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "7456ede441d6b0b1e770337aca09aca609abe99d",
-	"sha256": "153e58246a1c24f8383dcbfb310b66e482679af55d06c53abee7e17787176ac4",
+	"commit": "36c08d8b43dc93e9632d07028461cff74e7e976b",
+	"sha256": "2f082ab4b28651c0ca297227af32d82d2f3cd9d015ff4cfe0421bf80db7bc7ae",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -6875,7 +6875,7 @@
 								"type": "string"
 							},
 							"credits": {
-								"description": "The total the user agreed to (quote_plan's total, or the price needs_budget gave), or with budgetId what they agreed to add; whole credits, rounded up.",
+								"description": "The total it holds (quote_plan's total, or the price needs_budget gave), or with budgetId what it adds; whole credits, rounded up.",
 								"exclusiveMinimum": 0,
 								"maximum": 1000000,
 								"type": "number"
@@ -10763,6 +10763,286 @@
 							},
 							"name": {
 								"type": "string"
+							},
+							"params": {
+								"additionalProperties": false,
+								"properties": {
+									"aspectRatio": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									},
+									"byMode": {
+										"additionalProperties": {
+											"additionalProperties": false,
+											"properties": {
+												"aspectRatio": {
+													"items": {
+														"type": "string"
+													},
+													"type": "array"
+												},
+												"defaults": {
+													"additionalProperties": {
+														"type": [
+															"string",
+															"number",
+															"boolean"
+														]
+													},
+													"propertyNames": {
+														"type": "string"
+													},
+													"type": "object"
+												},
+												"durationSeconds": {
+													"anyOf": [
+														{
+															"items": {
+																"type": "number"
+															},
+															"type": "array"
+														},
+														{
+															"additionalProperties": false,
+															"properties": {
+																"max": {
+																	"type": "number"
+																},
+																"min": {
+																	"type": "number"
+																}
+															},
+															"required": [
+																"min",
+																"max"
+															],
+															"type": "object"
+														}
+													]
+												},
+												"generateAudio": {
+													"items": {
+														"type": "boolean"
+													},
+													"type": "array"
+												},
+												"quality": {
+													"items": {
+														"type": "string"
+													},
+													"type": "array"
+												},
+												"resolution": {
+													"items": {
+														"type": "string"
+													},
+													"type": "array"
+												},
+												"unavailable": {
+													"type": "string"
+												}
+											},
+											"type": "object"
+										},
+										"propertyNames": {
+											"type": "string"
+										},
+										"type": "object"
+									},
+									"defaults": {
+										"additionalProperties": {
+											"type": [
+												"string",
+												"number",
+												"boolean"
+											]
+										},
+										"propertyNames": {
+											"type": "string"
+										},
+										"type": "object"
+									},
+									"durationSeconds": {
+										"anyOf": [
+											{
+												"items": {
+													"type": "number"
+												},
+												"type": "array"
+											},
+											{
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"min": {
+														"type": "number"
+													}
+												},
+												"required": [
+													"min",
+													"max"
+												],
+												"type": "object"
+											}
+										]
+									},
+									"generateAudio": {
+										"items": {
+											"type": "boolean"
+										},
+										"type": "array"
+									},
+									"quality": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									},
+									"references": {
+										"additionalProperties": false,
+										"properties": {
+											"audios": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"seconds": {
+														"additionalProperties": false,
+														"properties": {
+															"max": {
+																"type": "number"
+															},
+															"min": {
+																"type": "number"
+															},
+															"total": {
+																"type": "number"
+															}
+														},
+														"required": [
+															"min",
+															"max"
+														],
+														"type": "object"
+													}
+												},
+												"required": [
+													"max"
+												],
+												"type": "object"
+											},
+											"images": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"seconds": {
+														"additionalProperties": false,
+														"properties": {
+															"max": {
+																"type": "number"
+															},
+															"min": {
+																"type": "number"
+															},
+															"total": {
+																"type": "number"
+															}
+														},
+														"required": [
+															"min",
+															"max"
+														],
+														"type": "object"
+													}
+												},
+												"required": [
+													"max"
+												],
+												"type": "object"
+											},
+											"videos": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"seconds": {
+														"additionalProperties": false,
+														"properties": {
+															"max": {
+																"type": "number"
+															},
+															"min": {
+																"type": "number"
+															},
+															"total": {
+																"type": "number"
+															}
+														},
+														"required": [
+															"min",
+															"max"
+														],
+														"type": "object"
+													}
+												},
+												"required": [
+													"max"
+												],
+												"type": "object"
+											}
+										},
+										"type": "object"
+									},
+									"resolution": {
+										"items": {
+											"type": "string"
+										},
+										"type": "array"
+									},
+									"sources": {
+										"additionalProperties": false,
+										"properties": {
+											"max": {
+												"type": "number"
+											},
+											"seconds": {
+												"additionalProperties": false,
+												"properties": {
+													"max": {
+														"type": "number"
+													},
+													"min": {
+														"type": "number"
+													},
+													"total": {
+														"type": "number"
+													}
+												},
+												"required": [
+													"min",
+													"max"
+												],
+												"type": "object"
+											}
+										},
+										"required": [
+											"max"
+										],
+										"type": "object"
+									},
+									"unavailable": {
+										"type": "string"
+									}
+								},
+								"type": "object"
 							},
 							"payable": {
 								"type": [

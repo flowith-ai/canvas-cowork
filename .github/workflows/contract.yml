@@ -54,8 +54,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - name: Pin what next-gen serves and regenerate the skill from it
         id: sync
+        env:
+          EVENT: ${{ github.event_name }}
+          SITE: ${{ github.event.client_payload.site }}
+          SENT: ${{ github.event.client_payload.commit }}
         run: |
-          echo "::notice::Sent by ${{ github.event_name }}: ${{ github.event.client_payload.site || 'any site' }} ${{ github.event.client_payload.commit || '' }}"
+          echo "::notice::Sent by ${EVENT}: ${SITE:-any site} ${SENT}"
           node scripts/contract-sync.ts
       - name: Nothing changed
         if: steps.sync.outputs.changed != 'true'

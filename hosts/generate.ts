@@ -3,7 +3,9 @@
  * Writes every host package from hosts/manifest.json: the Claude Code marketplace and plugins, the Codex
  * marketplace and plugins (with an onboarding skill), the Antigravity plugins, Cursor's mcp.json and install
  * links, hosts/install.json (what the website's "Connect an agent" dialog shows) and the generated parts of
- * README.md and INSTALL.md. One package per host and channel; files are copies, never symlinks (Codex refuses a
+ * README.md, INSTALL.md and SKILL.md. What the skill says of Flowith's server (its tools, the ones Claude Code may run
+ * without asking) comes from the pinned MCP contract, and every name the skill's words use must be one the contract
+ * has (hosts/contract-names.ts): generation fails otherwise. One package per host and channel; files are copies, never symlinks (Codex refuses a
  * symlinked manifest, and an installed plugin is copied out of this repo).
  *
  *   node hosts/generate.ts           write everything (Bun works too)
@@ -12,7 +14,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { McpContract } from "../scripts/mcp-contract.ts";
 import { packageUrl } from "../scripts/lib/version.ts";
+import { type ContractNames, cliCommands, contractNames, unknownNames } from "./contract-names.ts";
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -66,8 +70,6 @@ export interface Manifest {
 	channels: Channel[];
 	hosts: Host[];
 	starters: { en: string[]; zh: string[] };
-	/** The tools the server marks read-only: what a Claude Code user can let run without asking, once. */
-	readOnlyTools: string[];
 	/** INSTALL.md's own address (raw GitHub): what each channel's installUrl passes on. */
 	installGuide: string;
 	copyPrompt: { template: string; anyHost: string; defaultTask: string };
@@ -77,6 +79,14 @@ export interface Manifest {
 export const OWNED_DIRS = ["plugins"];
 /** Hand-written files with generated regions (`<!-- generated:name -->` … `<!-- /generated:name -->`). */
 export const DOCS = ["README.md", "INSTALL.md"];
+/** The pinned MCP contract, which the skill's names come from (scripts/mcp-contract.ts pins it). */
+export const CONTRACT = "scripts/__tests__/fixtures/mcp-contract.json";
+
+export const pinnedNames = (root = ROOT): ContractNames =>
+	contractNames(JSON.parse(readFileSync(join(root, CONTRACT), "utf8")) as McpContract);
+/** The tools the server marks read-only (readOnlyHint): what a Claude Code user can let run without asking, once. */
+export const readOnlyTools = (names: ContractNames) =>
+	names.userTools.filter((tool) => tool.readOnly).map((t) => t.name);
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /**
@@ -128,7 +138,7 @@ const channelDescription = (m: Manifest, channel: Channel) =>
 
 /** The templates section a channel with templates gets, placed before this heading of SKILL.md. */
 const TEMPLATES_FRAGMENT = "hosts/skill-templates.md";
-const TEMPLATES_BEFORE = "## Steps that need the canvas open\n";
+const TEMPLATES_BEFORE = "## Show the canvas while you work\n";
 /**
  * What a channel with templates adds to the skill's description, the words a host loads it by: a developer's ask
  * names no canvas or picture (11-29: "make a 30-second launch video for our app", said in an app's repo, never loaded
@@ -163,9 +173,9 @@ function withDescriptionLine(source: string, line: string): string {
 }
 
 /** The craft skill (SKILL.md and its references), named for the plugin, and the onboarding skill, for one channel. */
-function skillFiles(m: Manifest, root: string, channel: Channel): Record<string, string> {
+function skillFiles(m: Manifest, root: string, channel: Channel, skill: string): Record<string, string> {
 	const files: Record<string, string> = {};
-	let source = readFileSync(join(root, m.skill.source), "utf8");
+	let source = skill;
 	if (!/^---\nname: [^\n]+\n/.test(source))
 		throw new Error(`${m.skill.source} must start with front matter whose first line is \`name:\`.`);
 	if (source.split(SKILL_CLI).length !== 2)
@@ -211,8 +221,8 @@ function checkLinks(files: Record<string, string>) {
 
 function getStartedSkill(m: Manifest, channel: Channel): string {
 	const offers = channel.templates
-		? "a welcome, three `starters` (each a title and the `prompt` or `project` it makes) and, with `request`, the projects their account can run for it (`open_gallery` shows them all)"
-		: "a welcome and three `starters` (each a title and the `prompt` it makes)";
+		? "three of Flowith's templates that run on their account (`starters`) and, with `request`, every one that fits it (`templates`; `open_gallery` shows them all)"
+		: "three things to try (`starters`)";
 	return `---
 name: get-started
 description: Welcome someone who just installed ${m.displayName}, with things to try. Use right after ${m.displayName} is installed, when the user picks Set up, or asks how to start with ${m.displayName} or what to try first.
@@ -230,7 +240,7 @@ the connection as in step 1, then do that task with the \`${m.skill.name}\` skil
    \`login --agent <your app>\` first; the skill says how). Neither works: follow
    https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
 2. \`get_started { locale }\` (the user's language: \`en\`, \`zh\`…) answers with ${offers}: what ${m.displayName} can
-   make for them, on their own canvas, as cards. The welcome is yours to write, in your own words.
+   make for them, on their own canvas, as cards. What you say about them is yours to write, in your own words.
 3. When they answer, do it with the \`${m.skill.name}\` skill.
 
 How ${m.displayName} was installed or configured is done: the user's next step is what they make.
@@ -253,8 +263,8 @@ export const CLAUDE_CODE_OFFER =
 	"Claude Code asks before each Flowith tool the first time. It can stop asking for the ones that only look (their canvases and files, prices, waiting for work) if the user wants; anything that spends, changes or deletes still asks.";
 
 /** What the agent does on the user's yes: the rules, where they go, and what never goes there. */
-export function claudeCodeAllow(m: Manifest, channel: Channel): string {
-	const rules = m.readOnlyTools.map((name) => `\`${claudeCodeTool(channel, name)}\``).join(", ");
+export function claudeCodeAllow(channel: Channel, readOnly: string[]): string {
+	const rules = readOnly.map((name) => `\`${claudeCodeTool(channel, name)}\``).join(", ");
 	return `add these rules to \`permissions.allow\` in their user settings, \`settings.json\` in Claude Code's own folder: \`~/.claude/\`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is shown from. Read it with the Read tool and add the rules with one Edit that keeps everything else as it is, with no shell command: two approvals, and the rules hold from the next call. The rules: ${rules}. Never the whole server (\`${claudeCodeTool(channel)}\`) or any other tool. Rules already there: say so.`;
 }
 
@@ -270,10 +280,15 @@ function wrap(text: string, indent = "", width = 118): string {
 }
 
 /** The Claude Code package's skills: the craft skill and the onboarding skill say how to ask less, once. */
-function claudeCodeSkills(m: Manifest, channel: Channel, skills: Record<string, string>): Record<string, string> {
+function claudeCodeSkills(
+	m: Manifest,
+	channel: Channel,
+	skills: Record<string, string>,
+	readOnly: string[],
+): Record<string, string> {
 	const craft = `skills/${m.skill.name}/SKILL.md`;
 	const start = "skills/get-started/SKILL.md";
-	const craftBefore = "## What to call\n";
+	const craftBefore = "## Flowith's tools\n";
 	const startBefore = `\nHow ${m.displayName} was installed`;
 	if (skills[craft]?.split(craftBefore).length !== 2)
 		throw new Error(
@@ -282,10 +297,10 @@ function claudeCodeSkills(m: Manifest, channel: Channel, skills: Record<string, 
 	if (skills[start]?.split(startBefore).length !== 2)
 		throw new Error("get-started must end with its how-it-was-installed line.");
 	const craftNote = wrap(
-		`**Claude Code's approvals.** Outside auto mode (Claude Code tells you when auto mode is active), it asks the user before each ${m.displayName} tool the first time, and its "don't ask again" holds only in the folder they are in. When they want it to ask less, ${claudeCodeAllow(m, channel)}`,
+		`**Claude Code's approvals.** Outside auto mode (Claude Code tells you when auto mode is active), it asks the user before each ${m.displayName} tool the first time, and its "don't ask again" holds only in the folder they are in. When they want it to ask less, ${claudeCodeAllow(channel, readOnly)}`,
 	);
 	const offer = wrap(
-		`4. In Claude Code outside auto mode (it tells you when auto mode is active): ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
+		`4. In Claude Code outside auto mode (it tells you when auto mode is active): ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(channel, readOnly)}`,
 		"   ",
 	);
 	return {
@@ -790,9 +805,16 @@ export function generate(m: Manifest = loadManifest(), root = ROOT): Map<string,
 	const add = (dir: string, entries: Record<string, string>) => {
 		for (const [path, text] of Object.entries(entries)) files.set(dir ? `${dir}/${path}` : path, text);
 	};
+	const names = pinnedNames(root);
+	const readOnly = readOnlyTools(names);
+	const skill = fillRegions(readFileSync(join(root, m.skill.source), "utf8"), skillRegions(names), m.skill.source);
+	files.set(m.skill.source, skill);
 	for (const channel of m.channels) {
-		const skills = skillFiles(m, root, channel);
-		add(packageDir("claude-code", channel), claudeCodePackage(m, channel, claudeCodeSkills(m, channel, skills)));
+		const skills = skillFiles(m, root, channel, skill);
+		add(
+			packageDir("claude-code", channel),
+			claudeCodePackage(m, channel, claudeCodeSkills(m, channel, skills, readOnly)),
+		);
 		add(packageDir("codex", channel), codexPackage(m, channel, skills, root));
 		add(packageDir("antigravity", channel), antigravityPackage(m, channel, skills, root));
 		add(packageDir("cursor", channel), cursorPackage(m, channel, skills));
@@ -833,7 +855,46 @@ export function generate(m: Manifest = loadManifest(), root = ROOT): Map<string,
 	files.set("hosts/install.json", installJson(m));
 	const regions = docRegions(m);
 	for (const doc of DOCS) files.set(doc, fillRegions(readFileSync(join(root, doc), "utf8"), regions[doc] ?? {}, doc));
+	const problems = namesProblems(root, files, names);
+	if (problems.length)
+		throw new Error(
+			`The skill names what Flowith's pinned MCP contract (${CONTRACT}) doesn't have. Change the words, or the name in ${"hosts/contract-names.ts"} when it isn't the server's:\n${problems.map((p) => `  ${p}`).join("\n")}`,
+		);
 	return files;
+}
+
+/** SKILL.md's generated region: the server's tools as its contract lists them, each with its title. */
+export function skillRegions(names: ContractNames): Record<string, string> {
+	const lines: string[] = [];
+	for (const tool of names.userTools.map((tool) => `\`${tool.name}\` ${tool.title}`)) {
+		const last = lines.at(-1);
+		if (last !== undefined && `${last} · ${tool}`.length <= 118) lines[lines.length - 1] = `${last} · ${tool}`;
+		else lines.push(tool);
+	}
+	return { tools: lines.join(" ·\n") };
+}
+
+/**
+ * Every name an agent reads in this repository's words (the skill and its references as each host gets them,
+ * INSTALL.md, README.md) that the pinned contract, the CLI and the host words don't have.
+ */
+export function namesProblems(root: string, files: Map<string, string>, names = pinnedNames(root)): string[] {
+	const cli = cliCommands(root);
+	// The sources first (SKILL.md, the templates section, the references), then every host's copy: a problem a copy
+	// only repeats is said once, at its source.
+	const sources: Array<[string, string]> = [
+		TEMPLATES_FRAGMENT,
+		...readdirSync(join(root, "references")).map((f) => `references/${f}`),
+	]
+		.filter((path) => path.endsWith(".md"))
+		.map((path) => [path, readFileSync(join(root, path), "utf8")]);
+	const said = new Map<string, string>();
+	for (const [path, text] of [...sources, ...[...files].filter(([path]) => path.endsWith(".md"))])
+		for (const problem of unknownNames(text, path, names, cli)) {
+			const what = problem.slice(problem.indexOf(": ") + 2);
+			if (!said.has(what)) said.set(what, problem);
+		}
+	return [...said.values()];
 }
 
 function walk(root: string, dir: string): string[] {

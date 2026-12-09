@@ -5,15 +5,14 @@ same with no canvas open; the browser is for the user to watch and react.
 
 ## With Flowith's MCP tools
 
-1. `show_user { canvasId }` with the canvas closed gives `url`, `handoffUrl` and `expiresIn` (call it after
-   `create_canvas` too: a new canvas's answer has no `handoffUrl`). `handoffUrl` opens Flowith already signed in as the
-   user, on that canvas, laid out for a narrow side pane (no app sidebar or Flo rail). It works once,
-   within `expiresIn` seconds. An answer with `url` alone: open `url`, and the user signs in there once.
+1. `show_user { canvasId }` (after `create_canvas` too) answers how to open the canvas; its `handoffUrl` opens
+   Flowith already signed in as the user, on that canvas, laid out for a narrow side pane. An answer with `url`
+   alone: open `url`, and the user signs in there once.
 2. Open `handoffUrl` in the host's own browser beside the chat (Codex: the in-app browser `iab`;
    Antigravity, Cursor and Claude: their browser pane). Reuse the tab that already shows this canvas;
    open a new one only if none does. Keep that tab for the whole task.
 3. Check that the tab shows the canvas, not a sign-in page or "link expired". Expired or used: call
-   `show_user` again for a fresh link. Signed in as someone else: the page asks which account to use;
+   `show_user` again for a fresh one. Signed in as someone else: the page asks which account to use;
    let the user choose.
 4. Share `url` (the plain canvas link) in the chat, never `handoffUrl`.
 
@@ -47,9 +46,8 @@ desktop host without an embedded browser, `cw open --canvas <url>` can launch th
 
 The CLI login and the browser's Flowith sign-in are separate. A signed-in browser with canvas access
 can show live cards. Commands such as `selection`, `focus`, `tidy` and the card tools are run by the
-canvas itself, so they need it open in a browser signed in to the same Flowith account. With none open
-they answer `needs_canvas` with the canvas's `url` and a `handoffUrl` that signs a browser in: open
-`handoffUrl` (once, within `expiresIn` seconds), wait a few seconds, and run the command again.
+canvas itself, so they need it open in a browser signed in to the same Flowith account; with none open,
+their answer says how to open it.
 
 For first-time setup in an embedded browser, run `cw login --no-open` in the background. Read the approval URL and short code from stderr while
 the command waits. Open that exact URL in the visible host browser and have the user enter the code

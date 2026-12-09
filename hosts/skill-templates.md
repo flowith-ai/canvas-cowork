@@ -3,7 +3,7 @@
 A runnable project makes one finished piece on the user's canvas (a 15-second product film, a set of shop
 pictures, a launch video for an app): its `project.json` says its inputs, stages, checks and tiers; Flowith's
 own templates are such projects. `get_started { locale, request }` answers with the projects their account can
-run, each with `useWhen` and `avoidWhen`; `list("@community", match)` and `open_gallery` find the rest. A video
+run, each saying what it fits; `list("@community", match)` and `open_gallery` find the rest. A video
 link with "make one like this" is `video-remake`, made from the video itself: bring it in and break it down before
 making anything (what a post says its author did is context, not your plan).
 

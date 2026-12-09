@@ -63,7 +63,7 @@ export function pinProblem(contract = pinnedContract(), pin = pinnedSource()): s
 	return undefined;
 }
 
-async function served(site: string): Promise<McpContract> {
+export async function served(site: string): Promise<McpContract> {
 	const url = CONTRACT_URLS[site];
 	if (!url) throw new Error(`No contract for ${site}: one of ${Object.keys(CONTRACT_URLS).join(", ")}.`);
 	const response = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { Accept: "application/json" } });

@@ -18,11 +18,14 @@ import {
 	generate,
 	loadManifest,
 	mcpInstall,
+	pinnedNames,
 	promptGuide,
+	readOnlyTools,
 } from "../generate.ts";
 
 const m = loadManifest();
 const files = generate(m);
+const readOnly = readOnlyTools(pinnedNames());
 const parse = (path: string) => JSON.parse(files.get(path) ?? "null");
 
 describe("host packages", () => {
@@ -130,7 +133,7 @@ describe("host packages", () => {
 				expect(onboarding.includes("open_gallery"), `${host}/${channel.id}`).toBe(Boolean(channel.templates));
 				if (channel.templates)
 					expect(skill.indexOf("## Make the same (做同款):")).toBeLessThan(
-						skill.indexOf("## Steps that need the canvas open"),
+						skill.indexOf("## Show the canvas while you work"),
 					);
 				// The words a host loads the skill by: a developer's launch video names no canvas (11-29).
 				const description = skill.slice(0, skill.indexOf("\n---\n", 4));
@@ -226,7 +229,7 @@ describe("host packages", () => {
 	// The first install on flowith.io (2026-12-02): outside auto mode Claude Code asks before each tool the first time.
 	test("Claude Code alone offers, once, to stop asking before the read-only tools: their rules, never another", () => {
 		for (const tool of ["create_canvas", "write", "edit", "delete", "generate_image", "show_user", "open_budget"])
-			expect(m.readOnlyTools).not.toContain(tool);
+			expect(readOnly).not.toContain(tool);
 		for (const channel of m.channels) {
 			const prefix = `mcp__plugin_${channel.id}_flowith__`;
 			const named = (text: string) =>
@@ -234,11 +237,11 @@ describe("host packages", () => {
 			const craft = files.get(`plugins/claude-code/${channel.id}/skills/flowith/SKILL.md`)!;
 			const start = files.get(`plugins/claude-code/${channel.id}/skills/get-started/SKILL.md`)!;
 			for (const text of [craft, start]) {
-				expect(named(text)).toEqual(m.readOnlyTools);
+				expect(named(text)).toEqual(readOnly);
 				expect(text.replace(/\s+/g, " ")).toContain(`Never the whole server (\`mcp__plugin_${channel.id}_flowith\`)`);
 			}
 			expect(start.replace(/\s+/g, " ")).toContain(CLAUDE_CODE_OFFER);
-			expect(craft.indexOf("**Claude Code's approvals.**")).toBeLessThan(craft.indexOf("## What to call"));
+			expect(craft.indexOf("**Claude Code's approvals.**")).toBeLessThan(craft.indexOf("## Flowith's tools"));
 			for (const host of ["codex", "antigravity"])
 				expect(files.get(`plugins/${host}/${channel.id}/skills/flowith/SKILL.md`)).not.toContain("permissions.allow");
 		}

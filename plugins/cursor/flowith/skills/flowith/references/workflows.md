@@ -1,8 +1,8 @@
 # Workflows
 
 Steps are written as CLI commands (`cw`, run as SKILL.md says; see [cli](cli.md)). With Flowith's MCP
-tools, call the matching tool (the table in SKILL.md) with the same prompt and title, `near` its source,
-then wait with `get_task`; steps marked *(CLI)* need the CLI today. Each recipe ends the same way: look at the results, fix what misses,
+tools, call the server's tool for it (its description says which) with the same prompt and title, `near` its
+source, then wait with `get_task`; steps marked *(CLI)* need the CLI today. Each recipe ends the same way: look at the results, fix what misses,
 then tell the user what is on the canvas (titles or refs + the canvas link).
 
 ## A short film: idea → shots → frames → clips
@@ -44,12 +44,11 @@ With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It
    beside the clip when the user will want to edit it.
 3. Voices to keep: the characters' audio cards (2–30 s each) as `voices`, in the order the script names
    them (@audio1…).
-4. Price: about 23 credits a second of clip (a 2-minute clip ~2,750); the call's answer has the exact one.
-5. `generate_audio { canvasId, title: "配音", prompt: <script>, video: <clip path>, voices: [<voice paths>], near: <clip path> }`,
+4. `generate_audio { canvasId, title: "配音", prompt: <script>, video: <clip path>, voices: [<voice paths>], near: <clip path> }`,
    then `get_task`.
-6. Check the result: its length against the clip's (`get_task` gives the seconds made), and, where you can
+5. Check the result: its length against the clip's (`get_task` gives the seconds made), and, where you can
    transcribe audio, every line said as written and near its range. Redo what drifts with a tighter range.
-7. Tell the user it is a separate track beside the clip, not mixed in: they lay it under the clip in the
+6. Tell the user it is a separate track beside the clip, not mixed in: they lay it under the clip in the
    editor (剪辑).
 
 ## Product shots for every channel

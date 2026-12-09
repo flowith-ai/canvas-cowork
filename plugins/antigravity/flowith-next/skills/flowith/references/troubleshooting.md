@@ -7,12 +7,9 @@
 | The tools aren't there right after installing | A host loads a new server only in a new session or after a reload: Claude Code after the user types `/reload-plugins` (then sign in with the server's `authenticate` tool), Codex in a new thread (start it with `create_thread`), Antigravity / Cursor in a new conversation. Carry the user's task into it |
 | Sign-in didn't happen, or the server says it isn't authorised | Where your app gives you a tool that signs it in (Claude Code's `authenticate`, Codex `codex mcp login flowith` escalated), use it once. Where it doesn't (an app that runs Claude Code without a terminal, a reload it needs), don't wait for it: do the work with the CLI, `cw call <tool> '<json>'` (`cw login --agent <your app>` first if it says so). The user clicks **Allow** on flowith.io at most once |
 | It worked, then every call is refused | The user disconnected this agent in Flowith (Connections), or the sign-in expired: sign in again as above |
-| `status: "needs_budget"` / `"needs_approval"` | Above the user's ask-above limit; nothing was placed. Its `message` gives the price and the Flowith page where the user approves it: open the page, then `get_task` waits for their answer |
-| `status: "not_started"` | Their credits can't pay for it; nothing was placed or charged. Pass on the `message` with its `topUpUrl`; don't switch models silently |
-| `get_task` keeps saying `generating` | Clips take 1 to 8 minutes: keep calling it (`waitSeconds: 50`). Don't send the generation again; it is running on Flowith |
-| `get_task` says `failed` | Read its `message`: rephrase or pick another model for a refusal, top up for credits (`topUpUrl`) |
+| Any other answer: a price to agree to, credits short, the canvas closed, a failure | The answer's own words (its `message` and `next`) say what it costs or lacks and what makes it run: do that. A generation keeps running on Flowith: wait on it again (`get_task`), never send it again |
 | The hosted server answers 404 | It isn't live for that site yet: use the CLI ([cli](cli.md)) |
-| `handoffUrl` shows "link expired" | It works once, within `expiresIn` seconds: call `show_user` again |
+| A page link shows "link expired" | A `handoffUrl` works once, shortly: ask the tool that gave it again |
 
 ## CLI errors
 
@@ -23,9 +20,7 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 | `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login --agent <your app>` (it opens Flowith; the user clicks Allow if asked) |
 | `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes) | Run `login` again and send your one line again |
 | `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's realtime service, which carries it back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
-| `status: "needs_canvas"` | A step the open canvas runs (selection, focus, layout, card tools), and no canvas open | Open the answer's `handoffUrl` (or `url`) in a browser, wait a few seconds, run the command again |
-| `status: "needs_budget"` / `"over_budget"` | Above the user's ask-above limit, or above the budget passed; nothing was made | Its `message` says the price and what comes next (a page where the user approves it); `--budget <budgetId>` runs a command on an open budget |
-| `status: "needs_top_up"` / `"not_started"` | Their credits or plan can't pay for it; nothing was placed or charged | Pass on the `message` with its link; don't switch models silently |
+| Another `status` (the tool's answer) | The server answered: a price to agree to, credits short, the canvas closed… | Its `message` says what it costs or lacks and what makes it run (`--budget <budgetId>` runs a command on an open budget) |
 | `status: "refused"` | The tool refused the call (wrong card kind, a reference name it wasn't sent, a value the model doesn't offer…) | Its `message` says why; `cw look`, `cw models <id>` |
 | `CANVAS_SITE_MISMATCH` | A canvas URL belongs to a different site than the active sign-in | Use the session for that site, for example with its own `FLOWITH_HOME` |
 | `LOGIN_DENIED` | The user clicked Deny | Ask before trying again |
@@ -36,7 +31,7 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 | `NO_CREDITS` | Not enough credits, or the plan's credits don't cover that model tier | Tell the user (https://flowith.io/pricing); don't switch models silently |
 | `MODEL_LOCKED` | The model needs a higher plan | Tell the user; offer a standard model |
 | `RATE_LIMITED` | Too many requests | Wait a minute; batch prompts in one call |
-| `status: "failed"` | The provider refused or failed (credits are refunded) | Its `message` says why (`cw read <card>` too). Transient ("Workflow delivery failed", timeouts): `cw retry <card>`. Refusals: rephrase, another reference, or another model |
+| A failed card | The provider refused or failed (credits are refunded) | Its `message` says why and whether trying again helps (`cw read <card>` too): `cw retry <card>`, rephrase, another reference, or another model |
 | `TIMEOUT` | The wait ran out (`--timeout`) before the result; it keeps running on Flowith | `cw wait <taskId>` (or `cw wait <card>`); don't send it again |
 | `SENT_UNKNOWN` / `BUSY` | Only `video --draft` while Flowith's hosted tools lack draft mode, which the CLI still sends itself: the send got no answer, or the card is still on its way | `cw wait <card>`; don't send it again |
 | `FOLDER_NOT_EMPTY` | `sync`: the directory has files and was never synced, and the canvas folder has files too | Sync into an empty directory, then copy yours in |

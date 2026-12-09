@@ -1,35 +1,161 @@
-# The pinned MCP contract (scripts/__tests__/fixtures/mcp-contract.json) against what a Flowith deployment serves now:
-# creater-agent publishes it at /creator/mcp-contract.json, from the same code that serves /mcp. Red means a tool's input
-# or list_models' answer changed since the pin: run `node scripts/mcp-contract.ts --pin next-gen`, then `bun run test`
-# (a command whose calls no longer pass fails there), and open a pull request with both.
+# The skill follows Flowith's MCP contract by itself (Koho 12-09, 「自动更新机制」). creater-agent publishes the contract at
+# /creator/mcp-contract.json and, after each deployment (next-gen from its dev, flowith.io from its main), sends this
+# repository an `mcp-contract` repository_dispatch. This pins what next-gen serves (scripts/contract-sync.ts), writes the
+# skill's generated parts from it and checks every name the skill's words use against it, then:
+# - next-gen and flowith.io serve the same contract: the pull request carries the next patch version, is merged once
+#   `check` passes, and that version is released (release.yml), so a release's pin is what both sites serve;
+# - they differ (dev ahead of main): the pull request waits, checked, for flowith.io's deployment to send the event;
+# - the skill names what the contract lost, or `check` fails: the pull request stays red and an issue says so.
+# The hourly schedule only catches an event that never came. With CANVAS_COWORK_BOT_TOKEN (contents, pull requests,
+# actions and issues on this repository) its pull request runs CI and its merge releases like anyone's; without it,
+# GITHUB_TOKEN does the same by dispatching ci.yml and release.yml itself, which needs "Allow GitHub Actions to create
+# and approve pull requests" in this repository's settings.
 name: contract
 
 on:
+  repository_dispatch:
+    types: [mcp-contract]
   schedule:
-    - cron: "23 */6 * * *"
+    - cron: "17 * * * *"
   workflow_dispatch:
-    inputs:
-      site:
-        description: "next-gen (the pin's source) or flowith"
-        required: false
-        default: next-gen
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: contract-sync
+  cancel-in-progress: false
+
+env:
+  BRANCH: bot/contract-sync
+  ALERT: "Contract sync: the skill doesn't match Flowith's MCP contract"
 
 jobs:
-  live:
-    name: pin matches ${{ inputs.site || 'next-gen' }}
+  sync:
+    name: pin the contract, regenerate the skill, release
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ secrets.CANVAS_COWORK_BOT_TOKEN || github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false
+          ref: main
+          token: ${{ secrets.CANVAS_COWORK_BOT_TOKEN || github.token }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.18.0
-      - name: The pin is what the deployment serves
+      - run: bun install --frozen-lockfile
+      - name: Pin what next-gen serves and regenerate the skill from it
+        id: sync
         env:
-          SITE: ${{ inputs.site || 'next-gen' }}
-        run: node scripts/mcp-contract.ts --live "$SITE"
+          EVENT: ${{ github.event_name }}
+          SITE: ${{ github.event.client_payload.site }}
+          SENT: ${{ github.event.client_payload.commit }}
+        run: |
+          echo "::notice::Sent by ${EVENT}: ${SITE:-any site} ${SENT}"
+          node scripts/contract-sync.ts
+      - name: Nothing changed
+        if: steps.sync.outputs.changed != 'true'
+        run: |
+          echo "::notice::The pin is what next-gen serves (${{ steps.sync.outputs.sha256 }}); flowith.io serves ${{ steps.sync.outputs.flowith }}."
+          # A pull request left from a contract that is gone again.
+          for number in $(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number'); do
+            gh pr close "$number" --comment "The pin is what next-gen serves again: nothing to change." --delete-branch
+          done
+      - name: Check (types, lint, the generated files, the built CLI, the pin, the tests)
+        id: check
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.ok == 'true'
+        continue-on-error: true
+        run: bun run check
+      - name: Push the change to its pull request
+        id: pr
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          COMMIT: ${{ steps.sync.outputs.commit }}
+          SHA: ${{ steps.sync.outputs.sha256 }}
+          VERSION: ${{ steps.sync.outputs.version }}
+          ALIGNED: ${{ steps.sync.outputs.aligned }}
+          PROBLEMS: ${{ steps.sync.outputs.problems }}
+          CHECKED: ${{ steps.check.outcome }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add -A
+          title="chore: pin the MCP contract at next-gen ${COMMIT:0:8}${VERSION:+ (release $VERSION)}"
+          git commit -q -m "$title" -m "sha256 ${SHA}. Made by the contract sync (.github/workflows/contract.yml)."
+          # The same change already waiting (the hourly run, a second event): leave its commit and its checks alone.
+          pushed=true
+          if git fetch -q origin "$BRANCH" 2>/dev/null && [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+            git reset -q --hard FETCH_HEAD
+            pushed=false
+          else
+            git push -f origin "$BRANCH"
+          fi
+          {
+            echo "Flowith's MCP contract changed: next-gen serves creater-agent \`${COMMIT}\` (sha256 \`${SHA}\`)."
+            echo
+            if [ -n "$PROBLEMS" ]; then
+              echo "**The skill names what this contract doesn't have.** Change the words (SKILL.md, references/, hosts/skill-templates.md), then push to this branch:"
+              echo; echo '```'; echo "$PROBLEMS"; echo '```'
+            elif [ "$CHECKED" != success ]; then
+              echo "**\`bun run check\` fails on this pin** (a command's calls may no longer pass the new schemas): see the run ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}."
+            elif [ "$ALIGNED" = true ]; then
+              echo "flowith.io serves the same contract: this releases **${VERSION}** once \`check\` passes."
+            else
+              echo "flowith.io doesn't serve it yet: this waits for its deployment, which syncs again and releases."
+            fi
+            echo
+            echo "The skill's tool list and Claude Code's read-only rules are generated from the pin; every name the skill uses was checked against it."
+          } > body.md
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file body.md
+          elif ! number=$(gh pr create --base main --head "$BRANCH" --title "$title" --body-file body.md | grep -oE '[0-9]+$'); then
+            echo "::error::Could not open the pull request for $BRANCH: add CANVAS_COWORK_BOT_TOKEN, or allow GitHub Actions to create pull requests in this repository's settings."
+            echo "number=" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # A pull request opened with GITHUB_TOKEN starts no workflow: run CI on its head.
+          if [ "$pushed" = true ]; then gh workflow run ci.yml --ref "$BRANCH"; fi
+      - name: Merge and release, once check passes on the pull request
+        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.ok == 'true' && steps.check.outcome == 'success' && steps.sync.outputs.aligned == 'true'
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+          HEAD: ${{ steps.pr.outputs.head }}
+        run: |
+          # Until CI's `check` is on the head, then until it ends.
+          for _ in $(seq 1 30); do
+            [ "$(gh pr checks "$NUMBER" --required --json name --jq length 2>/dev/null || echo 0)" != 0 ] && break
+            sleep 10
+          done
+          gh pr checks "$NUMBER" --required --watch --interval 20
+          gh pr merge "$NUMBER" --merge --match-head-commit "$HEAD" --delete-branch
+          # A merge made with GITHUB_TOKEN starts no workflow; release.yml does nothing for a version already released.
+          gh workflow run release.yml --ref main
+          echo "::notice::Released ${{ steps.sync.outputs.version }}: release.yml publishes it."
+      - name: Say what failed (an issue), or close the alert
+        if: always() && steps.sync.outcome != 'skipped'
+        env:
+          RED: ${{ steps.sync.outcome == 'failure' || steps.sync.outputs.ok == 'false' || (steps.sync.outputs.changed == 'true' && steps.check.outcome != 'success') || steps.pr.outcome == 'failure' || job.status == 'failure' }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+        run: |
+          open=$(gh issue list --state open --search "\"$ALERT\" in:title" --json number --jq '.[0].number // empty')
+          run="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          if [ "$RED" = true ]; then
+            text="The contract sync failed: ${run}${NUMBER:+ (pull request #${NUMBER})}. The released skill stays as it was until the words or the CLI follow the contract."
+            # One issue for the whole spell: a run that fails again while it is open only turns red.
+            if [ -n "$open" ]; then echo "::error::Still failing; issue #${open} has the first failure."; else gh issue create --title "$ALERT" --body "$text"; fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "The contract sync passes again: ${run}."
+          fi

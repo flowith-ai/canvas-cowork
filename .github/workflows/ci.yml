@@ -7,6 +7,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The contract sync's pull request, opened with GITHUB_TOKEN, starts no workflow: contract.yml runs this on its head.
+  workflow_dispatch:
 
 permissions:
   contents: read

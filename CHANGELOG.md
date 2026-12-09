@@ -3,6 +3,29 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.4.1 — 2026-12-09
+
+The skill follows Flowith's server by itself (Koho 12-09, 「自动更新机制」): what the server tells an agent is no longer
+repeated in it, what it still names comes from the server's published contract, and a contract change pins, checks
+and releases without anyone remembering to.
+
+- **Removed:** what the server's own instructions, tool descriptions and answers say: the hand-kept list of what to
+  call, how each answer status reads (needs_canvas, needs_budget, generating…), how credits and budgets work, the
+  inputs each picture model offers, each model's reference naming, a dubbing price, and the matching rows of the
+  troubleshooting tables. The skill keeps what only this computer knows (reaching Flowith, opening pages on each host,
+  the CLI) and the craft.
+- **Added:** SKILL.md's list of Flowith's tools, with their titles, generated from the pinned contract (where a host
+  loads tools on demand, they are found by these names). Claude Code's read-only rules are the tools the contract
+  marks read-only (`list_models` joins them).
+- **Added:** every name the skill, its references, INSTALL.md and README.md put in backticks must be the contract's (a
+  tool, an input of that very tool, an answer's status or field), a CLI command or a listed host word: generation
+  fails otherwise (hosts/contract-names.ts). It found `welcome` (get_started no longer answers with one) and
+  `useWhen`/`avoidWhen`; both are gone from the words.
+- **Added:** the contract sync (`contract.yml`, `scripts/contract-sync.ts`): creater-agent's deployments send an
+  `mcp-contract` event; the sync pins what next-gen serves, regenerates and checks, and when flowith.io serves the same
+  contract releases the next patch version through a pull request that merges once `check` passes. A contract the
+  skill no longer matches leaves that pull request red and opens an issue. The hourly run only catches a missed event.
+
 ## 2.4.0 — 2026-12-09
 
 Pictures that take more than words (DK 12-09: Flowith's cloud Claude Code and Codex should know Nano Banana 3 and use

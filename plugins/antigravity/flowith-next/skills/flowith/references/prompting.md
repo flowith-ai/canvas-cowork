@@ -9,9 +9,6 @@ yours. Commands below are the CLI's (`cw`, see [cli](cli.md)); the hosted tools 
 
 - Number them per kind in `--ref` order: `@image1`, `@image2`, `@video1`, `@audio1`. A `--ref` can be a
   card on the canvas (its path, ref or title), a local file (uploaded) or a URL.
-- What each becomes: Seedance / Muse `图片1 视频1 音频1` · Kling 4.0 `@image_1` (its first/last frames
-  count first) · Gemini Omni `<IMAGE_REF_0>` · MiniMax H3 `<Picture 1>` · picture models `图1` / `image 1`
-  (Chinese prompt → 图N).
 - Say each reference's job: "the woman from @image1 wears the jacket from @image2, in the lighting of
   @image3". Unexplained references dilute the result.
 - Cards you pass as `--ref`, `--first` or `--extend` are linked on the canvas (a line from the source).

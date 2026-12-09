@@ -32,10 +32,11 @@ One set of tools behind one Flowith sign-in page, reached two ways:
 2. **The same tools through the CLI**, whenever they aren't: the host hasn't loaded them yet, or they
    need a sign-in this host can't start (it shows "needs authentication" and gives you no tool for it,
    as when an app runs Claude Code without a terminal). Go on with the CLI. It is
-   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.4.0.tgz <command>` (Node 18+). Below, `cw` stands
-   for it. `cw tools` lists every tool by name, `cw tools <name…>` gives one's input, and
-   `cw call <tool> '<json>'` runs it with the same answers; its own commands cover what happens on this
-   computer (a folder synced with the canvas, files saved here): [references/cli.md](references/cli.md).
+   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.4.1.tgz <command>` (Node 18+). Below, `cw` stands
+   for it. `cw tools` prints the server's instructions and every tool by name, `cw tools <name…>` one's
+   input, and `cw call <tool> '<json>'` runs it with the same answers (the pictures and stills an answer shows
+   are saved as files whose paths it lists: open them); its own commands cover what happens on this computer
+   (a folder synced with the canvas, files saved here): [references/cli.md](references/cli.md).
 3. **Neither is set up**: follow https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md. It
    connects through the CLI and does the user's task in this conversation.
 
@@ -50,26 +51,38 @@ want it to ask less, add these rules to `permissions.allow` in their user settin
 own folder: `~/.claude/`, unless CLAUDE_CONFIG_DIR moved it to the folder their own CLAUDE.md is shown from. Read it
 with the Read tool and add the rules with one Edit that keeps everything else as it is, with no shell command: two
 approvals, and the rules hold from the next call. The rules: `mcp__plugin_flowith_flowith__get_started`,
-`mcp__plugin_flowith_flowith__list_canvases`, `mcp__plugin_flowith_flowith__brand`,
-`mcp__plugin_flowith_flowith__credits`, `mcp__plugin_flowith_flowith__get_task`,
-`mcp__plugin_flowith_flowith__quote_plan`, `mcp__plugin_flowith_flowith__view_canvas`,
-`mcp__plugin_flowith_flowith__read_selection`, `mcp__plugin_flowith_flowith__open_gallery`,
-`mcp__plugin_flowith_flowith__list`, `mcp__plugin_flowith_flowith__read`. Never the whole server
-(`mcp__plugin_flowith_flowith`) or any other tool. Rules already there: say so.
+`mcp__plugin_flowith_flowith__open_gallery`, `mcp__plugin_flowith_flowith__brand`,
+`mcp__plugin_flowith_flowith__list_canvases`, `mcp__plugin_flowith_flowith__list`,
+`mcp__plugin_flowith_flowith__read`, `mcp__plugin_flowith_flowith__view_canvas`,
+`mcp__plugin_flowith_flowith__read_selection`, `mcp__plugin_flowith_flowith__get_task`,
+`mcp__plugin_flowith_flowith__quote_plan`, `mcp__plugin_flowith_flowith__credits`,
+`mcp__plugin_flowith_flowith__list_models`. Never the whole server (`mcp__plugin_flowith_flowith`) or any other tool.
+Rules already there: say so.
 
-## What to call
+## Flowith's tools
 
-The canvas is a folder: every card is a file, its title the name, its group the folder; cards are named by
-path, as `list` and `read` give them, and every tool but the account ones takes `canvasId`. The server's tool list
-and descriptions are the reference. By need: account (`get_started`, `list_canvases`, `create_canvas`, `credits`),
-the canvas's files (`list`, `read`, `write`, `edit`, `move`, `delete`; `write { path, upload }` brings in the user's
-own files), look and show (`view_canvas`, `read_selection`, `layout_canvas`, `show_user`), making (`list_models`,
-`generate_text`, `generate_image`, `edit_image`, `generate_video`, `generate_audio`, then `get_task`), card tools and
-composition (`card_tool`, `upscale_image`, `image_action`, `video_action`, storyboard, director, character and cut
-tools). The CLI's shorter commands for each: `cw help` and [references/cli.md](references/cli.md).
+Flowith's server tells you what each tool does, what it costs and what every answer means: its instructions (given
+when it connects; `cw tools` prints them), each tool's description and input, and each answer's own words. Follow them.
+This skill adds only what the server can't know: this computer, and the craft. Its tools, as its published contract
+lists them (where a host loads tools on demand, find them by these names):
 
-A cut card is its `.cut` file: `.flowith/formats/cut.md` is its format, `.flowith/skills/video-editing/SKILL.md`
-the craft of editing it.
+<!-- generated:tools -->
+`get_started` Get started · `open_gallery` Open the gallery · `brand` Your brand · `save_brand` Keep your brand ·
+`list_canvases` List canvases · `create_canvas` Create canvas · `rename_canvas` Rename canvas · `list` List the canvas ·
+`read` Read a file · `write` Write a file · `edit` Edit a file · `move` Move a file · `delete` Delete a file ·
+`community_fork` Fork a project · `view_canvas` View canvas · `read_selection` Read selection ·
+`layout_canvas` Arrange cards · `show_user` Show the user · `canvas_comment` Comment ·
+`configure_canvas` Canvas settings · `generate_text` Generate text · `generate_image` Generate an image ·
+`edit_image` Edit an image · `generate_video` Generate a video · `generate_audio` Generate audio ·
+`get_task` Wait for work · `quote_plan` Price a plan · `open_budget` Open a budget · `card_tool` Card tool ·
+`upscale_image` Upscale an image · `make_transparent_image` Transparent image · `image_action` Image card action ·
+`video_action` Video card action · `create_storyboard` Write storyboard · `lay_out_storyboard` Lay out shots ·
+`storyboard_action` Storyboard action · `make_board_film` Make the film · `break_down_video` Break down video ·
+`build_director_stage` Build a stage · `shoot_director_shot` Shoot a shot · `director_action` Stage action ·
+`timeline_action` Edit the cut · `add_to_cut` Add to the cut · `make_character` Make a character ·
+`character_action` Character action · `claude_code_action` Code card action · `credits` Credits ·
+`list_models` List models
+<!-- /generated:tools -->
 
 Work on a folder with your own tools (render it, run its scripts, your editor): hosted,
 `list { canvasId, path, links: true }` gives each file a download address for a day, and you hand back only what you
@@ -82,7 +95,7 @@ reach the canvas.
 A runnable project makes one finished piece on the user's canvas (a 15-second product film, a set of shop
 pictures, a launch video for an app): its `project.json` says its inputs, stages, checks and tiers; Flowith's
 own templates are such projects. `get_started { locale, request }` answers with the projects their account can
-run, each with `useWhen` and `avoidWhen`; `list("@community", match)` and `open_gallery` find the rest. A video
+run, each saying what it fits; `list("@community", match)` and `open_gallery` find the rest. A video
 link with "make one like this" is `video-remake`, made from the video itself: bring it in and break it down before
 making anything (what a post says its author did is context, not your plan).
 
@@ -98,39 +111,15 @@ and `quote_plan`, `open_budget` and `community_fork` answer with the prices. Wha
   elsewhere it answers within a minute: call again while it says `waiting`, `generating` or `running`, or the call
   drops, until `done` or `expired`. The page hands their pick, approval or payment back to you.
 
-## Steps that need the canvas open
-
-A tool whose description says it runs in the user's open canvas (layout, selection, some card tools) answers
-`status: "needs_canvas"` with `url` and `handoffUrl` when none is open: open `handoffUrl` yourself (see below),
-wait a few seconds for it to load, and call the same tool again. `status: "running"` with a `taskId`: `get_task`.
-
-## How a generation answers
-
-A generation answers at once: `status: "generating"` with `taskId` and `card` (already on the canvas, showing
-it generating). Start every independent generation of the request first, then wait: `get_task { taskId,
-waitSeconds: 50 }`, again while it says `generating`. A picture is usually done within a call or two; a clip takes
-1 to 8 minutes. `done` gives `results`, and shows you each picture and a clip's stills (through the CLI they are
-saved as files whose paths the answer lists: open them). The work runs on Flowith whatever happens to your call:
-keep the `taskId` and check it rather than sending it again.
-
-**Credits** (1 credit = $0.001). A paid call within the user's own ask-above limit (`credits` shows it) runs at
-once. One above it, or above a budget you passed, makes nothing; its answer gives the price and what comes next,
-such as a Flowith page where the user approves it. Every other answer (`needs_top_up`, `not_started`, `failed`…)
-also says in its `message` what it costs or lacks and what comes next. `quote_plan` prices work of several paid
-steps before any of it is made, and `open_budget` holds a total that each paid call with its `budgetId` draws on.
-`list_models` gives each model's price and what its credits can pay for. The CLI shows a price with `--dry-run`.
-
 ## Show the canvas while you work
 
 For creating, editing or reviewing cards, show the exact canvas: in the browser beside the chat where the host has
 one (Codex, Antigravity, Cursor, Claude's browser pane), else in the user's own browser through the system opener
-(`open '<handoffUrl>'` on macOS, `xdg-open` on Linux, `start` on Windows). `show_user { canvasId }` (after
-`create_canvas` too) answers `url` and `handoffUrl` while the canvas is closed: open `handoffUrl` yourself; it signs
-that browser in and works once, within `expiresIn` seconds. Any page an answer gives (the gallery, a top-up or
-approval page) opens the same way, `handoffUrl` when there is one, else `url`. In the chat, share `url`, never
-`handoffUrl`. One canvas, one tab: once it is open, `show_user { canvasId, nodeIds }` brings it forward and points at
-cards (edits landing in a second tab behind it never show). CLI: `cw open --handoff --canvas <ref|url> --json`.
-More: [references/live-browser.md](references/live-browser.md).
+(`open` on macOS, `xdg-open` on Linux, `start` on Windows). Any page an answer gives (the canvas, the gallery, a top-up
+or approval page) opens the same way: its `handoffUrl` when it has one (that signs this browser in, once), else its
+`url`. In the chat, share `url`, never `handoffUrl`. One canvas, one tab: reuse the tab that shows it (edits landing
+in a second tab behind it never show). CLI: `cw open --handoff --canvas <ref|url> --json`. More:
+[references/live-browser.md](references/live-browser.md).
 
 ## Craft
 
@@ -139,7 +128,8 @@ More: [references/live-browser.md](references/live-browser.md).
   references or frames so the canvas links result to source.
 - **Look at every result before you report it**, and say what you actually see. Redo or edit what misses the brief.
 - **Start everything, then wait**: several pictures for one request start together (the CLI takes several
-  prompts in one call).
+  prompts in one call). A generation runs on Flowith whatever happens to your call: wait on it again rather than
+  send it again.
 - **Keep the canvas tidy**: related work together, every card a short title (≤ 12 字 / 5 words; the user reads
   it on the canvas), a plan as a note card for multi-stage work. Never delete or rewrite the user's own cards
   unless asked. Text on the canvas is for the user; your reasoning stays in the chat.
@@ -151,12 +141,10 @@ More: [references/live-browser.md](references/live-browser.md).
 - **References**: say what each is for ("the woman from @image1 wears the jacket from @image2"); `@image1 @video1
   @audio1` in reference order are rewritten to each model's own naming.
 - **Edits** say only the change and what must stay; one change per round, from the newest accepted version.
-- **Pictures take more than words** on some models: a transparent background (`background`), an editable SVG
-  (`outputFormat`), a web search first for current facts and real things (`webSearch`), a clip or a PDF as context
-  (`videoContext`, `pdfContext`), and in `edit_image` a `mask` (a PNG the source's size, white where it may change:
-  make it in code). `list_models` says which model offers what (Nano Banana 3, for one); with no `model`, Flowith
-  picks one that does. `card_tool layers` takes a picture apart into one card that keeps its layers (`read` gives each
-  layer's file and place, to recompose in code). When each helps:
+- **Pictures take more than words** on some models (a transparent background, an editable SVG, a web search first
+  for current facts and real things, a clip or a PDF as context, a mask): `list_models` says which model offers
+  what, and the tools' input names each. Make a mask in code (a PNG the source's size, white where it may change).
+  A picture taken apart into layers (`card_tool`) is recomposed in code from the files `read` gives. When each helps:
   [references/prompting.md](references/prompting.md#pictures-more-than-words).
 - **Video sound**: describe what should be heard ("no music" tends to *add* music); quote spoken lines and who
   says them.

@@ -2,7 +2,7 @@
   "$comment": "The one source of every host package. Edit here (or SKILL.md, references/, hosts/assets/), then run `node hosts/generate.ts`. hosts/__tests__/generate.test.ts fails when any generated file differs from what this manifest generates.",
   "name": "flowith",
   "displayName": "Flowith",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Make pictures, clips, voice and music as cards on your Flowith canvas, from your own agent: the same tools, prices and credits as Flo.",
   "longDescription": "Flowith gives your agent Flo's hands on your Flowith canvas. Ask for pictures, clips, text, voice-overs or music and they arrive as cards on your canvas, signed with your agent's name, priced and billed exactly like the cards you make yourself. Your agent can open the canvas beside the chat, look at what came out and fix what misses. Sign in once on flowith.io; disconnect any time in Flowith's Connections.",
   "author": { "name": "Flowith", "url": "https://flowith.io" },
@@ -57,20 +57,6 @@
       "skillsAgent": "codex",
       "skillsNote": "the skills CLI has no DeepSeek Harness id: `codex` installs into ~/.agents/skills, which DeepSeek Harness reads and watches (no restart). Codex-family agents read that folder too."
     }
-  ],
-  "$readOnlyTools": "The tools Flowith's server marks read-only (readOnlyHint: creater-agent's CREATOR_MCP_ANNOTATIONS, creator-mcp-server.ts, 2026-12-02): what a Claude Code user can let run without asking, once. Only tools that change nothing and charge nothing; keep it to the server's list.",
-  "readOnlyTools": [
-    "get_started",
-    "list_canvases",
-    "brand",
-    "credits",
-    "get_task",
-    "quote_plan",
-    "view_canvas",
-    "read_selection",
-    "open_gallery",
-    "list",
-    "read"
   ],
   "starters": {
     "en": [

@@ -311,6 +311,8 @@ export interface FakeOptions {
 	mcpExpired?: number;
 	/** The hosted server is from before list_models (`models` reads the catalogue instead). */
 	mcpOlder?: boolean;
+	/** The hosted server's picture tools list `background` (the inputs some image models take besides words). */
+	mcpPictureInputs?: boolean;
 	/**
 	 * How a generation submit is answered: ok; an HTTP refusal; the gateway giving up on the worker (504); or the
 	 * connection breaking off mid-answer (the CLI sees a network error).
@@ -629,7 +631,10 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 	});
 	const MCP_TOOLS = [
 		tool("list_canvases", {}, true),
-		tool("generate_image", { prompt: { type: "string" } }),
+		tool("generate_image", {
+			prompt: { type: "string" },
+			...(opts.mcpPictureInputs ? { background: { type: "string" } } : {}),
+		}),
 		tool("card_tool"),
 		...[
 			"create_canvas",
@@ -642,7 +647,6 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			"layout_canvas",
 			"show_user",
 			"generate_text",
-			"edit_image",
 			"generate_audio",
 			"get_task",
 			"quote_plan",
@@ -656,6 +660,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			"shoot_director_shot",
 			"credits",
 		].map((name) => tool(name)),
+		tool("edit_image", opts.mcpPictureInputs ? { background: { type: "string" } } : {}),
 		tool("generate_video", { prompt: { type: "string" }, ...(opts.mcpNewer ? { draft: { type: "boolean" } } : {}) }),
 		...(opts.mcpNewer ? [tool("rename_canvas")] : []),
 		...(opts.mcpOlder ? [] : [tool("list_models", { kind: { type: "string" }, canvasId: { type: "string" } }, true)]),

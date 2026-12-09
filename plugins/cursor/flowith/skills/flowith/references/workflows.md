@@ -64,8 +64,8 @@ With Flowith's MCP tools (Seed Audio 1.5; the CLI has no command for it yet). It
 
 ## Design assets you can take apart
 
-Which model offers what is `list_models`' answer ([prompting](prompting.md#pictures-more-than-words)); pass one that
-does with `--model`.
+Which model offers what is `list_models`' answer ([prompting](prompting.md#pictures-more-than-words)); without
+`--model`, Flowith picks one that offers what the command asks for.
 
 1. A logo or icon as an editable vector: `cw image "flat logo: an orange cat in a circle, two colours" --format svg`.
    An existing picture: `cw vectorize <card>`.

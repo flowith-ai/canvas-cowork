@@ -4363,7 +4363,7 @@ async function cmdUpscale(a) {
       [
         {
           tool: "upscale_image",
-          args: defined({ source: card.path, model, scale, tier: model ? size : void 0 }),
+          args: defined({ source: card.path, model, scale, tier: model ? size?.toLowerCase() : void 0 }),
           step: { kind: "upscale", label: "upscale" }
         }
       ],

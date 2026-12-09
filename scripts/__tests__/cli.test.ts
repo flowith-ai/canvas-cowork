@@ -128,6 +128,72 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		expect(callsOf(f, "make_transparent_image")).toHaveLength(1);
 	});
 
+	test("image and edit send what some models take besides words, only when asked; a local PDF goes to the canvas folder, a local mask onto the canvas", async () => {
+		const png = Buffer.from("89504e470d0a1a0a", "hex");
+		const f = fake({
+			cardFolder: true,
+			mcpPictureInputs: true,
+			mcpCall: (name, args) =>
+				name === "write" && args.upload
+					? answer({
+							uploadId: "up-1",
+							uploadUrl: `${f.origin}/canvas-folder/${CONV}/blobs/${createHash("sha256").update(png).digest("hex")}`,
+							headers: { "Content-Type": "image/png" },
+						})
+					: undefined,
+		});
+		await f.run("image", "a flat fox logo", "--format", "SVG", "--model", "nano-banana-3");
+		await f.run("image", "a fox sticker", "--transparent", "--model", "nano-banana-3");
+		const pdf = join(f.home, "report.pdf");
+		writeFileSync(pdf, "%PDF-1.4 report");
+		const facts = await f.run("image", "a one-pager of this report", "--web-search", "--video", "Clip", "--pdf", pdf);
+		expect(facts.code).toBe(0);
+		expect(callsOf(f, "generate_image")).toEqual([
+			{
+				canvasId: CONV,
+				title: "a flat fox logo",
+				prompt: "a flat fox logo",
+				model: "nano-banana-3",
+				outputFormat: "svg",
+			},
+			{
+				canvasId: CONV,
+				title: "a fox sticker",
+				prompt: "a fox sticker",
+				model: "nano-banana-3",
+				background: "transparent",
+			},
+			{
+				canvasId: CONV,
+				title: "a one-pager of this report",
+				prompt: "a one-pager of this report",
+				webSearch: true,
+				videoContext: "Clip.mp4",
+				pdfContext: "report.pdf",
+			},
+		]);
+		// The PDF went into the canvas folder as a file, as `sync` hands one back: its bytes, then one commit.
+		expect(f.folder.commits.map((c) => c.changes.map((change) => change.path))).toEqual([["report.pdf"]]);
+		expect(f.folder.commits[0]!.agent).toBe("claude-code");
+		expect(callsOf(f, "make_transparent_image")).toEqual([]);
+
+		const mask = join(f.home, "mask.png");
+		writeFileSync(mask, png);
+		const edited = await f.run("edit", "Cat", "a red SALE badge", "--mask", mask);
+		expect(edited.code).toBe(0);
+		expect(callsOf(f, "write").map((a) => a.path)).toEqual(["mask.png", "mask.png"]);
+		expect(callsOf(f, "edit_image")).toEqual([
+			{ canvasId: CONV, title: "a red SALE badge", prompt: "a red SALE badge", sources: ["Cat.png"], mask: "mask.png" },
+		]);
+		const jpeg = join(f.home, "mask.jpg");
+		writeFileSync(jpeg, "jpeg");
+		expect((await f.run("edit", "Cat", "x", "--mask", jpeg)).json.error).toBe("INVALID_PARAM");
+		expect((await f.run("image", "x", "--background", "purple")).json.error).toBe("INVALID_PARAM");
+		// --mask is an edit's.
+		expect((await f.run("image", "x", "--mask", mask)).json.error).toBe("INVALID_PARAM");
+		expect(callsOf(f, "edit_image")).toHaveLength(1);
+	});
+
 	test("results go into one group (--group) once made, in one move; one result keeps its name inside", async () => {
 		const f = fake({ cardFolder: true });
 		const r = await f.run("image", "fox", "owl", "--group", "Animals");
@@ -281,7 +347,13 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		await f.run("upscale", "Clip", "--to", "4k");
 		await f.run("cutout", "Cat");
 		await f.run("expand", "Cat", "--ratio", "16:9");
-		expect(callsOf(f, "upscale_image")).toEqual([{ canvasId: CONV, source: "Cat.png", scale: 4 }]);
+		await f.run("upscale", "Cat", "--model", "nano-banana-3-upsample", "--to", "8k");
+		expect((await f.run("upscale", "Cat", "--to", "8k")).json.message).toContain("--model");
+		expect((await f.run("upscale", "Clip", "--model", "nano-banana-3-upsample")).json.error).toBe("INVALID_PARAM");
+		expect(callsOf(f, "upscale_image")).toEqual([
+			{ canvasId: CONV, source: "Cat.png", scale: 4 },
+			{ canvasId: CONV, source: "Cat.png", model: "nano-banana-3-upsample", tier: "8k" },
+		]);
 		expect(callsOf(f, "card_tool")).toEqual([
 			{ canvasId: CONV, nodeId: "Clip.mp4", tool: "upscale-video", resolution: "4K" },
 			{ canvasId: CONV, nodeId: "Cat.png", tool: "remove-background" },

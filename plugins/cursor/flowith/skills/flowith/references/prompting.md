@@ -31,8 +31,9 @@ yours. Commands below are the CLI's (`cw`, see [cli](cli.md)); the hosted tools 
 ## Pictures: more than words
 
 Image models differ in what they take besides a prompt. `list_models` says what each offers (output formats,
-backgrounds, web search, a mask, a clip or a PDF as context, how many references). A model asked for something it
-doesn't offer is refused, and the answer says which ones do.
+backgrounds, web search, a mask, a clip or a PDF as context, how many references). Leave the model out and Flowith
+picks one that offers what you asked for (its answer says which); a model you name that doesn't offer it is refused,
+and the answer says which ones do.
 
 - **Transparent assets** (stickers, icons, a product to place, overlays): `background: "transparent"` (`--transparent`)
   makes a PNG with no background, cleaner than generating on white and cutting it out: glass, hair and smoke keep

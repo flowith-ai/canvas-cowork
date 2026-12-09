@@ -452,7 +452,8 @@ export async function cmdUpscale(a: Args) {
 		const size = to && /^\d+K$/.test(to) ? to : undefined;
 		if (to && !times && !size)
 			throw new CliError("--to takes a size such as 4k, or a scale such as 2x.", "INVALID_PARAM");
-		// A model's sizes are its tiers (list_models gives them); the default upscaler takes 2K and 4K as a scale.
+		// A model's sizes are its tiers, as list_models spells them (2k, 4k, 8k); the default upscaler takes 2K and 4K as
+		// a scale.
 		const scale = times ? Number(times) : size && !model ? { "2K": 2, "4K": 4 }[size] : undefined;
 		if (size && !model && scale === undefined)
 			throw new CliError(
@@ -465,7 +466,7 @@ export async function cmdUpscale(a: Args) {
 			[
 				{
 					tool: "upscale_image",
-					args: defined({ source: card.path, model, scale, tier: model ? size : undefined }),
+					args: defined({ source: card.path, model, scale, tier: model ? size?.toLowerCase() : undefined }),
 					step: { kind: "upscale", label: "upscale" },
 				},
 			],

@@ -106,15 +106,16 @@ refusal (`status: "refused"` with the tool's message).
 
 | Need | Command | Hosted tool |
 |---|---|---|
-| Pictures | `image "p" ["p2"…] [--model a,b] [--ratio 16:9] [--size 2K] [--quality high] [--n 4] [--ref card\|file\|url]… [--transparent]` | `generate_image`; with `--ref`, `edit_image`; `--transparent`, `make_transparent_image` |
-| Change a picture | `edit <card> "change" ["change2"…] [--model] [--ratio] [--size] [--title] [--ref more…]` (one new card per change) | `edit_image` |
+| Pictures | `image "p" ["p2"…] [--model a,b] [--ratio 16:9] [--size 2K] [--quality high] [--n 4] [--ref card\|file\|url]…` | `generate_image`; with `--ref`, `edit_image` |
+| What some models take besides words ([prompting](prompting.md#pictures-more-than-words); `list_models` says which) | on `image` and `edit`: `--transparent` (or `--background auto\|transparent\|opaque`) · `--format png\|jpeg\|webp\|svg` · `--web-search` · `--video <clip\|file>` · `--pdf <file>` (a local PDF is put in the canvas folder first); on `edit`: `--mask <png>` (the picture's size; white may change, black stays) | `background`, `outputFormat`, `webSearch`, `videoContext`, `pdfContext`, `mask` (a server from before `background`: `--transparent` is `make_transparent_image`) |
+| Change a picture | `edit <card> "change" ["change2"…] [--model] [--ratio] [--size] [--title] [--ref more…] [--mask mask.png]` (one new card per change) | `edit_image` |
 | Another take | `vary <card> [--n 3] [--model] [--ratio]`: the card's prompt, model and sources again, beside it (pictures, clips, text) | `generate_image` / `edit_image` / `generate_video` / `generate_text` |
 | Failed card | `retry [cards]` (none: every failed card): a clip is retried in place by the canvas; a picture or text card is made again beside it from its prompt, model and sources (the failed card stays: `delete` it) | `video_action` retry; `generate_image` / `edit_image` / `generate_text` |
 | Clips | `video "p" [--model] [--first card] [--last card] [--ref …]… [--duration 5] [--resolution 720p] [--ratio] [--no-audio] [--draft]` | `generate_video` |
 | Continue / edit a clip | `video "what happens next" --extend <clip>` · `video "change" --edit-video <clip>` (Seedance 2.5 unless `--model`; the clip is `@video1`) | `generate_video` with the clip as a reference |
 | Text from models | `text "p" [--model a,b,c] [--ref card…] [--system "…"]` | `generate_text` |
 | Voice / music | `speech "words" [--for clip] [--voice <sound card>]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for clip]` (Seed Audio) | `generate_audio` (`voiceover`, `music`) |
-| Card tools | `upscale <card> [--to 4k]` (picture: 2k/4k or a scale such as 2x; clip: 2k/4k) · `cutout <card>` · `cutout <card> "the cat" "the hat"` (one cut-out card per thing, up to 4) · `expand <card> --ratio 16:9` | `upscale_image`; `card_tool` (`upscale-video`, `remove-background`, `segment`, `expand`) |
+| Card tools | `upscale <card> [--to 4k] [--model <upscaler>]` (picture: 2k/4k or a scale such as 2x, or with `--model` that model's sizes, such as 8k; clip: 2k/4k) · `cutout <card>` · `cutout <card> "the cat" "the hat"` (one cut-out card per thing, up to 4) · `expand <card> --ratio 16:9` | `upscale_image` (`model`, `tier`, `scale`); `card_tool` (`upscale-video`, `remove-background`, `segment`, `expand`) |
 | Your files | `add <file\|url…> [--into group]` (pictures, clips, sounds become cards) · `note "text" [--title]` · `write <text card> "new text"` | `write` (upload or url; content) |
 | Organise | `rename <card\|group> "title"` · `group <cards…> --name "…"` · `ungroup <group>` · `link <from> <to>` / `unlink` · `copy <card>` · `delete <cards…>` | `move`; `write` (references; from); `delete` |
 | Lay out | `move <card> --to x,y \| --right-of c \| --below c` · `arrange <cards…> --as row\|column\|grid` · `arrange <group>` | `layout_canvas` (a script); `write` (a group's layout) |

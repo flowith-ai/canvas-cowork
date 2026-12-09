@@ -3,6 +3,23 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.3.7 — 2026-12-09
+
+The skill says what is so, and the server's answers say the rest (drag audit C, items 5 and 6).
+
+- **Changed:** the skill drops what the server no longer does (`approveCredits`, `confirm`/`quoteAlone`, a yes in
+  chat before an approval page) and its hard-coded "ask first" rules. Paying is the facts the answers carry: a call
+  within the user's own ask-above limit runs at once; one above it answers with the price and the Flowith page where
+  the user approves it, once (creater-agent#629). One rule for opening pages: open `handoffUrl` yourself, share `url`.
+  做同款 points at the server's make Skill instead of repeating it. Loading the skill in Claude Code costs about
+  4,100 input tokens instead of 8,500.
+- **Removed:** `references/models.md`, a hand-written model table from 2026-11; `list_models` gives each model's
+  price, params and whether the user's credits pay for it.
+- **Changed:** `tools` with no names lists every tool by name and title (about 7,000 characters on flowith.io's 48
+  tools, from 214,000); `tools <name…>` gives those tools whole. INSTALL.md no longer has a new agent list every schema
+  first.
+- **Changed:** the pinned MCP contract is next-gen's at creater-agent `36c08d8b` (list_models' params, creater-agent#622).
+
 ## 2.3.6 — 2026-12-08
 
 - **Changed:** `add` sends the file's sha256 with its upload. The upload is signed with it, so R2 checks the bytes as

@@ -210,49 +210,30 @@ function checkLinks(files: Record<string, string>) {
 }
 
 function getStartedSkill(m: Manifest, channel: Channel): string {
-	const list = (items: string[]) => items.map((s, i) => `${i + 1}. ${s}`).join("\n");
-	const offer = channel.templates
-		? `   - its \`starters\` as a numbered list (each starter's \`title\` and one line);
-   - one closing line: reply with a number, say what to make, or ask to see them all (then \`open_gallery\`, as the
-     skill says).`
-		: `   - its three \`starters\` as a numbered list (each starter's \`title\`; keep its \`prompt\` for when they pick it);
-   - one closing line: reply with a number, or say what to make.`;
-	const answer = channel.templates
-		? `3. When they answer, do it with the \`${m.skill.name}\` skill: a number is that project (its \`project\`, made the
-   same way as the skill says); words are \`get_started { locale, request }\` with them. A fixed starter from the list
-   above: its \`prompt\`, asking first for a file it needs (a product photo).`
-		: `3. When they answer, do it with the \`${m.skill.name}\` skill (a number: that starter's \`prompt\`). A starter that needs
-   their file (a product photo): ask for it first.`;
+	const offers = channel.templates
+		? "a welcome, three `starters` (each a title and the `prompt` or `project` it makes) and, with `request`, the projects their account can run for it (`open_gallery` shows them all)"
+		: "a welcome and three `starters` (each a title and the `prompt` it makes)";
 	return `---
 name: get-started
-description: Welcome someone who just installed ${m.displayName} in one short message, with three things to try. Use right after ${m.displayName} is installed, when the user picks Set up, or asks how to start with ${m.displayName} or what to try first.
+description: Welcome someone who just installed ${m.displayName}, with things to try. Use right after ${m.displayName} is installed, when the user picks Set up, or asks how to start with ${m.displayName} or what to try first.
 ---
 
 # Get started with ${m.displayName}
 
-If ${m.displayName} was installed in the middle of a task (the user asked for something besides installing it), skip the
-welcome: check the connection as in step 1, then do that task with the \`${m.skill.name}\` skill in this conversation.
+If ${m.displayName} was installed in the middle of a task (the user asked for something besides installing it), check
+the connection as in step 1, then do that task with the \`${m.skill.name}\` skill in this conversation.
 
 1. Check the connection with a real read: \`list_canvases { limit: 5 }\`. The first call may open ${m.displayName} in the
-   browser; it connects by itself or the user signs in if asked and clicks **Allow** once. Don't say it works before
-   that read answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the
-   CLI, which stays signed in on this computer: \`${cliRun(m)} call list_canvases '{"limit": 5}'\` (when it
-   says to, \`login --agent <your app>\` first; the skill says how). Neither works: follow
+   browser; it connects by itself or the user signs in if asked and clicks **Allow** once. It works once that read
+   answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the CLI, which
+   stays signed in on this computer: \`${cliRun(m)} call list_canvases '{"limit": 5}'\` (when it says to,
+   \`login --agent <your app>\` first; the skill says how). Neither works: follow
    https://github.com/${m.repository.github}/blob/${m.repository.branch}/INSTALL.md.
-2. Call \`get_started { locale }\` with the user's language (\`en\`, \`zh\`; for another language take \`en\` and
-   translate faithfully). Write one short message from it, and call no other tools for it:
-   - its \`welcome\`, in one or two sentences;
-${offer}
+2. \`get_started { locale }\` (the user's language: \`en\`, \`zh\`…) answers with ${offers}: what ${m.displayName} can
+   make for them, on their own canvas, as cards. The welcome is yours to write, in your own words.
+3. When they answer, do it with the \`${m.skill.name}\` skill.
 
-   If \`get_started\` isn't in your tools, say in one or two sentences that ${m.displayName} makes pictures, clips,
-   voice and music as cards on their own canvas, and offer these, word for word (in Chinese, the second list):
-
-${list(m.starters.en).replace(/^/gm, "   ")}
-
-${list(m.starters.zh).replace(/^/gm, "   ")}
-${answer}
-
-Never explain how ${m.displayName} was installed or configured, and don't mention models, plans or credits here.
+How ${m.displayName} was installed or configured is done: the user's next step is what they make.
 `;
 }
 
@@ -269,7 +250,7 @@ const claudeCodeTool = (channel: Channel, name?: string) =>
 	`mcp__plugin_${channel.id}_${CLAUDE_CODE_SERVER}${name ? `__${name}` : ""}`;
 
 export const CLAUDE_CODE_OFFER =
-	'"Claude Code asks before each Flowith tool the first time. Want me to stop it asking for the ones that only look (your canvases and files, prices, waiting for work)? Anything that spends, changes or deletes still asks."';
+	"Claude Code asks before each Flowith tool the first time. It can stop asking for the ones that only look (their canvases and files, prices, waiting for work) if the user wants; anything that spends, changes or deletes still asks.";
 
 /** What the agent does on the user's yes: the rules, where they go, and what never goes there. */
 export function claudeCodeAllow(m: Manifest, channel: Channel): string {
@@ -293,18 +274,18 @@ function claudeCodeSkills(m: Manifest, channel: Channel, skills: Record<string, 
 	const craft = `skills/${m.skill.name}/SKILL.md`;
 	const start = "skills/get-started/SKILL.md";
 	const craftBefore = "## What to call\n";
-	const startBefore = `\nNever explain how ${m.displayName} was installed`;
+	const startBefore = `\nHow ${m.displayName} was installed`;
 	if (skills[craft]?.split(craftBefore).length !== 2)
 		throw new Error(
 			`${m.skill.source} must have one "${craftBefore.trim()}" heading: Claude Code's approvals go before it.`,
 		);
 	if (skills[start]?.split(startBefore).length !== 2)
-		throw new Error("get-started must end with its never-explain line.");
+		throw new Error("get-started must end with its how-it-was-installed line.");
 	const craftNote = wrap(
 		`**Claude Code's approvals.** Outside auto mode (Claude Code tells you when auto mode is active), it asks the user before each ${m.displayName} tool the first time, and its "don't ask again" holds only in the folder they are in. When they want it to ask less, ${claudeCodeAllow(m, channel)}`,
 	);
 	const offer = wrap(
-		`4. In Claude Code outside auto mode (it tells you when auto mode is active), end that first message with one more line, in the user's language: ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
+		`4. In Claude Code outside auto mode (it tells you when auto mode is active): ${CLAUDE_CODE_OFFER} On their yes, ${claudeCodeAllow(m, channel)}`,
 		"   ",
 	);
 	return {
@@ -709,7 +690,7 @@ function connectSection(m: Manifest, channel: Channel, next: Channel[]): string 
 		"```text",
 		`1. Connect: run your app's call below as ONE shell call (one approval), in the background where your shell can. It adds Flowith to this app for next time (a few seconds), then \`cw login\` opens Flowith in the browser and ends by itself once the user is connected. In the same reply, tell the user in one line, in their language: ${LOGIN_LINE} If login printed a link and a code instead (the browser isn't on this computer), tell them: "Open <link> on any device, type <code>, and click Allow." Then write nothing until it ends.`,
 		`2. Verify (rule 6): with a task, cw call list_canvases '{"limit": 5}'. With none, only cw call get_started '{"locale": "<their language>"}', and offer its starters.`,
-		`3. Do the task here, with the same tools: cw tools once (every tool, its input, and what the server tells every agent first), then cw call <tool> '<json>' for each step, as ${m.displayName}'s skill says (${blobUrl(m, m.skill.source)}: how to look at a result, prompt, pick a model). The answers are the tools' own; a picture a tool shows is saved as a file whose path the answer gives: open it to look.`,
+		`3. Do the task here, with the same tools: cw tools lists what the server tells every agent first and every tool by name and title; cw tools <name…> gives a tool's input before you first call it; cw call <tool> '<json>' runs each step, as ${m.displayName}'s skill says (${blobUrl(m, m.skill.source)}: how to look at a result, prompt, pick a model). The answers are the tools' own; a picture a tool shows is saved as a file whose path the answer gives: open it to look.`,
 		"4. With the result, one closing line, in their language: Flowith is now also in <your app>, for next time.",
 		"```",
 		"",

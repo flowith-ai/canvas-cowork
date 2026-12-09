@@ -40,8 +40,8 @@ keeps a separate session per account or environment.
 ## Flowith's tools
 
 ```bash
-cw tools                       # every tool: name, what it does, its input; and what the server says first
-cw tools generate_image        # just those
+cw tools                       # what the server says first, and every tool by name and title
+cw tools generate_image edit   # those tools whole: what each does, its input
 cw call list_canvases '{"limit": 5}'
 cw call generate_image - < args.json          # the arguments on stdin (or --input-file args.json)
 ```
@@ -93,8 +93,8 @@ refusal (`status: "refused"` with the tool's message).
   `cw focus <cards…>` to show a review point (it changes the browser's selection: leave it alone while
   the user is editing).
 - **Credits**: work within the user's ask-above limit runs at once; above it the command exits 1 with
-  `needs_budget` and the price. Tell the user; once they agree, `cw call open_budget '{"credits": …,
-  "label": "…"}'` and run the command again with `--budget <budgetId>`. `--dry-run` shows the calls a
+  `needs_budget`, the price and what comes next (its `message`); `--budget <budgetId>` runs a command on a
+  budget `cw call open_budget` opened. `--dry-run` shows the calls a
   command would make and their price (`quote_plan`) without making anything (commands that only change
   the canvas have no dry run and say so). `cw credits` is the balance and open budgets; `cw spent`
   totals what a canvas was charged.

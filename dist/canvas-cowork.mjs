@@ -1269,7 +1269,8 @@ Flowith's hosted tools (the ones a host's own Flowith connection has), with the 
 SET UP      login [--agent claude-code] [--site flowith.io] [--no-open] [--code]   Flowith's sign-in page in the browser:
             one click on Allow (none when allowed lately); a link and a code only when the browser is elsewhere
             whoami · credits · spent [--since 30m] · logout
-FLOWITH     tools [tool…]                Flowith's hosted tools (the ones an app's own Flowith connection has), their input
+FLOWITH     tools [tool…]                Flowith's hosted tools (an app's own Flowith connection has the same): each by name
+            and title; named, each whole with its input
             call <tool> '{"arg": …}'     run one, answered as the tool answers (- reads the JSON from stdin)
 CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · rename canvas "title"
             open [--handoff]              open in the default browser, or return the URL for the agent's browser
@@ -3317,24 +3318,38 @@ async function cardsOf(c, inputs) {
     );
   return paths;
 }
+var titleOf = (t) => {
+  const title = t.title ?? (typeof t.annotations?.title === "string" ? t.annotations.title : void 0);
+  if (title) return title;
+  const first = (t.description ?? "").split(/(?<=[.!?])\s/)[0] ?? "";
+  return first.length > 160 ? `${first.slice(0, 157)}…` : first;
+};
 async function cmdTools(a) {
   await hosted(a, async (h) => {
     const tools = await h.tools();
-    const named2 = a.pos.length ? tools.filter((t) => a.pos.includes(t.name)) : tools;
     const unknown = a.pos.filter((name) => !tools.some((t) => t.name === name));
     if (unknown.length)
       throw new CliError(
         `No tool named ${unknown.join(", ")}. Tools: ${tools.map((t) => t.name).join(", ")}.`,
         "NOT_FOUND"
       );
+    const readOnly = (t) => t.annotations?.readOnlyHint ? { readOnly: true } : {};
+    if (!a.pos.length) {
+      out({
+        instructions: h.instructions ?? null,
+        call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
+        input: "tools <name…> gives those tools whole: what each does and its input",
+        tools: tools.map((t) => ({ name: t.name, title: titleOf(t), ...readOnly(t) }))
+      });
+      return;
+    }
     out({
-      ...a.pos.length ? {} : { instructions: h.instructions ?? null },
       call: "call <tool> '{\"arg\": …}' (or the JSON on stdin with `call <tool> -`)",
-      tools: named2.map((t) => ({
+      tools: tools.filter((t) => a.pos.includes(t.name)).map((t) => ({
         name: t.name,
         description: t.description ?? "",
         input: t.inputSchema ?? {},
-        ...t.annotations?.readOnlyHint ? { readOnly: true } : {}
+        ...readOnly(t)
       }))
     });
   });
@@ -3623,7 +3638,7 @@ async function groupResults(a, c, units) {
   return { group: to, grouped: entryOf(moved) };
 }
 var pictureOptions = (a) => defined({ aspectRatio: flag(a, "ratio"), resolution: flag(a, "size"), quality: flag(a, "quality") });
-function titleOf(a, prompt, index, count, model) {
+function titleOf2(a, prompt, index, count, model) {
   const title = flag(a, "title");
   if (!title) return titleFrom2(prompt);
   if (model) return `${title} · ${model}`;
@@ -3650,7 +3665,7 @@ function pictureCalls(a, prompts, sources, near, keepFraming = false) {
     (prompt) => (models.length ? models : [void 0]).flatMap((model) => Array.from({ length: n }, () => ({ prompt, model })))
   );
   return jobs.map(({ prompt, model }, i) => {
-    const title = titleOf(a, prompt, i, jobs.length, models.length > 1 ? model : void 0);
+    const title = titleOf2(a, prompt, i, jobs.length, models.length > 1 ? model : void 0);
     const step = defined({
       kind: "image",
       label: title,

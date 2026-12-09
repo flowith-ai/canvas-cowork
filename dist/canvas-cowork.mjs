@@ -4580,7 +4580,7 @@ function offersOf(m) {
   const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
   const list = (key) => all.flatMap((p) => Array.isArray(p[key]) ? p[key] : []);
   const context2 = (kind) => all.some((p) => !!p.contextFiles?.[kind]);
-  const upscale = m.upscale ?? m.params?.upscale;
+  const upscale = m.params?.upscale;
   return [
     list("outputFormats").includes("svg") ? "svg" : "",
     list("backgrounds").includes("transparent") ? "transparent" : "",

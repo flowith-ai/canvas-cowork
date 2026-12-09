@@ -16,7 +16,7 @@ const KINDS: Kind[] = ["image", "video", "text", "audio"];
 const isKind = (word: string): word is Kind => (KINDS as string[]).includes(word);
 
 /** One model as list_models answers it (creater-agent creator-mcp-models.ts, pinned in the MCP contract). */
-interface ListedModel {
+export interface ListedModel {
 	kind: Kind;
 	id: string;
 	name: string;
@@ -29,10 +29,14 @@ interface ListedModel {
 		| { per: "image" | "second"; credits: number; estimated?: true };
 	payable: boolean | null;
 	reason?: string;
-	/** The values its tools take; for an image model also what it offers besides words, per mode under byMode. */
-	params?: Record<string, unknown> & { byMode?: Record<string, Record<string, unknown>> };
-	/** An upscale model's sizes (tiers) or scales. */
-	upscale?: { tiers?: string[]; scales?: number[] };
+	/**
+	 * The values its tools take; for an image model also what it offers besides words (per mode under byMode), and for
+	 * an upscale model (tools upscale_image) its sizes (tiers) or scales.
+	 */
+	params?: Record<string, unknown> & {
+		byMode?: Record<string, Record<string, unknown>>;
+		upscale?: { tiers?: string[]; scales?: number[] };
+	};
 }
 
 interface ModelList {
@@ -54,11 +58,11 @@ const priceOf = (price: ListedModel["price"]) => {
  * What an image model offers besides words (list_models' params, shared or in any mode), in a few words: an SVG, a
  * transparent background, a web search, a mask, a clip or a PDF as context; an upscale model's sizes.
  */
-function offersOf(m: ListedModel): string {
+export function offersOf(m: ListedModel): string {
 	const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
 	const list = (key: string) => all.flatMap((p) => (Array.isArray(p[key]) ? (p[key] as unknown[]) : []));
 	const context = (kind: string) => all.some((p) => !!(p.contextFiles as Record<string, unknown> | undefined)?.[kind]);
-	const upscale = m.upscale ?? (m.params?.upscale as ListedModel["upscale"]);
+	const upscale = m.params?.upscale;
 	return [
 		list("outputFormats").includes("svg") ? "svg" : "",
 		list("backgrounds").includes("transparent") ? "transparent" : "",

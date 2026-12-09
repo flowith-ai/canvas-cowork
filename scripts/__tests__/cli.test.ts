@@ -1061,10 +1061,15 @@ describe("models", () => {
 		expect(all.json.models.map((m: { kind: string; payable: boolean }) => `${m.kind} ${m.payable}`)).toEqual([
 			"text true",
 			"image true",
+			"image true",
+			"image null",
 			"video false",
 			"audio true",
 		]);
-		expect(all.json.models[2]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		expect(all.json.models[4]).toMatchObject({ reason: "needs_paid_credits", price: { per: "second" } });
+		// What an image model offers besides words, and an upscale model's sizes, as list_models gives them.
+		expect(all.json.models[2].params).toMatchObject({ webSearch: true, byMode: { "image-edit": { maskEdit: true } } });
+		expect(all.json.models[3].params.upscale.tiers).toEqual(["2k", "4k", "8k"]);
 		const video = await f.run("models", "video", "--canvas", CONV);
 		expect(video.json.models.map((m: { id: string }) => m.id)).toEqual(["seedance-2.5-flash"]);
 		expect(callsOf(f, "list_models")).toEqual([{}, { kind: "video", canvasId: CONV }]);

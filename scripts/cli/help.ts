@@ -17,7 +17,8 @@ CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · ren
 SEE         look [words] [--kind image] [--status running|failed] [--by codex]   the canvas map, or the cards that match
             read <card…>                 a card in full: what made it, its text or media (pictures saved to look at)
             shots [card…] [--full]       download previews to look at (Read the files)
-            save <card…> [--out dir]     download originals / text
+            save <card…> [--out dir]     download originals / text; --layers: a layered picture's layers too, with
+                                         layers.json (where each sits), to recompose in code and add back
 MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 2K] [--quality low] [--n 4] [--ref card|file|url]…
                                          [--transparent]
             edit <card> "change" ["change2"…]  new pictures made from that one, beside it [--model] [--ratio] [--size] [--title]
@@ -29,7 +30,8 @@ MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
             speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
             (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
-TOOLS       upscale <card> [--to 4k] · cutout <card> · expand <card> --ratio 16:9
+TOOLS       upscale <card> [--to 4k] · cutout <card> ["thing"…] (named: one cut-out card per thing, up to 4)
+            expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c
             arrange <cards…> --as row|column|grid  ·  arrange <group>  ·  group <cards…> --name "…" · ungroup <group>
             rename <card|group> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
@@ -41,6 +43,7 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             move, arrange and tidy [cards…] [--as row|column|grid|left|top|hdistribute…] (no cards: Organize)
             split <card> --rows 2 --cols 2 · angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]
             relight <card> --preset window|golden|blueHour|neon|rim|noir|studio|candle
+            layers <card> [--count 3-6] (one card that keeps its layers; save it --layers) · vectorize <card> (an SVG)
             lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'

@@ -114,13 +114,13 @@ refusal (`status: "refused"` with the tool's message).
 | Continue / edit a clip | `video "what happens next" --extend <clip>` · `video "change" --edit-video <clip>` (Seedance 2.5 unless `--model`; the clip is `@video1`) | `generate_video` with the clip as a reference |
 | Text from models | `text "p" [--model a,b,c] [--ref card…] [--system "…"]` | `generate_text` |
 | Voice / music | `speech "words" [--for clip] [--voice <sound card>]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for clip]` (Seed Audio) | `generate_audio` (`voiceover`, `music`) |
-| Card tools | `upscale <card> [--to 4k]` (picture: 2k/4k or a scale such as 2x; clip: 2k/4k) · `cutout <card>` · `expand <card> --ratio 16:9` | `upscale_image`; `card_tool` (`upscale-video`, `remove-background`, `expand`) |
+| Card tools | `upscale <card> [--to 4k]` (picture: 2k/4k or a scale such as 2x; clip: 2k/4k) · `cutout <card>` · `cutout <card> "the cat" "the hat"` (one cut-out card per thing, up to 4) · `expand <card> --ratio 16:9` | `upscale_image`; `card_tool` (`upscale-video`, `remove-background`, `segment`, `expand`) |
 | Your files | `add <file\|url…> [--into group]` (pictures, clips, sounds become cards) · `note "text" [--title]` · `write <text card> "new text"` | `write` (upload or url; content) |
 | Organise | `rename <card\|group> "title"` · `group <cards…> --name "…"` · `ungroup <group>` · `link <from> <to>` / `unlink` · `copy <card>` · `delete <cards…>` | `move`; `write` (references; from); `delete` |
 | Lay out | `move <card> --to x,y \| --right-of c \| --below c` · `arrange <cards…> --as row\|column\|grid` · `arrange <group>` | `layout_canvas` (a script); `write` (a group's layout) |
 | Read | `look [words] [--kind image] [--status running\|failed] [--by codex]` · `read <card…>` · `wait [taskId\|card…]` | `list`, `read`, `get_task` |
 | Models | `models [kind] [--canvas c]`: each model's price and whether your credits pay for it (on a team's canvas, the team's) · `models <id>`: one model's full limits | `list_models`; the catalogue |
-| On this computer | `shots [cards] [--full]` · `save <cards…> --out dir` · `sync <dir> [--watch]` ([folder](folder.md)) · `spent [--since 30m]` · `use` · `open` | — |
+| On this computer | `shots [cards] [--full]` · `save <cards…> --out dir [--layers]` (a layered picture's layers too, [below](#layers)) · `sync <dir> [--watch]` ([folder](folder.md)) · `spent [--since 30m]` · `use` · `open` | — |
 | Account | `credits` · `canvases [words]` · `new "title"` · `rename canvas "title"` · `whoami` · `logout` · `<command> --help` | `credits`, `list_canvases`, `create_canvas`, `rename_canvas` |
 
 `note`, `write`, `rename`, `group`, `ungroup`, `link`, `copy` and `delete` are the canvas folder's own tools, as
@@ -135,13 +135,23 @@ command again. See [canvas controls](live-browser.md#sign-in-and-canvas-controls
 |---|---|---|
 | Exchange context | `selection` reads the current selection · `focus <cards…>` selects and centres cards in the browser | `read_selection`, `show_user` |
 | Lay out | `move`, `arrange` (above) · `tidy` (the canvas's Organize: removes overlaps) · `tidy <cards…> --as row\|column\|grid\|left\|top\|hdistribute\|vdistribute` | `layout_canvas` |
-| Picture tools | `split <card> --rows 2 --cols 2` (grid → cells) · `angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]` · `relight <card> --preset window\|golden\|blueHour\|neon\|rim\|noir\|studio\|candle` | `card_tool` |
+| Picture tools | `layers <card> [--count 3-6]` (拆图层: one new card that keeps its layers) · `vectorize <card>` (an editable SVG) · `split <card> --rows 2 --cols 2` (grid → cells) · `angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]` · `relight <card> --preset window\|golden\|blueHour\|neon\|rim\|noir\|studio\|candle` | `card_tool` |
 | Clip tools | `lipsync <clip> --with <sound>` · `motion <clip> --with <character picture>` · `soundtrack <clip> "the music"` or `--voice "the words"` (mixed into the clip) | `card_tool` |
 | Film tools | `breakdown <clip>` (拉片: shots, frames, prompts) · `character <picture> --name "Mia" [--subject human\|animal\|anthro\|creature] [--style …]` (角色卡) · `cut <cards…> [--into <cut>]` (加入剪辑) · `stage "scene, cast, cameras" [--cast cards]` (导演台 previs) · `shoot <stage> [--shots all]` | `break_down_video`, `make_character`, `add_to_cut`, `build_director_stage`, `shoot_director_shot` |
 | Anything else Flo can do on the canvas | `do <operation\|tool> --input '{…}'` (or `call <tool> '{…}'`) | the tool of that name |
 
 Most commands wait for their result (`get_task`, 50 s a call, until it is done or `--timeout`). Placement:
 new pictures and clips sit beside `--near <card>`, else beside what they are made from.
+
+## Layers
+
+`layers <card>` splits a picture into 3–6 transparent layers (4 unless `--count`): one new card, its picture the
+layers flattened, that keeps them (the user can move, hide and reorder them on the canvas). `save <it> --layers --out
+dir` downloads its picture and, in `<picture>-layers/`, each layer (`01-…png`, bottom first) with `layers.json`: the
+picture's `width` × `height` and each layer's `file`, centre `x`, `y`, `scale` (picture pixels per layer pixel),
+`opacity`, `visible`. A split's layers each cover the whole picture, so drawing them in order makes it again. Move,
+replace or restyle a layer in code (or make a new one with `image … --transparent`), composite them, then
+`add <result.png>` puts it on the canvas.
 
 ## References in prompts
 

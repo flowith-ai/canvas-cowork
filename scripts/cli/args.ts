@@ -21,6 +21,7 @@ export const BOOLEAN_FLAGS = new Set([
 	"instrumental",
 	"vocals",
 	"layout",
+	"layers",
 	"add",
 	"help",
 	"watch",

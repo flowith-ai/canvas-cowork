@@ -423,6 +423,17 @@ describe("canvas tools that run in the user's open canvas", () => {
 			tool: "lipsync",
 			withNodeId: "Note.md",
 		});
+		await f.run("layers", "Cat", "--count", "5");
+		await f.run("layers", "Done");
+		await f.run("vectorize", "Cat");
+		await f.run("cutout", "Cat", "the cat", "the red hat");
+		expect(callsOf(f, "card_tool").slice(2)).toEqual([
+			{ canvasId: CONV, nodeId: "Cat.png", tool: "layers", layerCount: 5 },
+			{ canvasId: CONV, nodeId: "Done.png", tool: "layers" },
+			{ canvasId: CONV, nodeId: "Cat.png", tool: "vectorize" },
+			{ canvasId: CONV, nodeId: "Cat.png", tool: "segment", objects: ["the cat", "the red hat"] },
+		]);
+		expect((await f.run("cutout", "Cat", "a", "b", "c", "d", "e")).json.error).toBe("INVALID_PARAM");
 		await f.run("focus", "Cat", "Done");
 		expect(callsOf(f, "show_user")).toEqual([{ canvasId: CONV, nodeIds: ["Cat.png", "Done.png"] }]);
 		expect((await f.run("soundtrack", "Clip")).code).toBe(1);
@@ -441,6 +452,60 @@ describe("canvas tools that run in the user's open canvas", () => {
 		expect((await f.run("do", "nope")).json.error).toBe("INVALID_PARAM");
 		// Nothing went over the browser's sealed channel, whatever the login.
 		expect(f.requests.some((r) => r.path.startsWith("/realtime"))).toBe(false);
+	});
+
+	test("save --layers downloads a layered picture's layers with where each sits; a card without them says how", async () => {
+		const f = fake({ cardFolder: true });
+		const composite = `${f.origin}/media/flat.png`;
+		const layer = (name: string, extra: Record<string, unknown> = {}) => ({
+			id: `id-${name}`,
+			url: `${f.origin}/media/${name.replace(" ", "-")}.png`,
+			name,
+			width: 1024,
+			height: 768,
+			visible: true,
+			opacity: 1,
+			x: 512,
+			y: 384,
+			scale: 1,
+			...extra,
+		});
+		const layered = f.rows.find((row) => row.id === ids.finishedAgent)!;
+		Object.assign(layered.data as object, {
+			value: composite,
+			layers: {
+				version: 1,
+				width: 1024,
+				height: 768,
+				composite,
+				layers: [layer("Background", { background: true }), layer("Layer 1", { opacity: 0.5, visible: false })],
+			},
+		});
+		const out = join(f.home, "export");
+		const r = await f.run("save", "Done", "--layers", "--out", out);
+		expect(r.code).toBe(0);
+		const saved = r.json.saved[0];
+		expect(readFileSync(saved.file, "utf8")).toBe("media flat.png");
+		expect(saved.layers.files.map((file: string) => readFileSync(file, "utf8"))).toEqual([
+			"media Background.png",
+			"media Layer-1.png",
+		]);
+		const doc = JSON.parse(readFileSync(saved.layers.json, "utf8"));
+		expect(doc).toMatchObject({ card: ref(ids.finishedAgent), width: 1024, height: 768, picture: saved.file });
+		expect(doc.layers.map((l: any) => [l.file, l.x, l.y, l.scale, l.opacity, l.visible])).toEqual([
+			["01-Background.png", 512, 384, 1, 1, true],
+			["02-Layer-1.png", 512, 384, 1, 0.5, false],
+		]);
+		// Without --layers the picture alone, saying it keeps them.
+		expect((await f.run("save", "Done", "--out", out)).json.saved[0].note).toContain("--layers");
+		// A card whose picture changed since no longer shows its layers; one that never had them says how to make them.
+		Object.assign(layered.data as object, { value: `${f.origin}/media/other.png` });
+		const stale = await f.run("save", "Done", "--layers", "--out", out);
+		expect(stale.code).toBe(1);
+		expect(stale.json.saved[0]).toMatchObject({ layers: null });
+		expect(stale.json.saved[0].note).toContain("`layers ");
+		// Nothing about saving goes through Flowith's tools: it reads the canvas and downloads here.
+		expect(f.mcpCalls).toEqual([]);
 	});
 
 	test("soundtrack music prepares its plan, then runs it with the planVersion, as card_tool asks", async () => {

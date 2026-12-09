@@ -856,6 +856,9 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		if (p === "/auth/v1/logout") return new Response(null, { status: 204 });
 		if (p === "/auth/v1/token") return Response.json({ access_token: jwt(), refresh_token: "r2", expires_in: 3600 });
 		if (p === "/models") return Response.json(catalog);
+		// Media a card points at (a picture, a layer): its bytes say which file it is.
+		if (p.startsWith("/media/"))
+			return new Response(`media ${p.slice(7)}`, { headers: { "Content-Type": "image/png" } });
 		if (p.startsWith("/canvas-folder/")) return folder.handle(req, url, body);
 		if (p.startsWith("/rest/v1/conversation")) {
 			if (req.method !== "GET" && body && typeof body === "object" && "title" in body && typeof body.title === "string")

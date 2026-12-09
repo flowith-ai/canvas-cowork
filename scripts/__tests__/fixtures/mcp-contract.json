@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "36c08d8b43dc93e9632d07028461cff74e7e976b",
-	"sha256": "2f082ab4b28651c0ca297227af32d82d2f3cd9d015ff4cfe0421bf80db7bc7ae",
+	"commit": "eec8c147fc3071830770194de53111d7ac70b299",
+	"sha256": "d9a7c1657f35e0b5847285dc5cb3924508b649632a3f170a214c6f7f8c3ac881",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -1523,11 +1523,26 @@
 								"minimum": 1,
 								"type": "integer"
 							},
+							"layerCount": {
+								"maximum": 6,
+								"minimum": 3,
+								"type": "integer"
+							},
 							"nodeId": {
 								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
+							},
+							"objects": {
+								"items": {
+									"maxLength": 80,
+									"minLength": 1,
+									"type": "string"
+								},
+								"maxItems": 4,
+								"minItems": 1,
+								"type": "array"
 							},
 							"planVersion": {
 								"pattern": "^[a-f0-9]{64}$",
@@ -1580,7 +1595,10 @@
 									"relight",
 									"lipsync",
 									"motion-transfer",
-									"soundtrack"
+									"soundtrack",
+									"layers",
+									"segment",
+									"vectorize"
 								],
 								"type": "string"
 							},
@@ -6954,11 +6972,26 @@
 								"minimum": 1,
 								"type": "integer"
 							},
+							"layerCount": {
+								"maximum": 6,
+								"minimum": 3,
+								"type": "integer"
+							},
 							"nodeId": {
 								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
+							},
+							"objects": {
+								"items": {
+									"maxLength": 80,
+									"minLength": 1,
+									"type": "string"
+								},
+								"maxItems": 4,
+								"minItems": 1,
+								"type": "array"
 							},
 							"planVersion": {
 								"pattern": "^[a-f0-9]{64}$",
@@ -7011,7 +7044,10 @@
 									"relight",
 									"lipsync",
 									"motion-transfer",
-									"soundtrack"
+									"soundtrack",
+									"layers",
+									"segment",
+									"vectorize"
 								],
 								"type": "string"
 							},

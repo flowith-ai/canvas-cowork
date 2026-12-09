@@ -416,13 +416,13 @@ var init_realtime = __esm({
       }
       async connect() {
         const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           this.ws = typeof WebSocket === "function" ? new WebSocket(ws) : new NodeWebSocket(ws);
           const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15e3);
           this.ws.onopen = () => {
             clearTimeout(timer);
             this.heartbeat = setInterval(() => this.push("phoenix", "heartbeat", {}), 25e3);
-            resolve5();
+            resolve6();
           };
           this.ws.onerror = () => {
             clearTimeout(timer);
@@ -449,7 +449,7 @@ var init_realtime = __esm({
       async join(topic) {
         const full = `realtime:${topic}`;
         const ref = String(++this.ref);
-        await new Promise((resolve5, reject) => {
+        await new Promise((resolve6, reject) => {
           const timer = setTimeout(() => {
             this.listeners.delete(onReply);
             reject(new Error(`Joining ${topic} timed out`));
@@ -458,7 +458,7 @@ var init_realtime = __esm({
             if (m.ref !== ref || m.event !== "phx_reply") return;
             clearTimeout(timer);
             this.listeners.delete(onReply);
-            if (field(m.payload, "status") === "ok") resolve5();
+            if (field(m.payload, "status") === "ok") resolve6();
             else reject(new Error(`Joining ${topic} was refused`));
           };
           this.listeners.add(onReply);
@@ -1208,6 +1208,7 @@ var BOOLEAN_FLAGS = /* @__PURE__ */ new Set([
   "instrumental",
   "vocals",
   "layout",
+  "layers",
   "add",
   "help",
   "watch"
@@ -1277,7 +1278,8 @@ CANVASES    canvases [search] · new "title" [--open] · use <canvas|url> · ren
 SEE         look [words] [--kind image] [--status running|failed] [--by codex]   the canvas map, or the cards that match
             read <card…>                 a card in full: what made it, its text or media (pictures saved to look at)
             shots [card…] [--full]       download previews to look at (Read the files)
-            save <card…> [--out dir]     download originals / text
+            save <card…> [--out dir]     download originals / text; --layers: a layered picture's layers too, with
+                                         layers.json (where each sits), to recompose in code and add back
 MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 2K] [--quality low] [--n 4] [--ref card|file|url]…
                                          [--transparent]
             edit <card> "change" ["change2"…]  new pictures made from that one, beside it [--model] [--ratio] [--size] [--title]
@@ -1289,7 +1291,8 @@ MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
             speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
             (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
-TOOLS       upscale <card> [--to 4k] · cutout <card> · expand <card> --ratio 16:9
+TOOLS       upscale <card> [--to 4k] · cutout <card> ["thing"…] (named: one cut-out card per thing, up to 4)
+            expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c
             arrange <cards…> --as row|column|grid  ·  arrange <group>  ·  group <cards…> --name "…" · ungroup <group>
             rename <card|group> "title" · link <from> <to> · unlink <from> <to> · copy <card> · delete <card…>
@@ -1301,6 +1304,7 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             move, arrange and tidy [cards…] [--as row|column|grid|left|top|hdistribute…] (no cards: Organize)
             split <card> --rows 2 --cols 2 · angles <card> [--angles low,closeUp,wide,side,back,high,overShoulder]
             relight <card> --preset window|golden|blueHour|neon|rim|noir|studio|candle
+            layers <card> [--count 3-6] (one card that keeps its layers; save it --layers) · vectorize <card> (an SVG)
             lipsync <clip> --with <sound> · motion <clip> --with <picture> · soundtrack <clip> "music" | --voice "words"
             breakdown <clip> [--layout] · character <picture> --name "Mia" [--subject animal] · cut <cards…>
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
@@ -1393,7 +1397,7 @@ var LoopbackUnavailable = class extends Error {
 };
 async function listenLoopback(page) {
   let deliver;
-  const next = new Promise((resolve5) => deliver = resolve5);
+  const next = new Promise((resolve6) => deliver = resolve6);
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     if (url.pathname !== "/callback") {
@@ -1411,9 +1415,9 @@ async function listenLoopback(page) {
     }).end(page(callback, String(req.headers["accept-language"] ?? "")));
     deliver(callback);
   });
-  await new Promise((resolve5, reject) => {
+  await new Promise((resolve6, reject) => {
     server.once("error", (error) => reject(new LoopbackUnavailable(error.message)));
-    server.listen(0, "127.0.0.1", () => resolve5());
+    server.listen(0, "127.0.0.1", () => resolve6());
   });
   const address = server.address();
   if (!address || typeof address === "string") {
@@ -1881,7 +1885,7 @@ async function loginWithCode(agent, log2, opts = {}) {
       "LOGIN_UNAVAILABLE"
     );
   }
-  return new Promise((resolve5, reject) => {
+  return new Promise((resolve6, reject) => {
     let done = false;
     const finish2 = (fn) => {
       if (done) return;
@@ -1904,7 +1908,7 @@ async function loginWithCode(agent, log2, opts = {}) {
         savedAt: (/* @__PURE__ */ new Date()).toISOString()
       };
       saveSession(s);
-      finish2(() => resolve5(s));
+      finish2(() => resolve6(s));
       return true;
     };
     const refuse = (type) => {
@@ -2635,8 +2639,8 @@ async function download(url, path) {
 }
 function fileFor(dir2, ref, title, url, fallbackExt) {
   const ext = extOf(url) || fallbackExt;
-  const slug = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return join4(resolve(dir2), `${ref}${slug ? `-${slug}` : ""}.${ext}`);
+  const slug2 = (title ?? "").normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return join4(resolve(dir2), `${ref}${slug2 ? `-${slug2}` : ""}.${ext}`);
 }
 
 // scripts/cli/context.ts
@@ -3859,10 +3863,13 @@ async function cmdUpscale(a) {
   });
 }
 async function cmdCutout(a) {
+  const things = a.pos.slice(1).map((p) => p.trim()).filter(Boolean);
+  if (things.length > 4) throw new CliError("cutout takes up to 4 things at a time.", "INVALID_PARAM");
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a);
     const card = await sourceCard(c, a.pos[0]);
-    await runCalls(a, c, [{ tool: "card_tool", args: { nodeId: card.path, tool: "remove-background" } }], 600);
+    const args = things.length ? { nodeId: card.path, tool: "segment", objects: things } : { nodeId: card.path, tool: "remove-background" };
+    await runCalls(a, c, [{ tool: "card_tool", args }], 600);
   });
 }
 async function cmdExpand(a) {
@@ -4297,6 +4304,18 @@ var ON_CANVAS = {
     }),
     600
   ),
+  // One new picture card that keeps its layers (`save <it> --layers` downloads them, with where each sits).
+  layers: (a) => making(
+    a,
+    "card_tool",
+    async (path) => ({
+      nodeId: await named(path, a.pos[0]),
+      tool: "layers",
+      ...num(a, "count") !== void 0 ? { layerCount: num(a, "count") } : {}
+    }),
+    600
+  ),
+  vectorize: (a) => making(a, "card_tool", async (path) => ({ nodeId: await named(path, a.pos[0]), tool: "vectorize" }), 600),
   lipsync: (a) => making(
     a,
     "card_tool",
@@ -4636,11 +4655,86 @@ async function cmdDelete(a) {
 }
 
 // scripts/commands/seeing.ts
-import { mkdirSync as mkdirSync6, readFileSync as readFileSync8, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdirSync as mkdirSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync7 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join as join6 } from "node:path";
+import { join as join7 } from "node:path";
 init_desk();
 init_http();
+
+// scripts/lib/layers.ts
+init_desk();
+import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync6 } from "node:fs";
+import { join as join6, resolve as resolve4 } from "node:path";
+var finite = (v) => typeof v === "number" && Number.isFinite(v);
+var positive = (v) => finite(v) && v > 0;
+var pictureOf = (data) => {
+  const pick2 = (v) => str(Array.isArray(v) ? v[v.length - 1] : v)?.trim() ?? "";
+  return pick2(data.imageURL) || pick2(data.value);
+};
+function layerOf(value) {
+  const l = obj(value);
+  const url = str(l?.url);
+  if (!l || !url || !/^https?:/.test(url)) return void 0;
+  if (!positive(l.width) || !positive(l.height) || !finite(l.x) || !finite(l.y) || !positive(l.scale)) return void 0;
+  return {
+    url,
+    name: str(l.name) ?? "",
+    width: l.width,
+    height: l.height,
+    visible: l.visible !== false,
+    opacity: finite(l.opacity) ? Math.min(1, Math.max(0, l.opacity)) : 1,
+    x: l.x,
+    y: l.y,
+    scale: l.scale,
+    ...finite(l.rotation) && l.rotation !== 0 ? { rotation: l.rotation } : {},
+    ...l.background === true ? { background: true } : {}
+  };
+}
+function layersOf(data) {
+  const doc = obj(data.layers);
+  if (doc?.version !== 1 || !positive(doc.width) || !positive(doc.height) || !Array.isArray(doc.layers))
+    return void 0;
+  const layers = doc.layers.map(layerOf);
+  if (!layers.length || layers.some((l) => !l)) return void 0;
+  if (str(doc.composite) !== pictureOf(data)) return void 0;
+  return { width: Math.round(doc.width), height: Math.round(doc.height), layers };
+}
+var DRAW = "Bottom to top on a width × height picture: each visible layer at its opacity, its centre at (x, y), scaled by scale (picture pixels per layer pixel), turned by rotation degrees clockwise. A split's layers each cover the whole picture, so drawing them in order (alpha over) makes it again.";
+var slug = (s) => s.normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+async function saveLayers(doc, dir2, card) {
+  const folder = resolve4(dir2);
+  mkdirSync6(folder, { recursive: true });
+  const pad = Math.max(2, String(doc.layers.length).length);
+  const files = await Promise.all(
+    doc.layers.map(async (layer, i) => {
+      const ext = /\.(png|webp|jpe?g)(\?|$)/i.exec(layer.url)?.[1]?.toLowerCase() ?? "png";
+      const name = `${String(i + 1).padStart(pad, "0")}${slug(layer.name) ? `-${slug(layer.name)}` : layer.background ? "-background" : ""}.${ext}`;
+      await download(layer.url, join6(folder, name));
+      return name;
+    })
+  );
+  const file = join6(folder, "layers.json");
+  writeFileSync6(
+    file,
+    `${JSON.stringify(
+      {
+        card: card.ref,
+        ...card.title ? { title: card.title } : {},
+        ...card.picture ? { picture: card.picture } : {},
+        width: doc.width,
+        height: doc.height,
+        draw: DRAW,
+        layers: doc.layers.map((layer, i) => ({ file: files[i], ...layer }))
+      },
+      null,
+      2
+    )}
+`
+  );
+  return { dir: folder, json: file, files: files.map((name) => join6(folder, name)) };
+}
+
+// scripts/commands/seeing.ts
 var STATES = { running: "generating", generating: "generating", failed: "failed" };
 async function cmdLook(a) {
   const status = flag(a, "status");
@@ -4682,8 +4776,8 @@ async function cmdShots(a) {
   const canvas = await canvasOf(ctx, a);
   const cards = await readCanvas(ctx.api, canvas.id);
   const chosen = a.pos.length ? a.pos.map((r) => findCard(cards, r)) : cards.filter((c) => (c.kind === "image" || c.kind === "video") && c.url).slice(-(num(a, "last") ?? 12));
-  const dir2 = flag(a, "out") ?? join6(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
-  mkdirSync6(dir2, { recursive: true });
+  const dir2 = flag(a, "out") ?? join7(tmpdir(), "flowith-shots", canvas.id.slice(0, 8));
+  mkdirSync7(dir2, { recursive: true });
   const files = await Promise.all(
     chosen.map(async (c) => {
       const src = has(a, "full") ? c.url : c.preview ?? (c.kind === "image" ? c.url : void 0);
@@ -4723,19 +4817,41 @@ async function cmdSave(a) {
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const cards = await readCanvas(ctx.api, canvas.id);
-  if (!a.pos.length) throw new CliError("save <card…> [--out dir]", "INVALID_PARAM");
+  if (!a.pos.length) throw new CliError("save <card…> [--out dir] [--layers]", "INVALID_PARAM");
   const dir2 = flag(a, "out") ?? ".";
   const saved = [];
   for (const r of a.pos) {
     const c = findCard(cards, r);
     if (c.text && !c.url) {
       const path = fileFor(dir2, c.ref, c.title, "x.md", "md");
-      mkdirSync6(dir2, { recursive: true });
-      writeFileSync6(path, c.text);
+      mkdirSync7(dir2, { recursive: true });
+      writeFileSync7(path, c.text);
       saved.push({ ref: c.ref, file: path });
     } else if (c.url) {
       const path = fileFor(dir2, c.ref, c.title, c.url, c.kind === "video" ? "mp4" : c.kind === "audio" ? "mp3" : "png");
-      saved.push({ ref: c.ref, ...await download(c.url, path) });
+      const file = await download(c.url, path);
+      const doc = c.kind === "image" ? layersOf(c.data) : void 0;
+      if (has(a, "layers") && doc) {
+        const layers = await saveLayers(doc, path.replace(/\.[^.]+$/, "-layers"), {
+          ref: c.ref,
+          title: c.title,
+          picture: path
+        });
+        saved.push({ ref: c.ref, ...file, layers });
+      } else if (has(a, "layers")) {
+        process.exitCode = 1;
+        saved.push({
+          ref: c.ref,
+          ...file,
+          layers: null,
+          note: `${c.ref} keeps no layers: \`layers ${c.ref}\` splits a picture into them, as one new card that keeps them (wait for it, then save that card).`
+        });
+      } else
+        saved.push({
+          ref: c.ref,
+          ...file,
+          ...doc ? { note: `It keeps ${doc.layers.length} layers: --layers downloads them.` } : {}
+        });
     } else saved.push({ ref: c.ref, skipped: "nothing to save yet" });
   }
   out({ saved });
@@ -4803,9 +4919,9 @@ async function cmdSpent(a) {
 }
 
 // scripts/commands/sync.ts
-import { existsSync as existsSync5, mkdirSync as mkdirSync8, watch } from "node:fs";
+import { existsSync as existsSync5, mkdirSync as mkdirSync9, watch } from "node:fs";
 import { constants } from "node:os";
-import { resolve as resolve4 } from "node:path";
+import { resolve as resolve5 } from "node:path";
 init_desk();
 
 // scripts/lib/folder.ts
@@ -4814,15 +4930,15 @@ init_http();
 import { createHash as createHash4 } from "node:crypto";
 import {
   existsSync as existsSync4,
-  mkdirSync as mkdirSync7,
+  mkdirSync as mkdirSync8,
   readdirSync as readdirSync2,
   readFileSync as readFileSync9,
   renameSync as renameSync3,
   statSync as statSync4,
   unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync7
+  writeFileSync as writeFileSync8
 } from "node:fs";
-import { dirname as dirname2, join as join7, relative, sep } from "node:path";
+import { dirname as dirname2, join as join8, relative, sep } from "node:path";
 var STATE_FILE = ".flowith-folder.json";
 var CONFLICTS_DIR = ".flowith-conflicts";
 var FLOWITH_DIR = ".flowith";
@@ -4850,7 +4966,7 @@ function folderPath(dir2, file) {
   return path;
 }
 function readState(dir2) {
-  const file = join7(dir2, STATE_FILE);
+  const file = join8(dir2, STATE_FILE);
   if (!existsSync4(file)) return void 0;
   try {
     const state = JSON.parse(readFileSync9(file, "utf8"));
@@ -4863,9 +4979,9 @@ function readState(dir2) {
   }
 }
 function writeState(dir2, state) {
-  const file = join7(dir2, STATE_FILE);
+  const file = join8(dir2, STATE_FILE);
   const temp = `${file}.${process.pid}.tmp`;
-  writeFileSync7(temp, `${JSON.stringify(state, null, 1)}
+  writeFileSync8(temp, `${JSON.stringify(state, null, 1)}
 `);
   renameSync3(temp, file);
 }
@@ -4874,7 +4990,7 @@ function scanDirectory(dir2, known = {}) {
   let bytes = 0;
   const walk = (at) => {
     for (const entry of readdirSync2(at, { withFileTypes: true })) {
-      const full = join7(at, entry.name);
+      const full = join8(at, entry.name);
       if (entry.isDirectory()) {
         if (!SKIP_DIRS.has(entry.name) && !(at === dir2 && entry.name === CONFLICTS_DIR)) {
           try {
@@ -4926,7 +5042,7 @@ function hasMarkers(file) {
     return false;
   }
 }
-var fileOf2 = (dir2, path) => join7(dir2, ...path.split("/"));
+var fileOf2 = (dir2, path) => join8(dir2, ...path.split("/"));
 function handBack(dir2, state, scanned = scanDirectory(dir2, state.files)) {
   const { changed, deleted } = localChanges(state, scanned);
   const waiting = changed.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf2(dir2, path))).map(({ path }) => path);
@@ -4979,7 +5095,7 @@ async function layFlowith(api, dir2, canvasId) {
   }
   const laid = [];
   for (const [path, text] of Object.entries(files)) {
-    const file = join7(dir2, ...path.split("/"));
+    const file = join8(dir2, ...path.split("/"));
     if (typeof text !== "string" || !path.startsWith(`${FLOWITH_DIR}/`) || folderPath(dir2, file) !== path) continue;
     const bytes = new TextEncoder().encode(text);
     if (existsSync4(file) && sha256(readFileSync9(file)) === sha256(bytes)) continue;
@@ -4989,9 +5105,9 @@ async function layFlowith(api, dir2, canvasId) {
   return laid;
 }
 function writeWhole(file, bytes) {
-  mkdirSync7(dirname2(file), { recursive: true });
+  mkdirSync8(dirname2(file), { recursive: true });
   const temp = `${file}.flowith-tmp`;
-  writeFileSync7(temp, bytes);
+  writeFileSync8(temp, bytes);
   const { mtimeMs } = statSync4(temp);
   renameSync3(temp, file);
   return mtimeMs;
@@ -5054,7 +5170,7 @@ async function pull(api, dir2, state, seq, start = state) {
       keep(path);
       continue;
     }
-    unlinkSync3(join7(dir2, ...path.split("/")));
+    unlinkSync3(join8(dir2, ...path.split("/")));
     delete stale[path];
     pulled.removed.push(path);
   }
@@ -5147,7 +5263,7 @@ async function push(api, dir2, state, opts) {
     }
     if (now === null) return;
     const yoursAt = conflictCopyPath(dir2, clash.path);
-    mkdirSync7(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
+    mkdirSync8(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
     renameSync3(file, fileOf2(dir2, yoursAt));
     held[clash.path] = { head: clash.head, yoursAt };
   };
@@ -5286,7 +5402,7 @@ async function cmdSync(a) {
   const target = a.pos[0];
   if (!target || a.pos.length > 1)
     throw new CliError("Name one directory: `sync <dir>` (made when missing).", "INVALID_PARAM");
-  const dir2 = resolve4(target);
+  const dir2 = resolve5(target);
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const url = canvasUrl(ctx.site, canvas.id);
@@ -5334,7 +5450,7 @@ async function cmdSync(a) {
       dryRun: true
     });
   }
-  mkdirSync8(dir2, { recursive: true });
+  mkdirSync9(dir2, { recursive: true });
   await layFlowith(ctx.api, dir2, canvas.id);
   if (!has(a, "watch")) {
     const { round: round2 } = await syncRound(ctx.api, dir2, state, { agent, message });
@@ -5498,7 +5614,7 @@ var COMMAND_FLAGS = {
   open: "handoff",
   look: "kind status by",
   shots: "last full out",
-  save: "out",
+  save: "out layers",
   image: IMAGE_FLAGS,
   edit: IMAGE_FLAGS,
   vary: AGAIN_FLAGS,
@@ -5521,6 +5637,7 @@ var COMMAND_FLAGS = {
   split: "rows cols",
   angles: "angles",
   relight: "preset",
+  layers: "count",
   lipsync: "with",
   motion: "with",
   soundtrack: "voice",
@@ -5580,6 +5697,8 @@ var PREVIEWS = /* @__PURE__ */ new Set([
   "split",
   "angles",
   "relight",
+  "layers",
+  "vectorize",
   "lipsync",
   "motion",
   "soundtrack",

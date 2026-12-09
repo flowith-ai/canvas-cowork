@@ -20,11 +20,12 @@ SEE         look [words] [--kind image] [--status running|failed] [--by codex]  
             save <card…> [--out dir]     download originals / text; --layers: a layered picture's layers too, with
                                          layers.json (where each sits), to recompose in code and add back
 MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 2K] [--quality low] [--n 4] [--ref card|file|url]…
-            (where the model offers them; list_models says which: [--transparent] [--format png|jpeg|webp|svg]
-            [--web-search] (looks things up first) [--video <clip>] [--pdf <file>] (as context))
+                                         where the model offers them (list_models; with no --model, Flowith picks one):
+                                         [--transparent] [--format png|jpeg|webp|svg] [--web-search] (looks things up
+                                         first) [--video <clip>] [--pdf <file>] (as context)
             edit <card> "change" ["change2"…]  new pictures made from that one, beside it [--model] [--ratio] [--size] [--title]
                                          [--mask mask.png] (white: may change; black: stays; the picture's size), and
-                                         image's --transparent, --format, --web-search, --video, --pdf
+                                         --transparent, --format, --web-search, --video, --pdf as above
             vary <card> [--n 3]           a picture, clip or text card's prompt run again, beside it [--model] [--ratio]
             retry [card…]                 failed cards again (all failed cards when none named): a clip in place, a picture
                                          or text card beside the failed one

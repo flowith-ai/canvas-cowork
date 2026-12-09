@@ -270,8 +270,15 @@ async function main() {
 	}
 	if (a.cmd === "help") return void process.stdout.write(HELP);
 	if (has(a, "help")) {
-		// The help lines that name this command, with the shared notes.
-		const lines = HELP.split("\n").filter((l) => new RegExp(`(^|[\\s·(])${a.cmd}\\b`).test(l));
+		// The help lines that name this command and the lines that carry on from them (indented deeper, or a note in
+		// brackets), with the shared notes.
+		const named = new RegExp(`(^|[\\s·(])${a.cmd}\\b`);
+		const lines: string[] = [];
+		let carrying = false;
+		for (const line of HELP.split("\n")) {
+			carrying = named.test(line) || (carrying && /^ {13,}\S|^ {12}\(/.test(line));
+			if (carrying) lines.push(line);
+		}
 		return void process.stdout.write(`${lines.join("\n") || HELP}\n\n${HELP.slice(HELP.indexOf("Placement"))}`);
 	}
 	const run = COMMANDS[a.cmd];

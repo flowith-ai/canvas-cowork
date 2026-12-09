@@ -681,6 +681,19 @@ describe("--dry-run calls nothing that changes the canvas", () => {
 });
 
 describe("flags and canvases are checked before anything is sent", () => {
+	test("<command> --help gives its lines whole, with the flags on the lines that carry on from them", async () => {
+		const f = fake();
+		const help = async (...args: string[]) => String((await f.run(...args, "--help")).json);
+		expect(await help("image")).toContain("[--web-search]");
+		expect(await help("image")).toContain("[--pdf <file>]");
+		expect(await help("edit")).toContain("[--mask mask.png]");
+		expect(await help("upscale")).toContain("--model <upscaler>");
+		expect(await help("layers")).toContain("layers <card> [--count 3-6]");
+		expect(await help("save")).toContain("--layers");
+		expect(await help("cutout")).toContain('cutout <card> ["thing"…]');
+		expect(f.mcpCalls).toEqual([]);
+	});
+
 	test("a link to a different environment and unsupported flags are refused", async () => {
 		const f = fake({ cardFolder: true });
 		const wrongSite = `https://beta.flowith.io/conv/${CONV}`;

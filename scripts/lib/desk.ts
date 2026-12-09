@@ -277,7 +277,7 @@ export async function fetchRowsById(api: Api, ids: string[]): Promise<FlowNodeRo
 }
 
 /**
- * A card by full id, id prefix (≥ 4 hex) or exact title. Throws NOT_FOUND / AMBIGUOUS with the
+ * A card by full id, id prefix (≥ 4 hex), exact title or its path in the canvas folder. Throws NOT_FOUND / AMBIGUOUS with the
  * candidates, so the agent can pick.
  */
 export function findCard(cards: Card[], ref: string, opts: { strict?: boolean } = {}): Card {
@@ -287,6 +287,12 @@ export function findCard(cards: Card[], ref: string, opts: { strict?: boolean } 
 	if (exact) return exact;
 	let hits = /^[0-9a-f-]{4,}$/i.test(q) ? cards.filter((c) => c.id.startsWith(lower)) : [];
 	if (!hits.length) hits = cards.filter((c) => c.title?.toLowerCase() === lower);
+	// Its path in the canvas folder, as list and read give it: the title as the file's name, in its group's folder.
+	const named = lower
+		.split("/")
+		.pop()
+		?.replace(/\.(png|jpe?g|webp|gif|svg|mp4|mov|webm|mp3|wav|m4a|md|txt|cut)$/, "");
+	if (!hits.length && named && named !== lower) hits = cards.filter((c) => c.title?.toLowerCase() === named);
 	// Part of a title is enough to find a card, never to delete one.
 	if (!hits.length && !opts.strict)
 		hits = cards.filter((c) => c.title?.toLowerCase().includes(lower) && lower.length >= 2);

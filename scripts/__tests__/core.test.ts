@@ -273,6 +273,11 @@ describe("reading the canvas", () => {
 		expect(findCard(cards, "clip").id).toBe(b);
 		expect(() => findCard(cards, "zzzz")).toThrow(/No card/);
 	});
+	test("a card is found by its path in the canvas folder, as list and read give it", () => {
+		expect(findCard(cards, "Clip.mp4").id).toBe(b);
+		expect(findCard(cards, "Shots/Clip.mp4").id).toBe(b);
+		expect(() => findCard(cards, "Shots/Nothing.png")).toThrow(/No card/);
+	});
 });
 
 describe("layout helpers", () => {

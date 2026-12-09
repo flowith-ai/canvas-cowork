@@ -675,6 +675,8 @@ function findCard(cards, ref, opts = {}) {
   if (exact) return exact;
   let hits = /^[0-9a-f-]{4,}$/i.test(q) ? cards.filter((c) => c.id.startsWith(lower)) : [];
   if (!hits.length) hits = cards.filter((c) => c.title?.toLowerCase() === lower);
+  const named2 = lower.split("/").pop()?.replace(/\.(png|jpe?g|webp|gif|svg|mp4|mov|webm|mp3|wav|m4a|md|txt|cut)$/, "");
+  if (!hits.length && named2 && named2 !== lower) hits = cards.filter((c) => c.title?.toLowerCase() === named2);
   if (!hits.length && !opts.strict)
     hits = cards.filter((c) => c.title?.toLowerCase().includes(lower) && lower.length >= 2);
   if (hits.length === 1) return hits[0];

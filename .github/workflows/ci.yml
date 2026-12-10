@@ -6,9 +6,9 @@ name: ci
 on:
   pull_request:
   push:
-    branches: [main]
-  # The contract sync's pull request, opened with GITHUB_TOKEN, starts no workflow: contract.yml runs this on its head.
-  workflow_dispatch:
+    # bot/contract-sync: contract.yml pushes it with its deploy key and opens its pull request with GITHUB_TOKEN, which
+    # starts no workflow, so this push is what checks it.
+    branches: [main, bot/contract-sync]
 
 permissions:
   contents: read

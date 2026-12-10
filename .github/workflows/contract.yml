@@ -1,22 +1,24 @@
 # The skill follows Flowith's MCP contract by itself (Koho 12-09, 「自动更新机制」). creater-agent publishes the contract at
-# /creator/mcp-contract.json and, after each deployment (next-gen from its dev, flowith.io from its main), sends this
-# repository an `mcp-contract` repository_dispatch. This pins what next-gen serves (scripts/contract-sync.ts), writes the
-# skill's generated parts from it and checks every name the skill's words use against it, then:
+# /creator/mcp-contract.json on next-gen (its dev) and flowith.io (its main), and every deployment of it pokes this
+# repository: it pushes an empty commit on main to `bot/contract-poke` with its deploy key, which starts this workflow.
+# This compares what both sites serve with the pin (scripts/contract-sync.ts); when next-gen's differs it pins it, writes
+# the skill's generated parts from it and checks every name the skill's words use against it, then:
 # - next-gen and flowith.io serve the same contract: the pull request carries the next patch version, is merged once
-#   `check` passes, and that version is released (release.yml), so a release's pin is what both sites serve;
-# - they differ (dev ahead of main): the pull request waits, checked, for flowith.io's deployment to send the event;
+#   CI's `check` passes on it, and that version is released (release.yml), so a release's pin is what both sites serve;
+# - they differ (dev ahead of main): the pull request waits, checked; later pokes only look, until flowith.io serves it;
 # - the skill names what the contract lost, or `check` fails: the pull request stays red and an issue says so.
-# The hourly schedule only catches an event that never came. With CANVAS_COWORK_BOT_TOKEN (contents, pull requests,
-# actions and issues on this repository) its pull request runs CI and its merge releases like anyone's; without it,
-# GITHUB_TOKEN does the same by dispatching ci.yml and release.yml itself, which needs "Allow GitHub Actions to create
-# and approve pull requests" in this repository's settings.
+# No personal token and no schedule (Koho 12-10). Two write deploy keys on this repository, neither of which can push
+# main (its ruleset wants a pull request and `check`): creater-agent keeps the poke key in its `canvas-cowork`
+# environment, which only its dev and main may use; this workflow pushes `bot/contract-sync` with CONTRACT_SYNC_KEY, so
+# CI runs on that push as on anyone's. (What GITHUB_TOKEN pushes starts no workflow, or waits for a maintainer to approve
+# a first-time contributor's run, and a dispatched run's `check` doesn't count on the pull request.) GITHUB_TOKEN opens
+# the pull request ("Allow GitHub Actions to create and approve pull requests" is on for this repository alone), merges
+# it, and dispatches release.yml, since its merge starts no workflow.
 name: contract
 
 on:
-  repository_dispatch:
-    types: [mcp-contract]
-  schedule:
-    - cron: "17 * * * *"
+  push:
+    branches: [bot/contract-poke]
   workflow_dispatch:
 
 permissions:
@@ -39,28 +41,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
-      GH_TOKEN: ${{ secrets.CANVAS_COWORK_BOT_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ secrets.CANVAS_COWORK_BOT_TOKEN || github.token }}
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.3.14
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22.18.0
-      - run: bun install --frozen-lockfile
+      - name: Who poked
+        if: github.event_name == 'push'
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: echo "::notice::${MESSAGE%%$'\n'*}"
+      # Needs no packages: they are installed below only when there is something to check.
       - name: Pin what next-gen serves and regenerate the skill from it
         id: sync
-        env:
-          EVENT: ${{ github.event_name }}
-          SITE: ${{ github.event.client_payload.site }}
-          SENT: ${{ github.event.client_payload.commit }}
-        run: |
-          echo "::notice::Sent by ${EVENT}: ${SITE:-any site} ${SENT}"
-          node scripts/contract-sync.ts
+        run: node scripts/contract-sync.ts
       - name: Nothing changed
         if: steps.sync.outputs.changed != 'true'
         run: |
@@ -69,14 +67,41 @@ jobs:
           for number in $(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number'); do
             gh pr close "$number" --comment "The pin is what next-gen serves again: nothing to change." --delete-branch
           done
+      - name: Is this change already waiting in its pull request?
+        id: due
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          SHA: ${{ steps.sync.outputs.sha256 }}
+          ALIGNED: ${{ steps.sync.outputs.aligned }}
+          FLOWITH: ${{ steps.sync.outputs.flowith }}
+        run: |
+          # Waiting: its open pull request pins this contract on today's main, flowith.io serves another, nothing is red.
+          # next-gen's commit moves with every push to its dev while the contract stays: that alone is nothing to do.
+          work=true
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          alert=$(gh issue list --state open --search "\"$ALERT\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ] && [ -z "$alert" ] && [ "$ALIGNED" != true ] && git fetch -q --depth=2 origin "$BRANCH"; then
+            pinned=$(git show FETCH_HEAD:scripts/__tests__/fixtures/mcp-contract-source.json | jq -r .sha256)
+            if [ "$pinned" = "$SHA" ] && [ "$(git rev-parse 'FETCH_HEAD^')" = "$(git rev-parse HEAD)" ]; then
+              work=false
+              echo "::notice::Pull request #${number} pins ${SHA:0:12} and waits for flowith.io, which serves ${FLOWITH:-nothing readable}."
+            fi
+          fi
+          echo "work=$work" >> "$GITHUB_OUTPUT"
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.due.outputs.work == 'true'
+        with:
+          bun-version: 1.3.14
+      - if: steps.due.outputs.work == 'true'
+        run: bun install --frozen-lockfile
       - name: Check (types, lint, the generated files, the built CLI, the pin, the tests)
         id: check
-        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.ok == 'true'
+        if: steps.due.outputs.work == 'true' && steps.sync.outputs.ok == 'true'
         continue-on-error: true
         run: bun run check
       - name: Push the change to its pull request
         id: pr
-        if: steps.sync.outputs.changed == 'true'
+        if: steps.due.outputs.work == 'true'
         env:
           COMMIT: ${{ steps.sync.outputs.commit }}
           SHA: ${{ steps.sync.outputs.sha256 }}
@@ -84,6 +109,7 @@ jobs:
           ALIGNED: ${{ steps.sync.outputs.aligned }}
           PROBLEMS: ${{ steps.sync.outputs.problems }}
           CHECKED: ${{ steps.check.outcome }}
+          KEY: ${{ secrets.CONTRACT_SYNC_KEY }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -91,13 +117,17 @@ jobs:
           git add -A
           title="chore: pin the MCP contract at next-gen ${COMMIT:0:8}${VERSION:+ (release $VERSION)}"
           git commit -q -m "$title" -m "sha256 ${SHA}. Made by the contract sync (.github/workflows/contract.yml)."
-          # The same change already waiting (the hourly run, a second event): leave its commit and its checks alone.
-          pushed=true
+          # The same files already on the branch (a run after a red one): leave its commit and its checks alone.
           if git fetch -q origin "$BRANCH" 2>/dev/null && [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$(git rev-parse 'HEAD^{tree}')" ]; then
             git reset -q --hard FETCH_HEAD
-            pushed=false
           else
-            git push -f origin "$BRANCH"
+            # With the deploy key, held only by ssh-agent: the push starts CI (ci.yml) like anyone's.
+            eval "$(ssh-agent -s)" > /dev/null
+            ssh-add -q - <<< "$KEY"
+            curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+            GIT_SSH_COMMAND="ssh -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes" \
+              git push -f "git@github.com:${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+            ssh-agent -k > /dev/null
           fi
           {
             echo "Flowith's MCP contract changed: next-gen serves creater-agent \`${COMMIT}\` (sha256 \`${SHA}\`)."
@@ -110,7 +140,7 @@ jobs:
             elif [ "$ALIGNED" = true ]; then
               echo "flowith.io serves the same contract: this releases **${VERSION}** once \`check\` passes."
             else
-              echo "flowith.io doesn't serve it yet: this waits for its deployment, which syncs again and releases."
+              echo "flowith.io doesn't serve it yet: this waits for its deployment, whose poke syncs again and releases."
             fi
             echo
             echo "The skill's tool list and Claude Code's read-only rules are generated from the pin; every name the skill uses was checked against it."
@@ -119,16 +149,14 @@ jobs:
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body-file body.md
           elif ! number=$(gh pr create --base main --head "$BRANCH" --title "$title" --body-file body.md | grep -oE '[0-9]+$'); then
-            echo "::error::Could not open the pull request for $BRANCH: add CANVAS_COWORK_BOT_TOKEN, or allow GitHub Actions to create pull requests in this repository's settings."
+            echo "::error::Could not open the pull request for $BRANCH: GitHub Actions must be allowed to create pull requests here (repository and organization settings, Actions, General)."
             echo "number=" >> "$GITHUB_OUTPUT"
             exit 1
           fi
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          # A pull request opened with GITHUB_TOKEN starts no workflow: run CI on its head.
-          if [ "$pushed" = true ]; then gh workflow run ci.yml --ref "$BRANCH"; fi
       - name: Merge and release, once check passes on the pull request
-        if: steps.sync.outputs.changed == 'true' && steps.sync.outputs.ok == 'true' && steps.check.outcome == 'success' && steps.sync.outputs.aligned == 'true'
+        if: steps.due.outputs.work == 'true' && steps.sync.outputs.ok == 'true' && steps.check.outcome == 'success' && steps.sync.outputs.aligned == 'true'
         env:
           NUMBER: ${{ steps.pr.outputs.number }}
           HEAD: ${{ steps.pr.outputs.head }}
@@ -144,11 +172,12 @@ jobs:
           gh workflow run release.yml --ref main
           echo "::notice::Released ${{ steps.sync.outputs.version }}: release.yml publishes it."
       - name: Say what failed (an issue), or close the alert
-        if: always() && steps.sync.outcome != 'skipped'
+        if: always() && steps.sync.outcome != 'skipped' && steps.due.outputs.work != 'false'
         env:
           RED: ${{ steps.sync.outcome == 'failure' || steps.sync.outputs.ok == 'false' || (steps.sync.outputs.changed == 'true' && steps.check.outcome != 'success') || steps.pr.outcome == 'failure' || job.status == 'failure' }}
           SYNC: ${{ steps.sync.outcome }}
           OK: ${{ steps.sync.outputs.ok }}
+          DUE: ${{ steps.due.outcome }}
           PROBLEMS: ${{ steps.sync.outputs.problems }}
           CHECKED: ${{ steps.check.outcome }}
           PR: ${{ steps.pr.outcome }}
@@ -163,12 +192,14 @@ jobs:
               elif [ "$OK" = false ]; then
                 echo "The skill names what Flowith's new MCP contract doesn't have. Change the words (SKILL.md, references/, hosts/skill-templates.md) on \`$BRANCH\`:"
                 echo; echo '```'; echo "$PROBLEMS"; echo '```'
+              elif [ "$DUE" = failure ]; then
+                echo "The sync couldn't compare its change with its pull request (GitHub's API or \`git fetch\` failed)."
               elif [ "$CHECKED" != success ]; then
                 echo "\`bun run check\` fails on the new pin (a command's calls may no longer pass the new schemas)."
               elif [ "$PR" = failure ]; then
-                echo "The skill follows the new contract, but the sync couldn't push \`$BRANCH\` or open its pull request: add the CANVAS_COWORK_BOT_TOKEN secret, or allow GitHub Actions to create pull requests (Settings → Actions → General)."
+                echo "The skill follows the new contract, but the sync couldn't push \`$BRANCH\` (its deploy key, CONTRACT_SYNC_KEY) or open its pull request (GitHub Actions must be allowed to create pull requests: repository and organization settings, Actions, General)."
               else
-                echo "Merging or releasing the sync's pull request failed."
+                echo "CI's \`check\` failed on the sync's pull request, or merging or releasing it failed."
               fi
               echo
               echo "Run: ${run}${NUMBER:+ · pull request #${NUMBER}}. Nothing is released until this passes; the released skill stays as it was."

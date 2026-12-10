@@ -1,10 +1,10 @@
 /**
- * Follows Flowith's MCP contract (Koho 12-09, 「自动更新机制」): creater-agent tells this repository after each
- * deployment (a repository_dispatch, .github/workflows/contract.yml), and this pins what next-gen serves, writes the
- * skill's generated parts from it (hosts/generate.ts: the tool list, Claude Code's read-only rules) and checks that
- * every name the skill's words use is still the contract's. When flowith.io serves the same contract it also makes the
- * next patch version, which the workflow releases; until then the change waits in its pull request, so a release's pin
- * is always what both sites serve.
+ * Follows Flowith's MCP contract (Koho 12-09, 「自动更新机制」): after every creater-agent deployment
+ * (.github/workflows/contract.yml) this reads what next-gen and flowith.io serve and, when next-gen's differs from the
+ * pin, pins it, writes the skill's generated parts from it (hosts/generate.ts: the tool list, Claude Code's read-only
+ * rules) and checks that every name the skill's words use is still the contract's. When flowith.io serves the same
+ * contract it also makes the next patch version, which the workflow releases; until then the change waits in its pull
+ * request, so a release's pin is always what both sites serve.
  *
  *   node scripts/contract-sync.ts                  pin next-gen, regenerate, and version when flowith.io matches
  *   node scripts/contract-sync.ts --from <file>    the same from a contract file standing in for next-gen (tests)
@@ -63,12 +63,24 @@ export interface SyncResult {
 	problems?: string;
 }
 
+/** A site's contract, read again twice over 20 seconds before a blip counts: a deployment can just be switching over. */
+async function read(site: string): Promise<McpContract> {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			return await served(site);
+		} catch (error) {
+			if (attempt === 3) throw error;
+			await new Promise((resolve) => setTimeout(resolve, 10_000));
+		}
+	}
+}
+
 export async function sync(options: { from?: string; today?: string } = {}): Promise<SyncResult> {
 	const nextGen = options.from
 		? (JSON.parse(readFileSync(options.from, "utf8")) as McpContract)
-		: await served("next-gen");
+		: await read("next-gen");
 	if (contractSha256(nextGen) !== nextGen.sha256) throw new Error("The contract's hash is not its own.");
-	const flowith = options.from ? null : await served("flowith").catch(() => null);
+	const flowith = options.from ? null : await read("flowith").catch(() => null);
 	const was = pinnedSource();
 	const result: SyncResult = {
 		changed: nextGen.sha256 !== was.sha256,

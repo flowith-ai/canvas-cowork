@@ -71,7 +71,7 @@ lists them (where a host loads tools on demand, find them by these names):
 `list_canvases` List canvases · `create_canvas` Create canvas · `rename_canvas` Rename canvas · `list` List the canvas ·
 `read` Read a file · `write` Write a file · `edit` Edit a file · `move` Move a file · `delete` Delete a file ·
 `community_fork` Fork a project · `view_canvas` View canvas · `read_selection` Read selection ·
-`layout_canvas` Arrange cards · `show_user` Show the user · `canvas_comment` Comment ·
+`layout_canvas` Arrange cards · `show_user` Show the user · `canvas_comment` Comment on canvas ·
 `configure_canvas` Canvas settings · `generate_text` Generate text · `generate_image` Generate an image ·
 `edit_image` Edit an image · `generate_video` Generate a video · `generate_audio` Generate audio ·
 `get_task` Wait for work · `quote_plan` Price a plan · `open_budget` Open a budget · `card_tool` Card tool ·

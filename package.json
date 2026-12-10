@@ -1,6 +1,6 @@
 {
   "name": "@flowith/canvas-cowork",
-  "version": "2.4.3",
+  "version": "2.4.4",
   "description": "Flowith in your agent: the canvas-cowork skill, the per-host Flowith plugins, and the fallback CLI.",
   "license": "MIT",
   "repository": "github:flowith-ai/canvas-cowork",

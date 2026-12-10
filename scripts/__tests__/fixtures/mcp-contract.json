@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "eccda44a7a36121b58c7473449f587fee88e84af",
-	"sha256": "f59ebb3443a1589c465c5bc387782b7e5033084ccfabe47e2f397a24c2b876cc",
+	"commit": "349502e276d4e0898b9ca73124f098250c26c7b8",
+	"sha256": "260ff4ddeaa6b9ac78e190995c2a5631b1345cac58b5e1cc88df4eccb9edce60",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -373,7 +373,7 @@
 										"type": "string"
 									},
 									"sha256": {
-										"description": "Its SHA-256 in hex (shasum -a 256, sha256sum): the upload is checked as it arrives and placed faster. The command then sends it; a file that doesn't match is refused.",
+										"description": "Its SHA-256 in hex: checked on arrival, placed faster.",
 										"pattern": "^[0-9a-fA-F]{64}$",
 										"type": "string"
 									},
@@ -2717,7 +2717,7 @@
 								"type": "string"
 							},
 							"mode": {
-								"default": "shots",
+								"default": "frames",
 								"enum": [
 									"shots",
 									"frames"
@@ -2869,6 +2869,11 @@
 										"properties": {
 											"action": {
 												"const": "update",
+												"type": "string"
+											},
+											"camera": {
+												"maxLength": 200,
+												"minLength": 1,
 												"type": "string"
 											},
 											"duration": {
@@ -5178,6 +5183,90 @@
 											"format"
 										],
 										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "stickers",
+												"type": "string"
+											},
+											"background": {
+												"enum": [
+													"white",
+													"transparent"
+												],
+												"type": "string"
+											},
+											"pack": {
+												"enum": [
+													"worker"
+												],
+												"type": "string"
+											},
+											"stickers": {
+												"items": {
+													"additionalProperties": false,
+													"properties": {
+														"caption": {
+															"maxLength": 16,
+															"minLength": 1,
+															"type": "string"
+														},
+														"face": {
+															"enum": [
+																"happy",
+																"angry",
+																"crying",
+																"smug",
+																"shy",
+																"sleepy"
+															],
+															"type": "string"
+														},
+														"motions": {
+															"items": {
+																"enum": [
+																	"nod",
+																	"tilt",
+																	"talk",
+																	"blink"
+																],
+																"type": "string"
+															},
+															"maxItems": 2,
+															"minItems": 1,
+															"type": "array"
+														},
+														"props": {
+															"items": {
+																"enum": [
+																	"beanie",
+																	"glasses",
+																	"scarf",
+																	"bubbleTea"
+																],
+																"type": "string"
+															},
+															"maxItems": 2,
+															"type": "array"
+														}
+													},
+													"required": [
+														"caption",
+														"motions"
+													],
+													"type": "object"
+												},
+												"maxItems": 16,
+												"minItems": 1,
+												"type": "array"
+											}
+										},
+										"required": [
+											"action"
+										],
+										"type": "object"
 									}
 								]
 							},
@@ -5796,7 +5885,7 @@
 										"type": "string"
 									},
 									"sha256": {
-										"description": "Its SHA-256 in hex (shasum -a 256, sha256sum): the upload is checked as it arrives and placed faster. The command then sends it; a file that doesn't match is refused.",
+										"description": "Its SHA-256 in hex: checked on arrival, placed faster.",
 										"pattern": "^[0-9a-fA-F]{64}$",
 										"type": "string"
 									},
@@ -8304,7 +8393,7 @@
 								"type": "string"
 							},
 							"mode": {
-								"default": "shots",
+								"default": "frames",
 								"enum": [
 									"shots",
 									"frames"
@@ -8462,6 +8551,11 @@
 										"properties": {
 											"action": {
 												"const": "update",
+												"type": "string"
+											},
+											"camera": {
+												"maxLength": 200,
+												"minLength": 1,
 												"type": "string"
 											},
 											"duration": {
@@ -10808,6 +10902,90 @@
 										"required": [
 											"action",
 											"format"
+										],
+										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"action": {
+												"const": "stickers",
+												"type": "string"
+											},
+											"background": {
+												"enum": [
+													"white",
+													"transparent"
+												],
+												"type": "string"
+											},
+											"pack": {
+												"enum": [
+													"worker"
+												],
+												"type": "string"
+											},
+											"stickers": {
+												"items": {
+													"additionalProperties": false,
+													"properties": {
+														"caption": {
+															"maxLength": 16,
+															"minLength": 1,
+															"type": "string"
+														},
+														"face": {
+															"enum": [
+																"happy",
+																"angry",
+																"crying",
+																"smug",
+																"shy",
+																"sleepy"
+															],
+															"type": "string"
+														},
+														"motions": {
+															"items": {
+																"enum": [
+																	"nod",
+																	"tilt",
+																	"talk",
+																	"blink"
+																],
+																"type": "string"
+															},
+															"maxItems": 2,
+															"minItems": 1,
+															"type": "array"
+														},
+														"props": {
+															"items": {
+																"enum": [
+																	"beanie",
+																	"glasses",
+																	"scarf",
+																	"bubbleTea"
+																],
+																"type": "string"
+															},
+															"maxItems": 2,
+															"type": "array"
+														}
+													},
+													"required": [
+														"caption",
+														"motions"
+													],
+													"type": "object"
+												},
+												"maxItems": 16,
+												"minItems": 1,
+												"type": "array"
+											}
+										},
+										"required": [
+											"action"
 										],
 										"type": "object"
 									}

@@ -11,7 +11,7 @@ the connection as in step 1, then do that task with the `flowith` skill in this 
 1. Check the connection with a real read: `list_canvases { limit: 5 }`. The first call may open Flowith in the
    browser; it connects by itself or the user signs in if asked and clicks **Allow** once. It works once that read
    answers. If the tools aren't here, or they need a sign-in you can't start, make the same calls with the CLI, which
-   stays signed in on this computer: `npx -y https://edge.flowith.io/cw/canvas-cowork-2.4.2.tgz call list_canvases '{"limit": 5}'` (when it says to,
+   stays signed in on this computer: `npx -y https://edge.flowith.io/cw/canvas-cowork-2.4.3.tgz call list_canvases '{"limit": 5}'` (when it says to,
    `login --agent <your app>` first; the skill says how). Neither works: follow
    https://github.com/flowith-ai/canvas-cowork/blob/main/INSTALL.md.
 2. `get_started { locale }` (the user's language: `en`, `zh`…) answers with three of Flowith's templates that run on their account (`starters`) and, with `request`, every one that fits it (`templates`; `open_gallery` shows them all): what Flowith can

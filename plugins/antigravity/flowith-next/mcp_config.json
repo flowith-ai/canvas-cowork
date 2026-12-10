@@ -4,7 +4,7 @@
       "serverUrl": "https://flowith-creator-agent-preview.fly.dev/mcp",
       "headers": {
         "x-flowith-mcp-client": "antigravity",
-        "x-flowith-plugin-version": "2.4.2",
+        "x-flowith-plugin-version": "2.4.3",
         "x-flowith-install-source": "antigravity-plugin"
       }
     }

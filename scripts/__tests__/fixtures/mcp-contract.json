@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "349502e276d4e0898b9ca73124f098250c26c7b8",
-	"sha256": "260ff4ddeaa6b9ac78e190995c2a5631b1345cac58b5e1cc88df4eccb9edce60",
+	"commit": "c43cedc0bd1537a00404ee0bb312e5571a4ae339",
+	"sha256": "ee339092944fa181b6a43ffdfd0c2dcb52757d70ca82675cc51f2819c0b5dba4",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -11202,6 +11202,7 @@
 						"not_open",
 						"not_started",
 						"open",
+						"open_link",
 						"opened",
 						"over_budget",
 						"quoted",

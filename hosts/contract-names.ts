@@ -63,60 +63,6 @@ export const HOST_WORDS = new Set([
 /** Statuses this CLI answers with itself: `refused`, a call the tool's input refused (scripts/commands/hosted.ts). */
 const CLI_STATUSES = new Set(["refused"]);
 
-/**
- * The answers' statuses and fields as creater-agent's contract lists them (creator-mcp-answers.ts), for a pin made
- * before it published them: read only while the pinned contract has no `outputs.answers`. The next pin has them and
- * this set is no longer read; delete it then.
- */
-const ANSWERS_UNTIL_PINNED = {
-	statuses: [
-		"answered",
-		"cancelled",
-		"declined",
-		"done",
-		"expired",
-		"failed",
-		"forked",
-		"generating",
-		"gone",
-		"importing",
-		"invalid",
-		"needs_approval",
-		"needs_budget",
-		"needs_canvas",
-		"needs_top_up",
-		"none",
-		"not_found",
-		"not_open",
-		"not_started",
-		"open",
-		"opened",
-		"over_budget",
-		"quoted",
-		"raised",
-		"running",
-		"saved",
-		"shown_on_card",
-		"waiting",
-	],
-	fields: [
-		"budgetId",
-		"card",
-		"expiresIn",
-		"failure",
-		"failureClass",
-		"handoffUrl",
-		"message",
-		"next",
-		"results",
-		"starters",
-		"taskId",
-		"templates",
-		"topUpUrl",
-		"url",
-	],
-};
-
 export interface ContractNames {
 	tools: Set<string>;
 	/** Each tool's input fields, at any depth. */
@@ -156,8 +102,7 @@ export function contractNames(contract: McpContract): ContractNames {
 	for (const fields of inputs.values()) for (const field of fields) all.add(field);
 	fieldsOf(contract.outputs, all);
 	const answers = contract.outputs.answers as { properties?: { status?: { enum?: string[] } } } | undefined;
-	if (!answers) for (const field of ANSWERS_UNTIL_PINNED.fields) all.add(field);
-	const statusList = answers?.properties?.status?.enum ?? ANSWERS_UNTIL_PINNED.statuses;
+	const statusList = answers?.properties?.status?.enum ?? [];
 	const statuses = new Set(statusList);
 	for (const status of statusList) all.add(status);
 	const userTools = contract.audiences.user.tools.map((tool) => {

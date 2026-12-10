@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.4.2 — 2026-12-10
+
+Flowith's MCP contract changed (creater-agent eccda44a, sha256 f59ebb3443a1…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.
+
 ## 2.4.1 — 2026-12-09
 
 The skill follows Flowith's server by itself (Koho 12-09, 「自动更新机制」): what the server tells an agent is no longer

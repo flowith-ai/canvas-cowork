@@ -1,131 +1,73 @@
 /**
- * A minimal Supabase Realtime (Phoenix channel) client for broadcast topics: enough to receive the
- * sealed login from the browser and to hand canvas operations to the user's open canvas window.
- * The runtime's own WebSocket where it has one (Node 22 and later, Bun), else lib/websocket.ts.
+ * The code login's way back from the browser: a mailbox on Flowith's worker (flo-workers routers/cli-login), over plain
+ * HTTP. The connect page leaves the session there sealed to this process's one-time key; the CLI polls for it, opens it
+ * and leaves its proof that it did. The worker can read neither. It replaced the Supabase Realtime topic
+ * `cli-login:<code>` in 2.5.0, once Flowith stopped keeping public Realtime topics.
  */
 
-import { NodeWebSocket, OPEN, type SocketLike } from "./websocket.ts";
+/** What the page leaves: a sealed session, or a refusal. Read as untrusted input. */
+export type RelayMessage = { type?: unknown; epk?: unknown; iv?: unknown; ct?: unknown };
 
-type Message = { topic: string; event: string; payload: unknown; ref: string | null };
+export type RelayPoll =
+	| { kind: "message"; message: RelayMessage }
+	| { kind: "none" }
+	/** Worth asking again: no network, the worker busy or down, or too many polls from this address. */
+	| { kind: "retry"; why: string; afterMs?: number }
+	/** Never worth asking again: this worker has no mailbox (an older worker), or it refused the code. */
+	| { kind: "refused"; why: string };
 
-/** A field of a frame's JSON payload, whatever the frame is. */
+/** One call of the mailbox. Throws on no answer at all (offline, a timeout). */
+const post = (worker: string, path: string, body: unknown) =>
+	fetch(`${worker}/cli-login/${path}`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(15_000),
+	});
+
 const field = (v: unknown, key: string): unknown =>
 	v && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined;
 
-export class Realtime {
-	private ws!: SocketLike;
-	private ref = 0;
-	private listeners = new Set<(m: Message) => void>();
-	private heartbeat?: ReturnType<typeof setInterval>;
-	private joined = new Map<string, string>();
-	private url: string;
-	private key: string;
-	private token?: string;
-
-	constructor(url: string, key: string, token?: string) {
-		this.url = url;
-		this.key = key;
-		this.token = token;
+/** Whether the page has answered this login yet. */
+export async function pollMessage(worker: string, code: string): Promise<RelayPoll> {
+	let resp: Response;
+	try {
+		resp = await post(worker, "message/poll", { code });
+	} catch (e) {
+		return { kind: "retry", why: (e as Error).message || "network error" };
 	}
-
-	async connect(): Promise<void> {
-		const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
-		await new Promise<void>((resolve, reject) => {
-			this.ws = typeof WebSocket === "function" ? (new WebSocket(ws) as unknown as SocketLike) : new NodeWebSocket(ws);
-			const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15_000);
-			this.ws.onopen = () => {
-				clearTimeout(timer);
-				this.heartbeat = setInterval(() => this.push("phoenix", "heartbeat", {}), 25_000);
-				resolve();
-			};
-			this.ws.onerror = () => {
-				clearTimeout(timer);
-				reject(new Error("Realtime connection failed"));
-			};
-			this.ws.onmessage = (e) => {
-				let m: Message;
-				try {
-					m = JSON.parse(String(e.data));
-				} catch {
-					return;
-				}
-				for (const l of this.listeners) l(m);
-			};
-			this.ws.onclose = () => {
-				if (this.heartbeat) clearInterval(this.heartbeat);
-			};
-		});
+	const body: unknown = await resp.json().catch(() => undefined);
+	if (resp.ok) {
+		const message = field(body, "message");
+		return message && typeof message === "object" ? { kind: "message", message } : { kind: "none" };
 	}
-
-	private push(
-		topic: string,
-		event: string,
-		payload: unknown,
-		ref = String(++this.ref),
-		joinRef: string | null = null,
-	) {
-		if (this.ws.readyState === OPEN) this.ws.send(JSON.stringify({ topic, event, payload, ref, join_ref: joinRef }));
-		return ref;
-	}
-
-	async join(topic: string): Promise<void> {
-		const full = `realtime:${topic}`;
-		const ref = String(++this.ref);
-		await new Promise<void>((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.listeners.delete(onReply);
-				reject(new Error(`Joining ${topic} timed out`));
-			}, 15_000);
-			const onReply = (m: Message) => {
-				if (m.ref !== ref || m.event !== "phx_reply") return;
-				clearTimeout(timer);
-				this.listeners.delete(onReply);
-				if (field(m.payload, "status") === "ok") resolve();
-				else reject(new Error(`Joining ${topic} was refused`));
-			};
-			this.listeners.add(onReply);
-			this.push(
-				full,
-				"phx_join",
-				{
-					config: { broadcast: { self: false }, presence: { key: "" }, postgres_changes: [], private: false },
-					...(this.token ? { access_token: this.token } : {}),
-				},
-				ref,
-				ref,
-			);
-		});
-		this.joined.set(full, ref);
-	}
-
-	broadcast(topic: string, event: string, payload: unknown) {
-		const full = `realtime:${topic}`;
-		this.push(full, "broadcast", { type: "broadcast", event, payload }, undefined, this.joined.get(full) ?? null);
-	}
-
-	/**
-	 * Calls back on every broadcast `event` on `topic`; returns an unsubscribe function. `T` is what the sender
-	 * broadcasts on that event: the wire doesn't check it, so the callback reads it as untrusted input.
-	 */
-	on<T>(topic: string, event: string, cb: (payload: T) => void): () => void {
-		const full = `realtime:${topic}`;
-		const l = (m: Message) => {
-			if (m.topic === full && m.event === "broadcast" && field(m.payload, "event") === event)
-				cb(field(m.payload, "payload") as T);
+	if (resp.status === 429 || resp.status >= 500)
+		return {
+			kind: "retry",
+			why: `HTTP ${resp.status}`,
+			afterMs: (Number(resp.headers.get("retry-after")) || 0) * 1000,
 		};
-		this.listeners.add(l);
-		return () => this.listeners.delete(l);
-	}
-
-	close() {
-		if (this.heartbeat) clearInterval(this.heartbeat);
-		try {
-			this.ws.close();
-		} catch {}
-	}
+	return {
+		kind: "refused",
+		why: `HTTP ${resp.status}${typeof field(body, "error") === "string" ? ` ${field(body, "error")}` : ""}`,
+	};
 }
 
-// ---------- sealed login (ECDH P-256 + AES-GCM, the browser's cli-handshake.ts sealForCli) ----------
+/**
+ * Leaves this CLI's acknowledgement, the same one each try (a different one is refused once one is in). Whether it
+ * got there: the page shows the agent connected only when it did.
+ */
+export async function sendAck(worker: string, code: string, ack: unknown, tries = 4): Promise<boolean> {
+	for (let attempt = 0; attempt < tries; attempt++) {
+		if (attempt) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+		const resp = await post(worker, "ack", { code, ack }).catch(() => null);
+		if (resp?.ok) return true;
+		if (resp && resp.status !== 429 && resp.status < 500) return false;
+	}
+	return false;
+}
+
+// ---------- the sealed login (ECDH P-256 + AES-GCM, the browser's cli-handshake.ts sealForCli) ----------
 
 export const b64url = (bytes: ArrayBuffer | Uint8Array) =>
 	Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url");

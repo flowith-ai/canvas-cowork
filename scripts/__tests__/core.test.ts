@@ -16,7 +16,6 @@ import { offersOf } from "../commands/models.ts";
 import { layersOf } from "../lib/layers.ts";
 import { moveInto, pathOf } from "../lib/folder-cards.ts";
 import { cardSize, nearestFree } from "../lib/write.ts";
-import { NodeWebSocket } from "../lib/websocket.ts";
 import { needsNewerNode } from "../lib/runtime.ts";
 
 const catalog: Catalog = {
@@ -524,59 +523,6 @@ describe("help", () => {
 });
 
 describe("on Node before 22", () => {
-	test("the WebSocket of its own carries text both ways in every frame size, answers pings and closes", async () => {
-		const server = Bun.serve<undefined>({
-			port: 0,
-			fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response("no", { status: 400 })),
-			websocket: {
-				open: (ws) => void ws.ping("are you there"),
-				message: (ws, message) => (String(message) === "bye" ? ws.close(1000, "done") : void ws.send(message)),
-			},
-		});
-		try {
-			const ws = new NodeWebSocket(`ws://127.0.0.1:${server.port}/realtime/v1/websocket?vsn=1.0.0`);
-			const received: string[] = [];
-			const closed = new Promise<void>((resolve) => (ws.onclose = () => resolve()));
-			await new Promise<void>((resolve, reject) => {
-				ws.onopen = () => resolve();
-				ws.onerror = () => reject(new Error("no connection"));
-			});
-			expect(ws.readyState).toBe(1);
-			// Up to 125 bytes, up to 64 KiB, beyond: the three lengths a frame can say; and words beyond ASCII.
-			const sent = ["短い 🐈", "x".repeat(300), "y".repeat(70_000)];
-			const echoed = new Promise<void>((resolve) => {
-				ws.onmessage = (event) => {
-					received.push(String(event.data));
-					if (received.length === sent.length) resolve();
-				};
-			});
-			for (const text of sent) ws.send(text);
-			await echoed;
-			expect(received).toEqual(sent);
-			ws.send("bye");
-			await closed;
-			expect(ws.readyState).toBe(3);
-		} finally {
-			server.stop(true);
-		}
-	});
-
-	test("a server that isn't a WebSocket's, or none at all, fails the connection", async () => {
-		const server = Bun.serve({ port: 0, fetch: () => new Response("plain HTTP") });
-		try {
-			for (const url of [`ws://127.0.0.1:${server.port}/`, "ws://127.0.0.1:9/"]) {
-				const ws = new NodeWebSocket(url);
-				const failed = await new Promise<boolean>((resolve) => {
-					ws.onopen = () => resolve(false);
-					ws.onerror = () => resolve(true);
-				});
-				expect(failed).toBe(true);
-			}
-		} finally {
-			server.stop(true);
-		}
-	});
-
 	test("a Node feature this Node lacks is said in one sentence naming the Node that has it", () => {
 		const watch = Object.assign(
 			new Error(

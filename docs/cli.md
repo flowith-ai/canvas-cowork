@@ -38,9 +38,10 @@ would make and their price without making anything. [references/cli.md](../refer
 ## How it works
 
 - **Sign-in.** After you type the CLI's code on Flowith's connect page and allow it, the page gives the CLI a
-  sign-in of its own, seals it to the CLI's one-time key and hands it over Flowith's realtime service, so no local
-  port is opened and it works in every browser. It is kept in `~/.flowith/canvas-session.json`, readable only by
-  you. It renews itself, and checks every 2 minutes, also during a long command, that it hasn't been disconnected.
+  sign-in of its own, seals it to the CLI's one-time key and leaves it at Flowith's worker, where the CLI fetches it
+  over HTTPS, so no local port is opened and it works in every browser. It is kept in
+  `~/.flowith/canvas-session.json`, readable only by you. It renews itself, and checks every 2 minutes, also during a
+  long command, that it hasn't been disconnected.
 - **Every command that makes or changes something is a call of Flowith's hosted tools**, the ones an agent's own
   Flowith connection has (`agent.flowith.io/mcp`, sent with your sign-in): `image` is `generate_image`, `look` is
   `list`, `group` is `move`, `tidy` is `layout_canvas`… So prices, limits, refusals, placement and the card each

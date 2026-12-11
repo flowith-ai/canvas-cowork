@@ -19,7 +19,7 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 |---|---|---|
 | `NOT_LOGGED_IN` | No session, it expired and couldn't renew, or it was ended (Disconnect in Flowith, `logout`) | `cw login --agent <your app>` (it opens Flowith; the user clicks Allow if asked) |
 | `LOGIN_TIMEOUT` | Nobody answered on the Flowith page in time (10 minutes) | Run `login` again and send your one line again |
-| `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's realtime service, which carries it back to the CLI, can't be reached | Check network access to Flowith Realtime (`*.supabase.co`), then run `login` again |
+| `LOGIN_UNAVAILABLE` | A sign-in with a code: Flowith's worker, which carries it back to the CLI, can't be reached | Check network access to Flowith's worker (`edge.flowith.io`), then run `login` again |
 | Another `status` (the tool's answer) | The server answered: a price to agree to, credits short, the canvas closed… | Its `message` says what it costs or lacks and what makes it run (`--budget <budgetId>` runs a command on an open budget) |
 | `status: "refused"` | The tool refused the call (wrong card kind, a reference name it wasn't sent, a value the model doesn't offer…) | Its `message` says why; `cw look`, `cw models <id>` |
 | `CANVAS_SITE_MISMATCH` | A canvas URL belongs to a different site than the active sign-in | Use the session for that site, for example with its own `FLOWITH_HOME` |

@@ -7,7 +7,16 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CONV, NEW_CONV, approveLogin, cliCommand, contractViolations, fakeFlowith, ids } from "./fake-flowith.ts";
+import {
+	CONV,
+	NEW_CONV,
+	approveLogin,
+	cliCommand,
+	contractViolations,
+	fakeFlowith,
+	ids,
+	refuseLogin,
+} from "./fake-flowith.ts";
 
 const ref = (id: string) => id.slice(0, 8);
 const fakes: Array<{ stop: () => void }> = [];
@@ -952,7 +961,13 @@ describe("working with the open canvas", () => {
 	test("login with a code opens the canvas app and keeps consent instructions visible in JSON mode", async () => {
 		const f = fake();
 		const proc = Bun.spawn(cliCommand("login", "--code", "--site", f.origin, "--no-open", "--json", "--quiet"), {
-			env: { ...process.env, FLOWITH_HOME: f.home, FLOWITH_SUPABASE_URL: f.origin, FLOWITH_SUPABASE_KEY: "k" },
+			env: {
+				...process.env,
+				FLOWITH_HOME: f.home,
+				FLOWITH_SUPABASE_URL: f.origin,
+				FLOWITH_SUPABASE_KEY: "k",
+				FLOWITH_WORKER_URL: f.origin,
+			},
 			stdout: "pipe",
 			stderr: "pipe",
 		});
@@ -974,15 +989,98 @@ describe("working with the open canvas", () => {
 			// Only the relay: no local socket for the page to find.
 			expect(url.searchParams.has("cli_port")).toBe(false);
 			expect(url.searchParams.get("cli_code")).toMatch(/^[A-Z2-9]{24}$/);
+			// The page answers through the worker's mailbox, never Realtime.
+			expect(url.searchParams.get("cli_relay")).toBe("http");
 			expect(instructions).toContain("type this code");
-			// The page's Allow, over the stand-in Realtime: sealed to the CLI's key, and the CLI proves it opened it.
+			// The page's Allow, through the stand-in worker: sealed to the CLI's key, and the CLI proves it opened it.
 			const session = JSON.parse(readFileSync(join(f.home, "canvas-session.json"), "utf8"));
 			expect(await approveLogin(f.origin, link, session)).toBe(true);
 			expect(JSON.parse(await new Response(proc.stdout).text())).toMatchObject({ loggedIn: true, site: f.origin });
 			expect(await proc.exited).toBe(0);
+			// It polled the mailbox with the code in the body, never in the address, and joined no Realtime topic.
+			const polls = f.requests.filter((r) => r.path === "/cli-login/message/poll");
+			expect(polls.length).toBeGreaterThan(0);
+			expect(polls.every((r) => (r.body as { code?: string }).code === url.searchParams.get("cli_code"))).toBe(true);
+			expect(f.requests.some((r) => r.path.includes(url.searchParams.get("cli_code")!))).toBe(false);
+			expect(f.joins).toEqual([]);
 		} finally {
 			if (proc.exitCode === null) proc.kill();
 		}
+	});
+});
+
+describe("signing in with a code, through the worker's mailbox", () => {
+	/** A computer whose browser is elsewhere (SSH), signing in to the fake. */
+	const elsewhere = (f: ReturnType<typeof fake>) => desktop(f, { SSH_CONNECTION: "10.0.0.2 50000 10.0.0.1 22" });
+
+	test("a Deny in the browser ends the login at once, acknowledged", async () => {
+		const f = fake();
+		const { proc, link } = await startLogin(f, elsewhere(f));
+		try {
+			expect(await refuseLogin(f.origin, link.toString(), "denied")).toEqual({ ok: true });
+			expect(await proc.exited).toBe(1);
+			expect(JSON.parse(await new Response(proc.stdout).text()).error).toBe("LOGIN_DENIED");
+		} finally {
+			if (proc.exitCode === null) proc.kill();
+		}
+	});
+
+	test("a browser that isn't signed in ends it with NOT_LOGGED_IN", async () => {
+		const f = fake();
+		const { proc, link } = await startLogin(f, elsewhere(f));
+		try {
+			expect(await refuseLogin(f.origin, link.toString(), "not_logged_in")).toEqual({ ok: true });
+			expect(await proc.exited).toBe(1);
+			expect(JSON.parse(await new Response(proc.stdout).text()).error).toBe("NOT_LOGGED_IN");
+		} finally {
+			if (proc.exitCode === null) proc.kill();
+		}
+	});
+
+	test("an answer sealed to another key isn't taken, and ends the login rather than waiting ten minutes", async () => {
+		const f = fake();
+		const before = readFileSync(join(f.home, "canvas-session.json"), "utf8");
+		const { proc, link } = await startLogin(f, elsewhere(f));
+		try {
+			const other = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+			const otherKey = Buffer.from(await crypto.subtle.exportKey("raw", other.publicKey)).toString("base64url");
+			await approveLogin(f.origin, link.toString(), { accessToken: "someone-else" }, { sealTo: otherKey });
+			expect(await proc.exited).toBe(1);
+			expect(JSON.parse(await new Response(proc.stdout).text()).error).toBe("LOGIN_DENIED");
+			expect(readFileSync(join(f.home, "canvas-session.json"), "utf8")).toBe(before);
+			expect(f.mailboxes.get(link.searchParams.get("cli_code")!)?.ack).toBeUndefined();
+		} finally {
+			if (proc.exitCode === null) proc.kill();
+		}
+	});
+
+	test("a worker away for a moment is asked again; the answer still arrives", async () => {
+		const f = fake();
+		const { proc, link } = await startLogin(f, elsewhere(f));
+		try {
+			f.fail((method, url) => method === "POST" && url.pathname === "/cli-login/message/poll", 2);
+			const session = JSON.parse(readFileSync(join(f.home, "canvas-session.json"), "utf8"));
+			// Asked again after 3 s, then 6 s: a worker that is down isn't pressed.
+			expect(await approveLogin(f.origin, link.toString(), session, { ackWithinMs: 20_000 })).toBe(true);
+			expect(await proc.exited).toBe(0);
+			expect(f.requests.filter((r) => r.path === "/cli-login/message/poll").length).toBeLessThan(10);
+		} finally {
+			if (proc.exitCode === null) proc.kill();
+		}
+	}, 30_000);
+
+	test("a worker without the mailbox fails before any link is shown", async () => {
+		const f = fake({ noCliLogin: true });
+		const proc = Bun.spawn(cliCommand("login", "--site", f.origin, "--no-open", "--json", "--quiet"), {
+			env: elsewhere(f),
+			stdout: "pipe",
+			stderr: "pipe",
+		});
+		expect(await proc.exited).toBe(1);
+		const error = JSON.parse(await new Response(proc.stdout).text());
+		expect(error.error).toBe("LOGIN_UNAVAILABLE");
+		expect(error.message).toContain("404");
+		expect(await new Response(proc.stderr).text()).not.toContain("cli_code");
 	});
 });
 

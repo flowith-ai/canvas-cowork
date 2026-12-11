@@ -146,180 +146,52 @@ var init_http = __esm({
   }
 });
 
-// scripts/lib/websocket.ts
-import { createHash as createHash2, randomBytes as randomBytes2 } from "node:crypto";
-import { connect as connectTcp, isIP } from "node:net";
-import { connect as connectTls } from "node:tls";
-var CONNECTING, OPEN, CLOSING, CLOSED, ACCEPT_GUID, MAX_HEAD, NodeWebSocket;
-var init_websocket = __esm({
-  "scripts/lib/websocket.ts"() {
-    "use strict";
-    CONNECTING = 0;
-    OPEN = 1;
-    CLOSING = 2;
-    CLOSED = 3;
-    ACCEPT_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-    MAX_HEAD = 16384;
-    NodeWebSocket = class {
-      readyState = CONNECTING;
-      onopen = null;
-      onerror = null;
-      onmessage = null;
-      onclose = null;
-      socket;
-      buffer = Buffer.alloc(0);
-      /** The frames of a message that came in pieces, until its last one. */
-      pieces = [];
-      constructor(url) {
-        const target = new URL(url);
-        const secure = target.protocol === "wss:" || target.protocol === "https:";
-        const host = target.hostname.replace(/^\[|\]$/g, "");
-        const port = Number(target.port) || (secure ? 443 : 80);
-        const key = randomBytes2(16).toString("base64");
-        const accept = createHash2("sha1").update(`${key}${ACCEPT_GUID}`).digest("base64");
-        this.socket = secure ? connectTls({ host, port, servername: isIP(host) ? void 0 : host, ALPNProtocols: ["http/1.1"] }) : connectTcp({ host, port });
-        this.socket.setNoDelay(true);
-        this.socket.once(
-          secure ? "secureConnect" : "connect",
-          () => this.socket.write(
-            [
-              `GET ${target.pathname || "/"}${target.search} HTTP/1.1`,
-              `Host: ${target.host}`,
-              "Upgrade: websocket",
-              "Connection: Upgrade",
-              `Sec-WebSocket-Key: ${key}`,
-              "Sec-WebSocket-Version: 13",
-              "",
-              ""
-            ].join("\r\n")
-          )
-        );
-        this.socket.on("data", (chunk) => {
-          this.buffer = this.buffer.length ? Buffer.concat([this.buffer, chunk]) : chunk;
-          if (this.readyState === CONNECTING) {
-            const end = this.buffer.indexOf("\r\n\r\n");
-            if (end < 0) {
-              if (this.buffer.length > MAX_HEAD) this.fail();
-              return;
-            }
-            const head = this.buffer.subarray(0, end).toString("latin1");
-            this.buffer = this.buffer.subarray(end + 4);
-            const answered = /^sec-websocket-accept:[ \t]*(\S+)[ \t]*$/im.exec(head)?.[1];
-            if (!/^HTTP\/1\.1 101\b/.test(head) || answered !== accept) return this.fail();
-            this.readyState = OPEN;
-            this.onopen?.();
-          }
-          this.readFrames();
-        });
-        this.socket.on("error", () => this.fail());
-        this.socket.on("close", () => this.closed());
-      }
-      send(data) {
-        if (this.readyState === OPEN) this.write(1, Buffer.from(data, "utf8"));
-      }
-      close() {
-        if (this.readyState === CONNECTING) return this.fail();
-        if (this.readyState !== OPEN) return;
-        this.readyState = CLOSING;
-        const normal = Buffer.alloc(2);
-        normal.writeUInt16BE(1e3);
-        this.write(8, normal);
-        this.socket.end();
-        setTimeout(() => this.socket.destroy(), 1e3).unref();
-      }
-      /** Every whole frame in the buffer, in order. */
-      readFrames() {
-        while (this.readyState === OPEN || this.readyState === CLOSING) {
-          const b = this.buffer;
-          if (b.length < 2) return;
-          const final = (b[0] & 128) !== 0;
-          const opcode = b[0] & 15;
-          const masked = (b[1] & 128) !== 0;
-          let length = b[1] & 127;
-          let at = 2;
-          if (length === 126) {
-            if (b.length < 4) return;
-            length = b.readUInt16BE(2);
-            at = 4;
-          } else if (length === 127) {
-            if (b.length < 10) return;
-            length = Number(b.readBigUInt64BE(2));
-            at = 10;
-          }
-          const maskAt = at;
-          if (masked) at += 4;
-          if (b.length < at + length) return;
-          const payload = Buffer.from(b.subarray(at, at + length));
-          if (masked) for (let i = 0; i < payload.length; i++) payload[i] = payload[i] ^ b[maskAt + i % 4];
-          this.buffer = b.subarray(at + length);
-          this.frame(final, opcode, payload);
-        }
-      }
-      frame(final, opcode, payload) {
-        if (opcode === 8) {
-          if (this.readyState === OPEN) this.write(8, payload.subarray(0, 2));
-          this.readyState = CLOSING;
-          this.socket.end();
-          return;
-        }
-        if (opcode === 9) return this.write(10, payload);
-        if (opcode === 10) return;
-        if (opcode === 1 || opcode === 2) this.pieces = [payload];
-        else if (opcode === 0) this.pieces.push(payload);
-        else return this.fail();
-        if (!final) return;
-        const data = Buffer.concat(this.pieces).toString("utf8");
-        this.pieces = [];
-        this.onmessage?.({ data });
-      }
-      /** One frame from the client: always final, always masked (RFC 6455 §5.3). */
-      write(opcode, payload) {
-        if (!this.socket.writable) return;
-        const n = payload.length;
-        const head = Buffer.alloc(n < 126 ? 2 : n < 65536 ? 4 : 10);
-        head[0] = 128 | opcode;
-        if (n < 126) head[1] = 128 | n;
-        else if (n < 65536) {
-          head[1] = 128 | 126;
-          head.writeUInt16BE(n, 2);
-        } else {
-          head[1] = 128 | 127;
-          head.writeBigUInt64BE(BigInt(n), 2);
-        }
-        const mask = randomBytes2(4);
-        const body = Buffer.alloc(n);
-        for (let i = 0; i < n; i++) body[i] = payload[i] ^ mask[i % 4];
-        this.socket.write(Buffer.concat([head, mask, body]));
-      }
-      /** The connection failed: an error, then closed (as the standard one does). */
-      fail() {
-        if (this.readyState === CLOSED) return;
-        this.onerror?.({ type: "error" });
-        this.socket.destroy();
-        this.closed();
-      }
-      closed() {
-        if (this.readyState === CLOSED) return;
-        this.readyState = CLOSED;
-        this.onclose?.();
-      }
-    };
-  }
-});
-
-// scripts/lib/realtime.ts
-var realtime_exports = {};
-__export(realtime_exports, {
-  Realtime: () => Realtime,
+// scripts/lib/login-relay.ts
+var login_relay_exports = {};
+__export(login_relay_exports, {
   ackProof: () => ackProof,
   b64url: () => b64url2,
   loginCode: () => loginCode,
   loginKeys: () => loginKeys,
   openSealed: () => openSealed,
   openWith: () => openWith,
+  pollMessage: () => pollMessage,
   sealWith: () => sealWith,
+  sendAck: () => sendAck,
   verificationCode: () => verificationCode
 });
+async function pollMessage(worker2, code) {
+  let resp;
+  try {
+    resp = await post(worker2, "message/poll", { code });
+  } catch (e) {
+    return { kind: "retry", why: e.message || "network error" };
+  }
+  const body = await resp.json().catch(() => void 0);
+  if (resp.ok) {
+    const message = field(body, "message");
+    return message && typeof message === "object" ? { kind: "message", message } : { kind: "none" };
+  }
+  if (resp.status === 429 || resp.status >= 500)
+    return {
+      kind: "retry",
+      why: `HTTP ${resp.status}`,
+      afterMs: (Number(resp.headers.get("retry-after")) || 0) * 1e3
+    };
+  return {
+    kind: "refused",
+    why: `HTTP ${resp.status}${typeof field(body, "error") === "string" ? ` ${field(body, "error")}` : ""}`
+  };
+}
+async function sendAck(worker2, code, ack, tries = 4) {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+    const resp = await post(worker2, "ack", { code, ack }).catch(() => null);
+    if (resp?.ok) return true;
+    if (resp && resp.status !== 429 && resp.status < 500) return false;
+  }
+  return false;
+}
 async function loginKeys() {
   const pair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
   const publicKey = b64url2(await crypto.subtle.exportKey("raw", pair.publicKey));
@@ -394,112 +266,17 @@ async function openWith(key, context2, sealed) {
     return null;
   }
 }
-var field, Realtime, b64url2, fromB64url, aesKey, verificationCode;
-var init_realtime = __esm({
-  "scripts/lib/realtime.ts"() {
+var post, field, b64url2, fromB64url, aesKey, verificationCode;
+var init_login_relay = __esm({
+  "scripts/lib/login-relay.ts"() {
     "use strict";
-    init_websocket();
+    post = (worker2, path, body) => fetch(`${worker2}/cli-login/${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15e3)
+    });
     field = (v, key) => v && typeof v === "object" ? v[key] : void 0;
-    Realtime = class {
-      ws;
-      ref = 0;
-      listeners = /* @__PURE__ */ new Set();
-      heartbeat;
-      joined = /* @__PURE__ */ new Map();
-      url;
-      key;
-      token;
-      constructor(url, key, token) {
-        this.url = url;
-        this.key = key;
-        this.token = token;
-      }
-      async connect() {
-        const ws = `${this.url.replace(/^http/, "ws").replace(/\/$/, "")}/realtime/v1/websocket?apikey=${encodeURIComponent(this.key)}&vsn=1.0.0`;
-        await new Promise((resolve6, reject) => {
-          this.ws = typeof WebSocket === "function" ? new WebSocket(ws) : new NodeWebSocket(ws);
-          const timer = setTimeout(() => reject(new Error("Realtime connection timed out")), 15e3);
-          this.ws.onopen = () => {
-            clearTimeout(timer);
-            this.heartbeat = setInterval(() => this.push("phoenix", "heartbeat", {}), 25e3);
-            resolve6();
-          };
-          this.ws.onerror = () => {
-            clearTimeout(timer);
-            reject(new Error("Realtime connection failed"));
-          };
-          this.ws.onmessage = (e) => {
-            let m;
-            try {
-              m = JSON.parse(String(e.data));
-            } catch {
-              return;
-            }
-            for (const l of this.listeners) l(m);
-          };
-          this.ws.onclose = () => {
-            if (this.heartbeat) clearInterval(this.heartbeat);
-          };
-        });
-      }
-      push(topic, event, payload, ref = String(++this.ref), joinRef = null) {
-        if (this.ws.readyState === OPEN) this.ws.send(JSON.stringify({ topic, event, payload, ref, join_ref: joinRef }));
-        return ref;
-      }
-      async join(topic) {
-        const full = `realtime:${topic}`;
-        const ref = String(++this.ref);
-        await new Promise((resolve6, reject) => {
-          const timer = setTimeout(() => {
-            this.listeners.delete(onReply);
-            reject(new Error(`Joining ${topic} timed out`));
-          }, 15e3);
-          const onReply = (m) => {
-            if (m.ref !== ref || m.event !== "phx_reply") return;
-            clearTimeout(timer);
-            this.listeners.delete(onReply);
-            if (field(m.payload, "status") === "ok") resolve6();
-            else reject(new Error(`Joining ${topic} was refused`));
-          };
-          this.listeners.add(onReply);
-          this.push(
-            full,
-            "phx_join",
-            {
-              config: { broadcast: { self: false }, presence: { key: "" }, postgres_changes: [], private: false },
-              ...this.token ? { access_token: this.token } : {}
-            },
-            ref,
-            ref
-          );
-        });
-        this.joined.set(full, ref);
-      }
-      broadcast(topic, event, payload) {
-        const full = `realtime:${topic}`;
-        this.push(full, "broadcast", { type: "broadcast", event, payload }, void 0, this.joined.get(full) ?? null);
-      }
-      /**
-       * Calls back on every broadcast `event` on `topic`; returns an unsubscribe function. `T` is what the sender
-       * broadcasts on that event: the wire doesn't check it, so the callback reads it as untrusted input.
-       */
-      on(topic, event, cb) {
-        const full = `realtime:${topic}`;
-        const l = (m) => {
-          if (m.topic === full && m.event === "broadcast" && field(m.payload, "event") === event)
-            cb(field(m.payload, "payload"));
-        };
-        this.listeners.add(l);
-        return () => this.listeners.delete(l);
-      }
-      close() {
-        if (this.heartbeat) clearInterval(this.heartbeat);
-        try {
-          this.ws.close();
-        } catch {
-        }
-      }
-    };
     b64url2 = (bytes) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString("base64url");
     fromB64url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
     aesKey = (key) => crypto.subtle.importKey("raw", fromB64url(key), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
@@ -1874,96 +1651,88 @@ async function login(agent, log2, opts = {}) {
   }
   return loginWithCode(agent, log2, opts);
 }
+var POLL_MS = 1500;
+var POLL_BACKOFF_MS = 15e3;
 async function loginWithCode(agent, log2, opts = {}) {
-  const { Realtime: Realtime2, loginKeys: loginKeys2, openSealed: openSealed2, ackProof: ackProof2, loginCode: loginCode2, verificationCode: verificationCode2 } = await Promise.resolve().then(() => (init_realtime(), realtime_exports));
+  const { loginKeys: loginKeys2, openSealed: openSealed2, ackProof: ackProof2, loginCode: loginCode2, verificationCode: verificationCode2, pollMessage: pollMessage2, sendAck: sendAck2 } = await Promise.resolve().then(() => (init_login_relay(), login_relay_exports));
   const site = siteUrl(opts.site);
+  const worker2 = workerFor(site);
   const nonce = crypto.randomUUID();
   const code = loginCode2();
   const keys = await loginKeys2();
-  const topic = `cli-login:${code}`;
-  const relay = new Realtime2(SUPABASE_URL, SUPABASE_KEY);
-  try {
-    await relay.connect();
-    await relay.join(topic);
-  } catch (e) {
-    relay.close();
+  const sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
+  let first = await pollMessage2(worker2, code);
+  for (let attempt = 1; first.kind === "retry" && attempt < 3; attempt++) {
+    await sleep2(1e3 * attempt);
+    first = await pollMessage2(worker2, code);
+  }
+  if (first.kind === "retry" || first.kind === "refused")
     throw new CliError(
-      `Login couldn't reach Flowith's realtime service (${e.message}). Check the network and run \`login\` again.`,
+      `Login couldn't reach Flowith (${worker2}: ${first.why}). Check the network and run \`login\` again.`,
       "LOGIN_UNAVAILABLE"
     );
-  }
-  return new Promise((resolve6, reject) => {
-    let done = false;
-    const finish2 = (fn) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      setTimeout(() => relay.close(), 300);
-      fn();
-    };
-    const accept = (d) => {
-      if (!d || d.nonce !== nonce || !d.accessToken) return false;
-      const s = {
-        site,
-        supabaseUrl: d.supabaseUrl,
-        supabaseKey: d.supabaseKey,
-        accessToken: d.accessToken,
-        ...d.refreshToken ? { refreshToken: d.refreshToken } : {},
-        workerURL: (d.workerURL || workerFor(site)).replace(/\/$/, ""),
-        ...d.activeConvId ? { canvas: d.activeConvId } : {},
-        ...d.sessionId && d.agentKey ? { botSessionId: d.sessionId, agentKey: d.agentKey } : {},
-        savedAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      saveSession(s);
-      finish2(() => resolve6(s));
-      return true;
-    };
-    const refuse = (type) => {
-      if (type === "denied")
-        finish2(() => reject(new CliError("You declined the connection in the browser.", "LOGIN_DENIED")));
-      if (type === "not_logged_in")
-        finish2(
-          () => reject(
-            new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN")
-          )
-        );
-    };
-    relay.on(topic, "cli_login", async (payload) => {
-      if (payload?.type === "sealed" && payload.epk && payload.iv && payload.ct) {
-        try {
-          const opened2 = await openSealed2(keys.privateKey, code, payload);
-          const message = opened2.message;
-          if (message.type === "session" && message.data && accept(message.data))
-            relay.broadcast(topic, "cli_login_ack", await ackProof2(opened2.key, code, nonce));
-        } catch {
-        }
-      } else if (payload?.type === "denied" || payload?.type === "not_logged_in") {
-        relay.broadcast(topic, "cli_login_ack", { ok: true });
-        refuse(payload.type);
-      }
-    });
-    const params = new URLSearchParams({ cli_nonce: nonce, cli_bot: agent, cli_code: code, cli_key: keys.publicKey });
-    const url = `${site}/blank?${params}`;
-    const timer = setTimeout(
-      () => finish2(
-        () => reject(
-          new CliError(
-            `No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 6e4)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
-            "LOGIN_TIMEOUT"
-          )
-        )
-      ),
-      OAUTH_WAIT_MS
-    );
-    const opened = opts.open !== false && openBrowser(url);
-    log2(
-      [
-        opened ? "Opened Flowith in your browser — sign in if asked, then click Allow." : "Open this link in a browser, sign in and click Allow:",
-        `When the page asks, type this code: ${verificationCode2(code)}`,
-        opened ? `If nothing opened, visit: ${url}` : url
-      ].join("\n")
-    );
+  const params = new URLSearchParams({
+    cli_nonce: nonce,
+    cli_bot: agent,
+    cli_code: code,
+    cli_key: keys.publicKey,
+    cli_relay: "http"
   });
+  const url = `${site}/blank?${params}`;
+  const opened = opts.open !== false && openBrowser(url);
+  log2(
+    [
+      opened ? "Opened Flowith in your browser — sign in if asked, then click Allow." : "Open this link in a browser, sign in and click Allow:",
+      `When the page asks, type this code: ${verificationCode2(code)}`,
+      opened ? `If nothing opened, visit: ${url}` : url
+    ].join("\n")
+  );
+  const answer = async (message) => {
+    if (message.type === "denied" || message.type === "not_logged_in") {
+      await sendAck2(worker2, code, { ok: true });
+      if (message.type === "denied") throw new CliError("You declined the connection in the browser.", "LOGIN_DENIED");
+      throw new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN");
+    }
+    const { epk, iv, ct } = message;
+    let unsealed;
+    if (message.type === "sealed" && typeof epk === "string" && typeof iv === "string" && typeof ct === "string")
+      unsealed = await openSealed2(keys.privateKey, code, { epk, iv, ct }).catch(() => void 0);
+    const sealed = unsealed?.message;
+    const d = sealed?.type === "session" ? sealed.data : void 0;
+    if (!unsealed || !d || d.nonce !== nonce || !d.accessToken)
+      throw new CliError(
+        "The answer to this login wasn't meant for it (it couldn't be opened here). Run `login` again.",
+        "LOGIN_DENIED"
+      );
+    const s = {
+      site,
+      supabaseUrl: d.supabaseUrl,
+      supabaseKey: d.supabaseKey,
+      accessToken: d.accessToken,
+      ...d.refreshToken ? { refreshToken: d.refreshToken } : {},
+      workerURL: (d.workerURL || worker2).replace(/\/$/, ""),
+      ...d.activeConvId ? { canvas: d.activeConvId } : {},
+      ...d.sessionId && d.agentKey ? { botSessionId: d.sessionId, agentKey: d.agentKey } : {},
+      savedAt: (/* @__PURE__ */ new Date()).toISOString()
+    };
+    saveSession(s);
+    await sendAck2(worker2, code, await ackProof2(unsealed.key, code, nonce));
+    return s;
+  };
+  const deadline = Date.now() + OAUTH_WAIT_MS;
+  let wait = POLL_MS;
+  while (Date.now() + wait < deadline) {
+    await sleep2(wait);
+    const poll = await pollMessage2(worker2, code);
+    if (poll.kind === "message") return answer(poll.message);
+    if (poll.kind === "refused")
+      throw new CliError(`Flowith stopped taking this login (${poll.why}). Run \`login\` again.`, "LOGIN_UNAVAILABLE");
+    wait = poll.kind === "retry" ? Math.min(Math.max(wait * 2, poll.afterMs ?? 0), POLL_BACKOFF_MS) : POLL_MS;
+  }
+  throw new CliError(
+    `No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 6e4)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
+    "LOGIN_TIMEOUT"
+  );
 }
 
 // scripts/lib/video-cost.ts
@@ -2830,7 +2599,7 @@ init_desk();
 init_http();
 
 // scripts/commands/hosted.ts
-import { createHash as createHash4 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { mkdirSync as mkdirSync6, readFileSync as readFileSync7, statSync as statSync4, writeFileSync as writeFileSync6 } from "node:fs";
 import { basename as basename2, join as join6, resolve as resolve3 } from "node:path";
 init_desk();
@@ -2838,7 +2607,7 @@ init_desk();
 // scripts/lib/folder.ts
 init_desk();
 init_http();
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 import {
   existsSync as existsSync4,
   mkdirSync as mkdirSync5,
@@ -2863,7 +2632,7 @@ var BYTES_MAX = 5e8;
 var COMMIT_CHANGES_MAX = 1e3;
 var FOLDER_REQUESTS_AT_ONCE = 6;
 var PATH_MAX = 1024;
-var sha256 = (bytes) => createHash3("sha256").update(bytes).digest("hex");
+var sha256 = (bytes) => createHash2("sha256").update(bytes).digest("hex");
 var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
 function asSeen(file, seen) {
   const now = statSync3(file, { throwIfNoEntry: false });
@@ -3737,7 +3506,7 @@ async function addFile(c, input, dir2 = "", title) {
   const path = freeName(now, dir2, title ? `${title}${extOf2(own)}` : own);
   if (mode.dryRun) return path;
   const bytes = readFileSync7(file);
-  const sha2562 = createHash4("sha256").update(bytes).digest("hex");
+  const sha2562 = createHash3("sha256").update(bytes).digest("hex");
   const asked = await c.h.call("write", {
     canvasId: c.id,
     path,

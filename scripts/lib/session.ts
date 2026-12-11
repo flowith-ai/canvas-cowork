@@ -4,8 +4,9 @@
  * `login` asks the user to allow a separate agent sign-in on flowith.io. On this computer it goes through Flowith's
  * OAuth server, on the same one-click consent card every agent's own connection gets (lib/oauth.ts); where the
  * browser is on another computer (an SSH session, a machine without a display), the user types a code instead and the
- * page sends the session sealed to this process over Realtime (loginWithCode). The CLI renews its own session (an
- * OAuth sign-in at Flowith's OAuth server, a code login at Supabase) and records the site and worker it was approved on.
+ * page leaves the session sealed to this process at Flowith's worker, which this polls (loginWithCode). The CLI renews
+ * its own session (an OAuth sign-in at Flowith's OAuth server, a code login at Supabase) and records the site and
+ * worker it was approved on.
  */
 
 import { execFileSync, spawn } from "node:child_process";
@@ -13,6 +14,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type Api, CliError } from "./http.ts";
+import type { RelayMessage } from "./login-relay.ts";
 import { LoopbackUnavailable, OAUTH_WAIT_MS, oauthLogin } from "./oauth.ts";
 
 export const DEFAULT_SITE = "https://flowith.io";
@@ -469,117 +471,119 @@ export async function login(
 	return loginWithCode(agent, log, opts);
 }
 
+/** How often the CLI asks for the browser's answer, and the longest it waits between asks while the worker is away. */
+const POLL_MS = 1_500;
+const POLL_BACKOFF_MS = 15_000;
+
 /**
  * Opens Flowith, waits for the user to type the code and allow the agent, saves the session: for a browser on another
  * computer.
  *
- * The page hands the session back sealed to this process's one-time key over the Realtime topic
- * `cli-login:<code>` (works in every browser: nothing touches the computer's own network). Login needs
- * Flowith's realtime service; the old local WebSocket on 127.0.0.1 is gone (the page uses the relay
- * whenever a login link carries `cli_code`, which every link from this CLI does).
+ * The page hands the session back sealed to this process's one-time key through a mailbox on the site's worker, which
+ * this polls over HTTP (login-relay.ts; the link's `cli_relay=http` tells the page to use it). Nothing touches the
+ * computer's own network, so it works in every browser. Before 2.5.0 the two met on the public Realtime topic
+ * `cli-login:<code>`, which Flowith no longer keeps open.
  */
 export async function loginWithCode(
 	agent: string,
 	log: (m: string) => void,
 	opts: { open?: boolean; site?: string } = {},
 ): Promise<Session> {
-	const { Realtime, loginKeys, openSealed, ackProof, loginCode, verificationCode } = await import("./realtime.ts");
+	const { loginKeys, openSealed, ackProof, loginCode, verificationCode, pollMessage, sendAck } = await import(
+		"./login-relay.ts"
+	);
 	const site = siteUrl(opts.site);
+	const worker = workerFor(site);
 	const nonce = crypto.randomUUID();
 	const code = loginCode();
 	const keys = await loginKeys();
-	const topic = `cli-login:${code}`;
-	const relay = new Realtime(SUPABASE_URL, SUPABASE_KEY);
-	try {
-		await relay.connect();
-		await relay.join(topic);
-	} catch (e) {
-		relay.close();
+	const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+	// The mailbox answers before the link goes out: no network, or a worker without it, fails now rather than after the
+	// user clicked Allow.
+	let first = await pollMessage(worker, code);
+	for (let attempt = 1; first.kind === "retry" && attempt < 3; attempt++) {
+		await sleep(1_000 * attempt);
+		first = await pollMessage(worker, code);
+	}
+	if (first.kind === "retry" || first.kind === "refused")
 		throw new CliError(
-			`Login couldn't reach Flowith's realtime service (${(e as Error).message}). Check the network and run \`login\` again.`,
+			`Login couldn't reach Flowith (${worker}: ${first.why}). Check the network and run \`login\` again.`,
 			"LOGIN_UNAVAILABLE",
 		);
-	}
 
-	return new Promise<Session>((resolve, reject) => {
-		let done = false;
-		const finish = (fn: () => void) => {
-			if (done) return;
-			done = true;
-			clearTimeout(timer);
-			setTimeout(() => relay.close(), 300);
-			fn();
-		};
-		const accept = (d: HandshakeSession) => {
-			if (!d || d.nonce !== nonce || !d.accessToken) return false;
-			const s: Session = {
-				site,
-				supabaseUrl: d.supabaseUrl,
-				supabaseKey: d.supabaseKey,
-				accessToken: d.accessToken,
-				...(d.refreshToken ? { refreshToken: d.refreshToken } : {}),
-				workerURL: (d.workerURL || workerFor(site)).replace(/\/$/, ""),
-				...(d.activeConvId ? { canvas: d.activeConvId } : {}),
-				...(d.sessionId && d.agentKey ? { botSessionId: d.sessionId, agentKey: d.agentKey } : {}),
-				savedAt: new Date().toISOString(),
-			};
-			saveSession(s);
-			finish(() => resolve(s));
-			return true;
-		};
-		const refuse = (type: string) => {
-			if (type === "denied")
-				finish(() => reject(new CliError("You declined the connection in the browser.", "LOGIN_DENIED")));
-			if (type === "not_logged_in")
-				finish(() =>
-					reject(
-						new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN"),
-					),
-				);
-		};
-
-		relay.on(topic, "cli_login", async (payload: { type?: string; epk?: string; iv?: string; ct?: string }) => {
-			if (payload?.type === "sealed" && payload.epk && payload.iv && payload.ct) {
-				try {
-					const opened = await openSealed(keys.privateKey, code, payload as { epk: string; iv: string; ct: string });
-					const message = opened.message as { type?: string; data?: HandshakeSession };
-					if (message.type === "session" && message.data && accept(message.data))
-						relay.broadcast(topic, "cli_login_ack", await ackProof(opened.key, code, nonce));
-				} catch {
-					// Not sealed to our key: ignore.
-				}
-			} else if (payload?.type === "denied" || payload?.type === "not_logged_in") {
-				relay.broadcast(topic, "cli_login_ack", { ok: true });
-				refuse(payload.type);
-			}
-		});
-
-		const params = new URLSearchParams({ cli_nonce: nonce, cli_bot: agent, cli_code: code, cli_key: keys.publicKey });
-		// The production root serves the marketing site; /blank always enters the canvas app.
-		const url = `${site}/blank?${params}`;
-		// As long as the browser login waits: someone on another device opens the link, signs in, types the code and
-		// clicks Allow, which took longer than the 2.5 minutes this was (qi Qi, 12-08: timed out twice).
-		const timer = setTimeout(
-			() =>
-				finish(() =>
-					reject(
-						new CliError(
-							`No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 60_000)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
-							"LOGIN_TIMEOUT",
-						),
-					),
-				),
-			OAUTH_WAIT_MS,
-		);
-		const opened = opts.open !== false && openBrowser(url);
-		log(
-			[
-				opened
-					? "Opened Flowith in your browser — sign in if asked, then click Allow."
-					: "Open this link in a browser, sign in and click Allow:",
-				`When the page asks, type this code: ${verificationCode(code)}`,
-				opened ? `If nothing opened, visit: ${url}` : url,
-			].join("\n"),
-		);
+	const params = new URLSearchParams({
+		cli_nonce: nonce,
+		cli_bot: agent,
+		cli_code: code,
+		cli_key: keys.publicKey,
+		cli_relay: "http",
 	});
+	// The production root serves the marketing site; /blank always enters the canvas app.
+	const url = `${site}/blank?${params}`;
+	const opened = opts.open !== false && openBrowser(url);
+	log(
+		[
+			opened
+				? "Opened Flowith in your browser — sign in if asked, then click Allow."
+				: "Open this link in a browser, sign in and click Allow:",
+			`When the page asks, type this code: ${verificationCode(code)}`,
+			opened ? `If nothing opened, visit: ${url}` : url,
+		].join("\n"),
+	);
+
+	/** The page's answer, once there: a session sealed to this login, or a refusal. */
+	const answer = async (message: RelayMessage): Promise<Session> => {
+		if (message.type === "denied" || message.type === "not_logged_in") {
+			await sendAck(worker, code, { ok: true });
+			if (message.type === "denied") throw new CliError("You declined the connection in the browser.", "LOGIN_DENIED");
+			throw new CliError("Not signed in to Flowith in that browser. Sign in, then run `login` again.", "NOT_LOGGED_IN");
+		}
+		const { epk, iv, ct } = message;
+		let unsealed: Awaited<ReturnType<typeof openSealed>> | undefined;
+		if (message.type === "sealed" && typeof epk === "string" && typeof iv === "string" && typeof ct === "string")
+			unsealed = await openSealed(keys.privateKey, code, { epk, iv, ct }).catch(() => undefined);
+		const sealed = unsealed?.message as { type?: string; data?: HandshakeSession } | undefined;
+		const d = sealed?.type === "session" ? sealed.data : undefined;
+		// Someone else's answer (sealed to another key, or for another login): the mailbox takes only one, so this one
+		// can't succeed any more.
+		if (!unsealed || !d || d.nonce !== nonce || !d.accessToken)
+			throw new CliError(
+				"The answer to this login wasn't meant for it (it couldn't be opened here). Run `login` again.",
+				"LOGIN_DENIED",
+			);
+		const s: Session = {
+			site,
+			supabaseUrl: d.supabaseUrl,
+			supabaseKey: d.supabaseKey,
+			accessToken: d.accessToken,
+			...(d.refreshToken ? { refreshToken: d.refreshToken } : {}),
+			workerURL: (d.workerURL || worker).replace(/\/$/, ""),
+			...(d.activeConvId ? { canvas: d.activeConvId } : {}),
+			...(d.sessionId && d.agentKey ? { botSessionId: d.sessionId, agentKey: d.agentKey } : {}),
+			savedAt: new Date().toISOString(),
+		};
+		saveSession(s);
+		// The page says the agent is connected only once it has this proof; the session is saved either way.
+		await sendAck(worker, code, await ackProof(unsealed.key, code, nonce));
+		return s;
+	};
+
+	// As long as the browser login waits: someone on another device opens the link, signs in, types the code and
+	// clicks Allow, which took longer than the 2.5 minutes this was (qi Qi, 12-08: timed out twice).
+	const deadline = Date.now() + OAUTH_WAIT_MS;
+	let wait = POLL_MS;
+	while (Date.now() + wait < deadline) {
+		await sleep(wait);
+		const poll = await pollMessage(worker, code);
+		if (poll.kind === "message") return answer(poll.message);
+		if (poll.kind === "refused")
+			throw new CliError(`Flowith stopped taking this login (${poll.why}). Run \`login\` again.`, "LOGIN_UNAVAILABLE");
+		// A worker that is away for a moment is asked less often until it is back.
+		wait = poll.kind === "retry" ? Math.min(Math.max(wait * 2, poll.afterMs ?? 0), POLL_BACKOFF_MS) : POLL_MS;
+	}
+	throw new CliError(
+		`No answer from the browser within ${Math.round(OAUTH_WAIT_MS / 60_000)} minutes. Run \`login\` again and click Allow on the Flowith page.`,
+		"LOGIN_TIMEOUT",
+	);
 }

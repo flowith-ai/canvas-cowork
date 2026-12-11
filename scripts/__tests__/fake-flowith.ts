@@ -7,7 +7,7 @@ import { copyFileSync, mkdtempSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { b64url, openWith, sealWith } from "../lib/realtime.ts";
+import { b64url, openWith, sealWith } from "../lib/login-relay.ts";
 import { pinnedContract } from "../mcp-contract.ts";
 import { type CardFile, type CardOp, fakeFolder } from "./fake-folder.ts";
 import { schemaErrors } from "./json-schema.ts";
@@ -295,6 +295,8 @@ export interface UsageRecord {
 }
 
 export interface FakeOptions {
+	/** A worker from before the code login's mailbox (flo-workers routers/cli-login): it answers 404. */
+	noCliLogin?: boolean;
 	/** The responding canvas window; omitted to leave the command unanswered. */
 	browser?: (command: Record<string, unknown>) => { ack?: boolean; result?: Record<string, unknown> };
 	/**
@@ -520,6 +522,34 @@ export const precharge =
 
 export function fakeFlowith(opts: FakeOptions = {}) {
 	const requests: Recorded[] = [];
+	/** Every Realtime topic a socket joined. */
+	const joins: string[] = [];
+	/**
+	 * The code login's mailboxes (flo-workers routers/cli-login), by code: the page's answer and the CLI's proof, one
+	 * each (the same one again is fine), and a proof only once there is an answer.
+	 */
+	const mailboxes = new Map<string, { message: unknown; ack?: unknown }>();
+	const cliLogin = (p: string, body: unknown) => {
+		const { code, message, ack } = (body ?? {}) as { code?: unknown; message?: unknown; ack?: unknown };
+		if (opts.noCliLogin) return Response.json({ error: "Not Found" }, { status: 404 });
+		if (typeof code !== "string" || !/^[A-Za-z0-9_-]{24,64}$/.test(code))
+			return Response.json({ error: "invalid_request" }, { status: 400 });
+		const box = mailboxes.get(code);
+		if (p === "/cli-login/message/poll") return Response.json({ message: box?.message ?? null });
+		if (p === "/cli-login/ack/poll") return Response.json({ ack: box?.ack ?? null });
+		if (p === "/cli-login/message") {
+			if (box && !isDeepStrictEqual(box.message, message)) return Response.json({ error: "answered" }, { status: 409 });
+			if (!box) mailboxes.set(code, { message });
+			return Response.json({ ok: true });
+		}
+		if (p === "/cli-login/ack") {
+			if (!box || (box.ack !== undefined && !isDeepStrictEqual(box.ack, ack)))
+				return Response.json({ error: box ? "acknowledged" : "no_message" }, { status: 409 });
+			box.ack = ack;
+			return Response.json({ ok: true });
+		}
+		return Response.json({ error: "Not Found" }, { status: 404 });
+	};
 	const rows = canvasRows();
 	const usage = opts.usage ?? [];
 	const hangUp = Bun.listen({
@@ -589,11 +619,12 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 			async message(ws, raw) {
 				const { topic, event, payload, ref } = JSON.parse(String(raw));
 				if (event === "phx_join") {
+					joins.push(topic);
 					ws.subscribe(topic);
 					ws.send(JSON.stringify({ topic, ref, event: "phx_reply", payload: { status: "ok" } }));
 					return;
 				}
-				// Broadcasts reach every other socket on the topic (as Realtime's `self: false`): the login relay.
+				// Broadcasts reach every other socket on the topic (as Realtime's `self: false`).
 				if (event === "broadcast" && payload?.event !== "bot_action") {
 					ws.publish(topic, String(raw));
 					return;
@@ -839,6 +870,7 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 	async function handle(req: Request, url: URL, body: unknown): Promise<Response> {
 		const p = url.pathname;
 		if (p === "/mcp") return mcp(req, body);
+		if (p.startsWith("/cli-login/") && req.method === "POST") return cliLogin(p, body);
 		// Flowith's OAuth server (flo-workers routers/oauth): a public client registers, the code becomes a sign-in.
 		if (p === "/oauth/register")
 			return Response.json(
@@ -1032,6 +1064,8 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 		origin,
 		home,
 		requests,
+		joins,
+		mailboxes,
 		writes,
 		mcpCalls,
 		usage,
@@ -1057,20 +1091,54 @@ function jwt() {
 	return `${b64({ alg: "HS256" })}.${b64({ sub: USER, exp: Math.floor(Date.now() / 1000) + 3600, session_id: "s-1", email: "t@test" })}.sig`;
 }
 
+/** The login a link the CLI printed asks for: its code, its one-time key, its nonce. */
+const loginOf = (link: string) => {
+	const url = new URL(link);
+	return {
+		code: url.searchParams.get("cli_code")!,
+		cliKey: url.searchParams.get("cli_key")!,
+		nonce: url.searchParams.get("cli_nonce")!,
+	};
+};
+
+/** One call of the stand-in worker's login mailbox, as the page makes it. */
+const mailbox = async (origin: string, path: string, body: unknown) => {
+	const resp = await fetch(`${origin}/cli-login/${path}`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	return { status: resp.status, body: (await resp.json()) as Record<string, any> };
+};
+
+/** Polls the mailbox until the CLI's acknowledgement is there (the page polls every second; this, faster). */
+async function ackOf(origin: string, code: string, withinMs = 10_000): Promise<Record<string, unknown>> {
+	const until = Date.now() + withinMs;
+	while (Date.now() < until) {
+		const { body } = await mailbox(origin, "ack/poll", { code });
+		if (body.ack) return body.ack;
+		await Bun.sleep(100);
+	}
+	throw new Error("The CLI never acknowledged the login.");
+}
+
 /**
  * What the connect page does on Allow (hypergpt-frontend canvas-bot/cli-handshake.ts): seals the session to the
- * CLI's one-time key, broadcasts it on `cli-login:<code>` and waits for the CLI's proof that it opened it.
+ * CLI's one-time key, leaves it in the worker's mailbox for the link's code, and waits for the CLI's proof that it
+ * opened it (`ackWithinMs`). `sealTo` seals it to another key instead (an answer that isn't the CLI's).
  */
-export async function approveLogin(origin: string, link: string, session: Record<string, unknown>): Promise<boolean> {
-	const url = new URL(link);
-	const code = url.searchParams.get("cli_code")!;
-	const cliKey = url.searchParams.get("cli_key")!;
-	const nonce = url.searchParams.get("cli_nonce")!;
+export async function approveLogin(
+	origin: string,
+	link: string,
+	session: Record<string, unknown>,
+	{ sealTo, ackWithinMs }: { sealTo?: string; ackWithinMs?: number } = {},
+): Promise<boolean> {
+	const { code, cliKey, nonce } = loginOf(link);
 	const text = new TextEncoder();
 	const fromB64 = (v: string) => new Uint8Array(Buffer.from(v, "base64url"));
 	const recipient = await crypto.subtle.importKey(
 		"raw",
-		fromB64(cliKey),
+		fromB64(sealTo ?? cliKey),
 		{ name: "ECDH", namedCurve: "P-256" },
 		false,
 		[],
@@ -1098,45 +1166,25 @@ export async function approveLogin(origin: string, link: string, session: Record
 		iv: b64url(iv),
 		ct: b64url(ct),
 	};
-
-	const topic = `realtime:cli-login:${code}`;
-	const socket = new WebSocket(`${origin.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=k&vsn=1.0.0`);
+	if ((await mailbox(origin, "message", { code, message: sealed })).status !== 200)
+		throw new Error("The mailbox refused the answer.");
+	if (sealTo) return false;
+	const proof = (await ackOf(origin, code, ackWithinMs)) as { iv: string; ct: string };
 	try {
-		return await new Promise<boolean>((resolve, reject) => {
-			const timer = setTimeout(() => reject(new Error("The CLI never acknowledged the sealed login.")), 10_000);
-			socket.onerror = () => reject(new Error("The test login socket failed."));
-			socket.onopen = () =>
-				socket.send(JSON.stringify({ topic, event: "phx_join", payload: {}, ref: "1", join_ref: "1" }));
-			socket.onmessage = async (e) => {
-				const m = JSON.parse(String(e.data));
-				if (m.event === "phx_reply" && m.ref === "1")
-					socket.send(
-						JSON.stringify({
-							topic,
-							event: "broadcast",
-							payload: { type: "broadcast", event: "cli_login", payload: sealed },
-							ref: "2",
-							join_ref: "1",
-						}),
-					);
-				if (m.event === "broadcast" && m.payload?.event === "cli_login_ack") {
-					const proof = m.payload.payload as { iv: string; ct: string };
-					try {
-						const plain = await crypto.subtle.decrypt(
-							{ name: "AES-GCM", iv: fromB64(proof.iv), additionalData: text.encode(`${code}:ack`) },
-							key,
-							fromB64(proof.ct),
-						);
-						clearTimeout(timer);
-						resolve(new TextDecoder().decode(plain) === `ack:${nonce}`);
-					} catch {
-						clearTimeout(timer);
-						resolve(false);
-					}
-				}
-			};
-		});
-	} finally {
-		socket.close();
+		const plain = await crypto.subtle.decrypt(
+			{ name: "AES-GCM", iv: fromB64(proof.iv), additionalData: text.encode(`${code}:ack`) },
+			key,
+			fromB64(proof.ct),
+		);
+		return new TextDecoder().decode(plain) === `ack:${nonce}`;
+	} catch {
+		return false;
 	}
+}
+
+/** The page's Deny, or its "not signed in": left for the CLI, which acknowledges it with { ok: true }. */
+export async function refuseLogin(origin: string, link: string, type: "denied" | "not_logged_in") {
+	const { code } = loginOf(link);
+	await mailbox(origin, "message", { code, message: { type } });
+	return ackOf(origin, code);
 }

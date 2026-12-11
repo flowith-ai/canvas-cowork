@@ -3,6 +3,23 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.5.0 — 2026-12-11
+
+Signing in with a code (SSH, a machine without a display, `login --code`) no longer goes through Supabase Realtime.
+Flowith is about to refuse public Realtime channels (Koho 12-11), and the public topic `cli-login:<code>` was one.
+
+- **Changed:** the connect page leaves the sealed session in a mailbox on Flowith's worker (`/cli-login`, flo-workers),
+  and the CLI polls it over HTTPS every 1.5 s, asking less often while the worker is away. The login link carries
+  `cli_relay=http` so the page knows. The crypto is the same: the session is sealed to the CLI's one-time P-256 key
+  and bound to the code, and the page says the agent is connected only once the CLI proves it opened it. The code
+  travels in request bodies, never in an address.
+- **Changed:** an answer that can't be opened here (sealed to another key, or for another login) now ends the login
+  with `LOGIN_DENIED` right away. The mailbox takes one answer per code, so waiting would never succeed.
+  `LOGIN_UNAVAILABLE` now means Flowith's worker couldn't be reached, and is said before any link is shown.
+- **Removed:** the CLI's Realtime client and its WebSocket for Node before 22. Nothing else used them.
+- Needs a connect page that knows `cli_relay=http` (hypergpt-frontend, on flowith.io first). Older CLIs keep
+  working until public Realtime channels are refused; then that page tells them to update to this version.
+
 ## 2.4.5 — 2026-12-11
 
 Flowith's MCP contract changed (creater-agent 0bb6e95e, sha256 5c3bf3e8f3aa…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.

@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "c43cedc0bd1537a00404ee0bb312e5571a4ae339",
-	"sha256": "ee339092944fa181b6a43ffdfd0c2dcb52757d70ca82675cc51f2819c0b5dba4",
+	"commit": "0bb6e95eb6ae41bfea6b9fac5923baca3d324dd9",
+	"sha256": "5c3bf3e8f3aa6c76d66dac8b4565942af8e0a69f35a73d99ec6c509bacf57ae9",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -888,6 +888,12 @@
 							},
 							"canvasId": {
 								"description": "Leave it out: this run's own canvas.",
+								"type": "string"
+							},
+							"coverNodeId": {
+								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
 								"type": "string"
 							},
 							"locked": {
@@ -5258,7 +5264,7 @@
 													],
 													"type": "object"
 												},
-												"maxItems": 16,
+												"maxItems": 8,
 												"minItems": 1,
 												"type": "array"
 											}
@@ -6380,6 +6386,12 @@
 							},
 							"canvasId": {
 								"description": "The canvas, from list_canvases or create_canvas.",
+								"type": "string"
+							},
+							"coverNodeId": {
+								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
 								"type": "string"
 							},
 							"locked": {
@@ -10979,7 +10991,7 @@
 													],
 													"type": "object"
 												},
-												"maxItems": 16,
+												"maxItems": 8,
 												"minItems": 1,
 												"type": "array"
 											}

@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "33ce29ede26fb1da7cf4eb3af259e6442a0f0b63",
-	"sha256": "55abc821f94bd57df9f92168d393ec59e2a49da27c26b0ec4184d018ac650578",
+	"commit": "223e2b041ffd39e2ac54122b580f17e5cf52e081",
+	"sha256": "beb881e93b713e2f80678ee597f073cdb079a6fd8724dd686c235ef3a70465f8",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -210,39 +210,51 @@
 						"$schema": "https://json-schema.org/draft/2020-12/schema",
 						"additionalProperties": false,
 						"properties": {
+							"at": {
+								"description": "Video stills, 1–6 times in seconds.",
+								"items": {
+									"maximum": 9007199254740.99,
+									"minimum": 0,
+									"type": "number"
+								},
+								"maxItems": 6,
+								"minItems": 1,
+								"type": "array"
+							},
 							"canvasId": {
 								"description": "Leave it out: this run's own canvas.",
 								"type": "string"
 							},
 							"limit": {
-								"description": "At most this many lines.",
+								"description": "Lines, entries or characters per prompt.",
 								"maximum": 5000,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"offset": {
-								"description": "A text file from this line (0 the first).",
+								"description": "Zero-based line, folder entry or source character.",
 								"maximum": 9007199254740991,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"path": {
-								"description": "A file or folder in the canvas folder.",
+								"description": "Canvas file or folder.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
 							},
 							"scope": {
-								"description": "thread: the conversation from its first turn to this one (the latest 20 turns whole, earlier ones a line each); tree: the whole conversation as an outline.",
+								"description": "source: inputs (JSON). thread: through this turn, latest 20 whole. tree: outline.",
 								"enum": [
 									"file",
 									"thread",
-									"tree"
+									"tree",
+									"source"
 								],
 								"type": "string"
 							},
 							"version": {
-								"description": "Read it as this version had it (list(path, history=true) lists them).",
+								"description": "Version from history for folder and files, without live details.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
@@ -326,7 +338,7 @@
 								"type": "string"
 							},
 							"references": {
-								"description": "Cards this card takes as input (their paths): the lines into it on the canvas. Replaces the ones it has; [] unlinks them all.",
+								"description": "Cards this card takes as input (their paths): the lines into it on the canvas. Read the card before replacing existing inputs. [] unlinks them all.",
 								"items": {
 									"maxLength": 1024,
 									"minLength": 1,
@@ -4783,6 +4795,10 @@
 									}
 								]
 							},
+							"expectCut": {
+								"pattern": "^(0|[1-9]\\d{0,15})-[a-f0-9]{16}$",
+								"type": "string"
+							},
 							"nodeId": {
 								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
 								"maxLength": 1024,
@@ -5727,39 +5743,51 @@
 						"$schema": "https://json-schema.org/draft/2020-12/schema",
 						"additionalProperties": false,
 						"properties": {
+							"at": {
+								"description": "Video stills, 1–6 times in seconds.",
+								"items": {
+									"maximum": 9007199254740.99,
+									"minimum": 0,
+									"type": "number"
+								},
+								"maxItems": 6,
+								"minItems": 1,
+								"type": "array"
+							},
 							"canvasId": {
 								"description": "The canvas, from list_canvases or create_canvas.",
 								"type": "string"
 							},
 							"limit": {
-								"description": "At most this many lines.",
+								"description": "Lines, entries or characters per prompt.",
 								"maximum": 5000,
 								"minimum": 1,
 								"type": "integer"
 							},
 							"offset": {
-								"description": "A text file from this line (0 the first).",
+								"description": "Zero-based line, folder entry or source character.",
 								"maximum": 9007199254740991,
 								"minimum": 0,
 								"type": "integer"
 							},
 							"path": {
-								"description": "A file or folder in the canvas folder.",
+								"description": "Canvas file or folder.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
 							},
 							"scope": {
-								"description": "thread: the conversation from its first turn to this one (the latest 20 turns whole, earlier ones a line each); tree: the whole conversation as an outline.",
+								"description": "source: inputs (JSON). thread: through this turn, latest 20 whole. tree: outline.",
 								"enum": [
 									"file",
 									"thread",
-									"tree"
+									"tree",
+									"source"
 								],
 								"type": "string"
 							},
 							"version": {
-								"description": "Read it as this version had it (list(path, history=true) lists them).",
+								"description": "Version from history for folder and files, without live details.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
@@ -5844,7 +5872,7 @@
 								"type": "string"
 							},
 							"references": {
-								"description": "Cards this card takes as input (their paths): the lines into it on the canvas. Replaces the ones it has; [] unlinks them all.",
+								"description": "Cards this card takes as input (their paths): the lines into it on the canvas. Read the card before replacing existing inputs. [] unlinks them all.",
 								"items": {
 									"maxLength": 1024,
 									"minLength": 1,
@@ -10497,6 +10525,10 @@
 										"type": "object"
 									}
 								]
+							},
+							"expectCut": {
+								"pattern": "^(0|[1-9]\\d{0,15})-[a-f0-9]{16}$",
+								"type": "string"
 							},
 							"nodeId": {
 								"description": "A canvas card, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",

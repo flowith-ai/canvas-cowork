@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.5.3 — 2026-12-14
+
+Flowith's MCP contract changed (creater-agent 223e2b04, sha256 beb881e93b71…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.
+
 ## 2.5.2 — 2026-12-13
 
 Flowith's MCP contract changed (creater-agent 33ce29ed, sha256 55abc821f94b…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.

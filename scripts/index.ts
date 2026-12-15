@@ -148,7 +148,7 @@ const COMMAND_FLAGS: Record<string, string> = {
 	video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
 	text: `model ref system title group into`,
 	speech: "voice for duration title",
-	music: "lyrics duration for instrumental vocals title",
+	music: "lyrics duration for instrumental vocals title model voice",
 	upscale: "to model",
 	expand: "ratio",
 	add: "title group into",

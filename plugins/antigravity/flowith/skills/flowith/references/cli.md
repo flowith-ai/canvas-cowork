@@ -114,7 +114,7 @@ refusal (`status: "refused"` with the tool's message).
 | Clips | `video "p" [--model] [--first card] [--last card] [--ref …]… [--duration 5] [--resolution 720p] [--ratio] [--no-audio] [--draft]` | `generate_video` |
 | Continue / edit a clip | `video "what happens next" --extend <clip>` · `video "change" --edit-video <clip>` (Seedance 2.5 unless `--model`; the clip is `@video1`) | `generate_video` with the clip as a reference |
 | Text from models | `text "p" [--model a,b,c] [--ref card…] [--system "…"]` | `generate_text` |
-| Voice / music | `speech "words" [--for clip] [--voice <sound card>]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for clip]` (Seed Audio) | `generate_audio` (`voiceover`, `music`) |
+| Voice / music | `speech "words" [--for clip] [--voice <sound card>]` · `music "style, mood" [--lyrics "…"] [--duration 30] [--for clip] [--model seed-audio]` (Suno for instrumentals. Seed Audio for explicit selection, clip or audio references, vocal mixes and speech.) | `generate_audio` (`voiceover`, `music`, mixed) |
 | Card tools | `upscale <card> [--to 4k] [--model <upscaler>]` (picture: 2k/4k or a scale such as 2x, or with `--model` that model's sizes, such as 8k; clip: 2k/4k) · `cutout <card>` · `expand <card> --ratio 16:9` | `upscale_image` (`model`, `tier`, `scale`); `card_tool` (`upscale-video`, `remove-background`, `expand`) |
 | Your files | `add <file\|url…> [--into group]` (pictures, clips, sounds become cards) · `note "text" [--title]` · `write <text card> "new text"` | `write` (upload or url; content) |
 | Organise | `rename <card\|group> "title"` · `group <cards…> --name "…"` · `ungroup <group>` · `link <from> <to>` / `unlink` · `copy <card>` · `delete <cards…>` | `move`; `write` (references; from); `delete` |

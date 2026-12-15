@@ -1074,7 +1074,8 @@ MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 
                                          [--ratio] [--no-audio] [--draft] [--extend clip] [--edit-video clip]
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
             speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
-            (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
+            Music defaults to Suno, including timed sections. One price covers both takes.
+            Seed Audio handles --model seed-audio, --for, --voice, vocal mixes (--lyrics or --vocals) and speech.
 TOOLS       upscale <card> [--to 4k] [--model <upscaler>] (--to 2k|4k|8k: that model's sizes) · cutout <card>
             expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c
@@ -4078,12 +4079,16 @@ async function cmdSound(a, kind) {
       kind === "voiceover" ? 'speech "words to say" [--for clip] [--voice <sound card>]' : 'music "style / mood" [--for clip]',
       "INVALID_PARAM"
     );
+  const requested = flag(a, "model");
+  const model = requested && /^seed[-_ ]?audio$/i.test(requested) ? "bytedance/seed-audio-1.5" : requested;
+  const vocalMix = kind === "music" && (flag(a, "lyrics") || has(a, "vocals"));
+  const audioKind = vocalMix ? "mixed" : kind;
   const quoted = /["“”「」『』]/u.test(words) ? words : `“${words}”`;
   const prompt = kind === "voiceover" ? quoted : [
     words,
     flag(a, "lyrics") ? `Lyrics:
 “${flag(a, "lyrics")}”` : void 0,
-    has(a, "instrumental") || !flag(a, "lyrics") && !has(a, "vocals") ? "Instrumental, no vocals." : void 0
+    vocalMix ? flag(a, "lyrics") ? void 0 : "Include singing over the music." : "Instrumental, no vocals."
   ].filter(Boolean).join("\n");
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a, titleFrom2(words, 24));
@@ -4093,12 +4098,22 @@ async function cmdSound(a, kind) {
     const args = defined({
       title,
       prompt,
-      kind,
+      kind: audioKind,
+      model,
       durationSeconds: num(a, "duration"),
       video,
       voices: voices.length ? voices : void 0
     });
-    const step = defined({ kind: "audio", label: title, prompt, audioKind: kind, durationSeconds: num(a, "duration") });
+    const step = defined({
+      kind: "audio",
+      label: title,
+      prompt,
+      audioKind,
+      model,
+      video: video ? true : void 0,
+      voices: voices.length ? true : void 0,
+      durationSeconds: num(a, "duration")
+    });
     await runCalls(a, c, [{ tool: "generate_audio", args, step }], 600);
   });
 }
@@ -5484,7 +5499,7 @@ var COMMAND_FLAGS = {
   video: `model ratio duration resolution ref first from last audio no-audio draft extend edit-video ${PLACEMENT}`,
   text: `model ref system title group into`,
   speech: "voice for duration title",
-  music: "lyrics duration for instrumental vocals title",
+  music: "lyrics duration for instrumental vocals title model voice",
   upscale: "to model",
   expand: "ratio",
   add: "title group into",

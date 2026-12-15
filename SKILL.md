@@ -6,7 +6,7 @@ description: >
   make transparent PNGs and SVGs, place uploads, and organise the canvas, the same way Flo, Flowith's
   in-app agent, does. Use for any Flowith / canvas / 画布 request,
   and whenever the user wants pictures, clips, storyboards, voice-over or music made, or a clip scored
-  or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Seed Audio,
+  or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Suno, Seed Audio,
   ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the same tools
   through the canvas-cowork CLI.
 ---

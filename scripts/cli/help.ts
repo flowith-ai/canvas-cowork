@@ -33,7 +33,8 @@ MAKE        image "prompt" ["prompt"…]   [--model a,b] [--ratio 16:9] [--size 
                                          [--ratio] [--no-audio] [--draft] [--extend clip] [--edit-video clip]
             text "prompt"                [--model a,b,c] [--ref card]… [--system "…"]
             speech "words" [--for clip] [--voice <sound card>]  ·  music "style" [--lyrics "…"] [--duration s] [--for clip]
-            (Seed Audio; speech says the words as written, music is instrumental unless it has --lyrics or --vocals)
+            Music defaults to Suno, including timed sections. One price covers both takes.
+            Seed Audio handles --model seed-audio, --for, --voice, vocal mixes (--lyrics or --vocals) and speech.
 TOOLS       upscale <card> [--to 4k] [--model <upscaler>] (--to 2k|4k|8k: that model's sizes) · cutout <card>
             expand <card> --ratio 16:9
 ARRANGE     add <file|url…> · note "text" · write <card> "text" · move <card> --to x,y | --right-of c | --below c

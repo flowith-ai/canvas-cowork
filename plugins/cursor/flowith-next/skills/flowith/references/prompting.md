@@ -72,7 +72,14 @@ and the answer says which ones do.
 - Real people: Seedance refuses some realistic faces as references; use the canvas's character tools or
   stylised references if a request fails with a content error.
 
-## Sound (Seed Audio 1.5)
+## Sound (Suno Chirp v6 and Seed Audio 1.5)
+
+Instrumental music of any length defaults to Suno. Timed cues guide the intro, build, drop and outro.
+The price covers both takes. Check the delivered duration and alternate take in the task result.
+For Seed Audio use `music --model seed-audio` or pass `model: "bytedance/seed-audio-1.5"` to the tool.
+A clip, an audio reference, speech, effects, ambience or a vocal mix uses Seed Audio.
+
+### Writing for Seed Audio
 
 `generate_audio`'s prompt is the whole sound, said plainly.
 

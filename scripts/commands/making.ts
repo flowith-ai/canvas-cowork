@@ -387,7 +387,7 @@ export async function cmdText(a: Args) {
 	});
 }
 
-/** `speech "words"` / `music "style"`: generate_audio (Seed Audio), a voice-over or music, scoring --for a clip. */
+/** `speech "words"` / `music "style"`: generate_audio, a voice-over or music, scoring --for a clip. */
 export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 	const words = a.pos.join(" ").trim();
 	if (!words)
@@ -398,6 +398,10 @@ export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 			"INVALID_PARAM",
 		);
 	// A voice-over's lines are said word for word: the tool refuses spoken lines that aren't in quotes.
+	const requested = flag(a, "model");
+	const model = requested && /^seed[-_ ]?audio$/i.test(requested) ? "bytedance/seed-audio-1.5" : requested;
+	const vocalMix = kind === "music" && (flag(a, "lyrics") || has(a, "vocals"));
+	const audioKind = vocalMix ? "mixed" : kind;
 	const quoted = /["“”「」『』]/u.test(words) ? words : `“${words}”`;
 	const prompt =
 		kind === "voiceover"
@@ -405,7 +409,7 @@ export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 			: [
 					words,
 					flag(a, "lyrics") ? `Lyrics:\n“${flag(a, "lyrics")}”` : undefined,
-					has(a, "instrumental") || (!flag(a, "lyrics") && !has(a, "vocals")) ? "Instrumental, no vocals." : undefined,
+					vocalMix ? (flag(a, "lyrics") ? undefined : "Include singing over the music.") : "Instrumental, no vocals.",
 				]
 					.filter(Boolean)
 					.join("\n");
@@ -417,12 +421,22 @@ export async function cmdSound(a: Args, kind: "voiceover" | "music") {
 		const args = defined({
 			title,
 			prompt,
-			kind,
+			kind: audioKind,
+			model,
 			durationSeconds: num(a, "duration"),
 			video,
 			voices: voices.length ? voices : undefined,
 		});
-		const step = defined({ kind: "audio", label: title, prompt, audioKind: kind, durationSeconds: num(a, "duration") });
+		const step = defined({
+			kind: "audio",
+			label: title,
+			prompt,
+			audioKind,
+			model,
+			video: video ? true : undefined,
+			voices: voices.length ? true : undefined,
+			durationSeconds: num(a, "duration"),
+		});
 		await runCalls(a, c, [{ tool: "generate_audio", args, step }], 600);
 	});
 }

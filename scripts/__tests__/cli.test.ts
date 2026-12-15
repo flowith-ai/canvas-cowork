@@ -338,7 +338,8 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		await f.run("speech", "Hello there", "--for", "Clip");
 		await f.run("music", "calm piano", "--duration", "30");
 		await f.run("music", "upbeat pop", "--lyrics", "la la la");
-		const [speech, calm, pop] = callsOf(f, "generate_audio");
+		await f.run("music", "calm piano", "--model", "seed-audio");
+		const [speech, calm, pop, explicit] = callsOf(f, "generate_audio");
 		expect(speech).toEqual({
 			canvasId: CONV,
 			title: "Voice · Hello there",
@@ -347,6 +348,11 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 			video: "Clip.mp4",
 		});
 		expect(calm).toMatchObject({ kind: "music", prompt: "calm piano\nInstrumental, no vocals.", durationSeconds: 30 });
+		expect(pop!.kind).toBe("mixed");
+		expect(explicit).toMatchObject({ kind: "music", model: "bytedance/seed-audio-1.5" });
+		const preview = await f.run("music", "calm", "--for", "Clip", "--dry-run");
+		expect(preview.json.calls[0].args.video).toBe("Clip.mp4");
+		expect(callsOf(f, "quote_plan").at(-1)?.steps).toMatchObject([{ audioKind: "music", video: true }]);
 		expect(pop!.prompt).toBe("upbeat pop\nLyrics:\n“la la la”");
 	});
 

@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.5.5 — 2026-12-15
+
+Instrumental music defaults to Suno at the canvas price for both takes. Use `cw music --model seed-audio` for Seed Audio. A clip, a voice reference or a vocal mix also uses Seed Audio. Dry runs quote the same choice.
+
 ## 2.5.4 — 2026-12-14
 
 Flowith's MCP contract changed (creater-agent 494f77d5, sha256 ba81e4bc9791…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.

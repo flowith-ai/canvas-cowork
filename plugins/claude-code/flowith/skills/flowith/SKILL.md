@@ -6,7 +6,7 @@ description: >
   make transparent PNGs and SVGs, place uploads, and organise the canvas, the same way Flo, Flowith's
   in-app agent, does. Use for any Flowith / canvas / 画布 request,
   and whenever the user wants pictures, clips, storyboards, voice-over or music made, or a clip scored
-  or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Seed Audio,
+  or dubbed (配音) (Seedream, Nano Banana, GPT Image, Seedance, Kling, Gemini Omni, Muse, Suno, Seed Audio,
   ElevenLabs, Suno). Uses Flowith's MCP tools when they are connected, else the same tools
   through the canvas-cowork CLI.
   Also use it for a finished piece made from a template: a launch, promo or product video for an app or
@@ -32,7 +32,7 @@ One set of tools behind one Flowith sign-in page, reached two ways:
 2. **The same tools through the CLI**, whenever they aren't: the host hasn't loaded them yet, or they
    need a sign-in this host can't start (it shows "needs authentication" and gives you no tool for it,
    as when an app runs Claude Code without a terminal). Go on with the CLI. It is
-   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.5.4.tgz <command>` (Node 18+). Below, `cw` stands
+   `npx -y https://edge.flowith.io/cw/canvas-cowork-2.5.5.tgz <command>` (Node 18+). Below, `cw` stands
    for it. `cw tools` prints the server's instructions and every tool by name, `cw tools <name…>` one's
    input, and `cw call <tool> '<json>'` runs it with the same answers (the pictures and stills an answer shows
    are saved as files whose paths it lists: open them); its own commands cover what happens on this computer

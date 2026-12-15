@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "494f77d580d9ab72f11e8bb2f1f0179350418db2",
-	"sha256": "ba81e4bc97915b600e0413463db1944a62683d81952806e0173346cf6034307e",
+	"commit": "a1ea2a55202309e1b6d25f69a9f8114c0edf1968",
+	"sha256": "f9b31e5ee9014e8458a62c1ecd09af19b5e0a51a16454cc77faa1fe9553b2d5b",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -1287,10 +1287,16 @@
 								"type": "string"
 							},
 							"durationSeconds": {
-								"description": "How many seconds to make: music, ambience, effects and mixes come out this long unless the prompt places its own [0.0s:…] ranges; a voice-over is as long as its lines; with video, the clip's length. The price is estimated from it (30 seconds when left out).",
+								"description": "Target seconds. Longer music fades to length, shortfalls are reported. A voice-over follows the lines. With video, the clip sets the length.",
 								"maximum": 360,
 								"minimum": 1,
 								"type": "number"
+							},
+							"image": {
+								"description": "A still whose description guides the score, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
 							},
 							"kind": {
 								"default": "mixed",
@@ -1300,6 +1306,14 @@
 									"ambience",
 									"sfx",
 									"mixed"
+								],
+								"type": "string"
+							},
+							"model": {
+								"description": "Omit for automatic routing. Name Seed Audio only when explicitly requested.",
+								"enum": [
+									"bytedance/seed-audio-1.5",
+									"suno-chirp-v6"
 								],
 								"type": "string"
 							},
@@ -1477,7 +1491,7 @@
 										},
 										"durationSeconds": {
 											"description": "Video or audio: seconds; omit for the model's default.",
-											"maximum": 300,
+											"maximum": 360,
 											"minimum": 1,
 											"type": "integer"
 										},
@@ -1507,7 +1521,7 @@
 											"type": "string"
 										},
 										"model": {
-											"description": "Image or video: the model its calls will name; omit for Flowith's default.",
+											"description": "Image, video or audio model. Omit for automatic selection.",
 											"maxLength": 200,
 											"minLength": 1,
 											"type": "string"
@@ -1552,6 +1566,10 @@
 										},
 										"video": {
 											"description": "Audio: sound for a clip (generate_audio with video: lines, effects and music on its picture and timing), priced at the clip rate; durationSeconds is the clip's length.",
+											"type": "boolean"
+										},
+										"voices": {
+											"description": "Audio with reference voices uses Seed Audio.",
 											"type": "boolean"
 										}
 									},
@@ -6902,10 +6920,16 @@
 								"type": "string"
 							},
 							"durationSeconds": {
-								"description": "How many seconds to make: music, ambience, effects and mixes come out this long unless the prompt places its own [0.0s:…] ranges; a voice-over is as long as its lines; with video, the clip's length. The price is estimated from it (30 seconds when left out).",
+								"description": "Target seconds. Longer music fades to length, shortfalls are reported. A voice-over follows the lines. With video, the clip sets the length.",
 								"maximum": 360,
 								"minimum": 1,
 								"type": "number"
+							},
+							"image": {
+								"description": "A still whose description guides the score, by its path in the canvas folder (as list and read give it) or its canvas card ref (the 8 characters the canvas shows).",
+								"maxLength": 1024,
+								"minLength": 1,
+								"type": "string"
 							},
 							"kind": {
 								"default": "mixed",
@@ -6915,6 +6939,14 @@
 									"ambience",
 									"sfx",
 									"mixed"
+								],
+								"type": "string"
+							},
+							"model": {
+								"description": "Omit for automatic routing. Name Seed Audio only when explicitly requested.",
+								"enum": [
+									"bytedance/seed-audio-1.5",
+									"suno-chirp-v6"
 								],
 								"type": "string"
 							},
@@ -7093,7 +7125,7 @@
 										},
 										"durationSeconds": {
 											"description": "Video or audio: seconds; omit for the model's default.",
-											"maximum": 300,
+											"maximum": 360,
 											"minimum": 1,
 											"type": "integer"
 										},
@@ -7123,7 +7155,7 @@
 											"type": "string"
 										},
 										"model": {
-											"description": "Image or video: the model its calls will name; omit for Flowith's default.",
+											"description": "Image, video or audio model. Omit for automatic selection.",
 											"maxLength": 200,
 											"minLength": 1,
 											"type": "string"
@@ -7168,6 +7200,10 @@
 										},
 										"video": {
 											"description": "Audio: sound for a clip (generate_audio with video: lines, effects and music on its picture and timing), priced at the clip rate; durationSeconds is the clip's length.",
+											"type": "boolean"
+										},
+										"voices": {
+											"description": "Audio with reference voices uses Seed Audio.",
 											"type": "boolean"
 										}
 									},
@@ -11789,7 +11825,8 @@
 											"per": {
 												"enum": [
 													"image",
-													"second"
+													"second",
+													"generation"
 												],
 												"type": "string"
 											}

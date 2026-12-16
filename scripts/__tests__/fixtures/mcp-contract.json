@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "a1ea2a55202309e1b6d25f69a9f8114c0edf1968",
-	"sha256": "f9b31e5ee9014e8458a62c1ecd09af19b5e0a51a16454cc77faa1fe9553b2d5b",
+	"commit": "77fc21f68c2ff10d5320d7d60f9fe42977777ca8",
+	"sha256": "2efd4fb98079f7da9aff4511d9fab3609958076fdfc84716030da6b93e8c7c95",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -11834,6 +11834,52 @@
 										"required": [
 											"per",
 											"credits"
+										],
+										"type": "object"
+									},
+									{
+										"additionalProperties": false,
+										"properties": {
+											"credits": {
+												"type": "number"
+											},
+											"estimated": {
+												"const": true,
+												"type": "boolean"
+											},
+											"per": {
+												"const": "second",
+												"type": "string"
+											},
+											"rates": {
+												"items": {
+													"additionalProperties": false,
+													"properties": {
+														"credits": {
+															"type": "number"
+														},
+														"resolution": {
+															"type": "string"
+														},
+														"soundOff": {
+															"type": "number"
+														}
+													},
+													"required": [
+														"credits"
+													],
+													"type": "object"
+												},
+												"type": "array"
+											},
+											"resolution": {
+												"type": "string"
+											}
+										},
+										"required": [
+											"per",
+											"credits",
+											"rates"
 										],
 										"type": "object"
 									}

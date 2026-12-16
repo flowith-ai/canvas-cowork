@@ -49,7 +49,8 @@ bun run check          # types, lint and format, generated files, the built CLI,
   `scripts/__tests__/fixtures/mcp-contract.json` pins one copy. The stand-in server refuses any call its tool's pinned
   schema doesn't take, as the real one does, so a command whose calls drifted fails its test. When the tools change,
   `node scripts/mcp-contract.ts --pin next-gen` pins what next-gen serves, then `bun run test`; the `contract`
-  workflow compares the pin with next-gen every six hours (`--live`). Never edit the pin by hand: the check fails.
+  workflow runs when a deployment pushes an empty commit to `bot/contract-poke`. It checks out `main`, removes that
+  temporary branch and compares the pin with next-gen. Never edit the pin by hand: the check fails.
 - Comments say why, in full sentences. A comment that only restates the code is better left out.
 - A user-facing change gets a test: `scripts/__tests__/cli.test.ts` runs the real CLI against `fake-flowith.ts`.
 

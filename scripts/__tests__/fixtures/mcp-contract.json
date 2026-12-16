@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "77fc21f68c2ff10d5320d7d60f9fe42977777ca8",
-	"sha256": "2efd4fb98079f7da9aff4511d9fab3609958076fdfc84716030da6b93e8c7c95",
+	"commit": "22083a77a0e93941ae22cfa6e722bdd3ecf2f40a",
+	"sha256": "f09a22d7180c4aa70b564fbaf548f761d88f6081ec9b8cbf1b510a524cc23fb7",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -533,7 +533,7 @@
 								"type": "string"
 							},
 							"path": {
-								"description": "A file, or a folder with everything in it.",
+								"description": "A file, a folder with everything in it, or an empty card's ref (no version keeps that one).",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -6088,7 +6088,7 @@
 								"type": "string"
 							},
 							"path": {
-								"description": "A file, or a folder with everything in it.",
+								"description": "A file, a folder with everything in it, or an empty card's ref (no version keeps that one).",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -11137,6 +11137,17 @@
 							"canvasId": {
 								"description": "The canvas, from list_canvases or create_canvas.",
 								"type": "string"
+							},
+							"expectedFiles": {
+								"items": {
+									"maxLength": 100,
+									"minLength": 3,
+									"pattern": "^[\\p{L}\\p{N}][\\p{L}\\p{N} ._()-]*\\.[a-zA-Z0-9]{1,12}$",
+									"type": "string"
+								},
+								"maxItems": 8,
+								"minItems": 1,
+								"type": "array"
 							},
 							"maxCredits": {
 								"description": "For run, retry or continue: a lower cap of your own, e.g. to keep budget room for steps beside it. It is stopped there, never charged more.",

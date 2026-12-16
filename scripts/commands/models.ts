@@ -10,6 +10,7 @@ import { log, mode, out } from "../cli/output.ts";
 import { defaultModel, fetchCatalog, type Kind, modelLine, modelsOf } from "../lib/catalog.ts";
 import { CliError } from "../lib/http.ts";
 import { mcpUrlFor, siteUrl, workerFor } from "../lib/session.ts";
+import { ratesSaid, type SecondRates } from "../lib/video-cost.ts";
 import { hosted, messageOf, takes } from "./hosted.ts";
 
 const KINDS: Kind[] = ["image", "video", "text", "audio"];
@@ -26,7 +27,17 @@ export interface ListedModel {
 	default?: true;
 	price?:
 		| { per: "1k_tokens"; input: number; output: number; callAtMost?: number }
-		| { per: "image" | "second"; credits: number; estimated?: true };
+		| {
+				per: "image" | "second" | "generation";
+				credits: number;
+				estimated?: true;
+				/**
+				 * A video's: its rate at each resolution it offers (`credits` and `resolution`: the cheapest, what it
+				 * starts at). A server from before them gives `credits` alone, naming no resolution.
+				 */
+				resolution?: string;
+				rates?: SecondRates["rates"];
+		  };
 	payable: boolean | null;
 	reason?: string;
 	/**
@@ -47,12 +58,23 @@ interface ModelList {
 
 const round = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 100) / 100);
 
-const priceOf = (price: ListedModel["price"]) => {
+export const priceOf = (price: ListedModel["price"]) => {
 	if (!price) return "-";
 	if (price.per === "1k_tokens")
 		return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== undefined ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
-	return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
+	const about = price.estimated ? "~" : "";
+	// A video with several resolutions starts at its cheapest; every one is on the line below (ratesOf).
+	if (price.rates && price.rates.length > 1)
+		return `from ${about}${round(price.credits)} per second${price.resolution ? ` at ${price.resolution}` : ""}`;
+	if (price.rates?.length) return ratesSaid({ ...(price.estimated ? { estimated: true } : {}), rates: price.rates });
+	return `${about}${round(price.credits)} per ${price.per}`;
 };
+
+/** A video's rate at each resolution, when it has several: the line under its row. */
+export const ratesOf = (price: ListedModel["price"]) =>
+	price && price.per !== "1k_tokens" && price.rates && price.rates.length > 1
+		? ratesSaid({ ...(price.estimated ? { estimated: true } : {}), rates: price.rates })
+		: "";
 
 /**
  * What an image model offers besides words (list_models' params, shared or in any mode), in a few words: an SVG, a
@@ -143,8 +165,9 @@ function printListed(list: ModelList, kind: Kind | undefined) {
 		console.log(`\n${k.toUpperCase()}`);
 		for (const m of models) {
 			const offers = offersOf(m);
+			const rates = ratesOf(m.price);
 			console.log(
-				`  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${offers ? `\n  ${"".padEnd(30)} offers: ${offers}` : ""}`,
+				`  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${rates ? `\n  ${"".padEnd(30)} rates: ${rates}` : ""}${offers ? `\n  ${"".padEnd(30)} offers: ${offers}` : ""}`,
 			);
 		}
 	}

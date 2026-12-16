@@ -63,7 +63,33 @@ export async function videoPrice(
 	return Math.ceil(credits * 100) / 100;
 }
 
-/** A model's price for 5 s as the catalogue lists it, for `models` (the size it is quoted at, when it has one). */
+/**
+ * A video's credits a second at each resolution it offers, as the catalogue (creditsPerSecond) and list_models (price
+ * rates) give them: the route's quote at each, so they agree with `video … --dry-run`. `estimated`: settled on the tokens
+ * it uses (Seedance 2.0).
+ */
+export interface SecondRates {
+	estimated?: true;
+	rates: Array<{ resolution?: string; credits: number; soundOff?: number }>;
+}
+
+const creditsSaid = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 100) / 100);
+
+/** Each resolution's rate in a line: "480p ~68 · 720p ~146 per second", "400 per second (200 sound off)". */
+export function ratesSaid({ estimated, rates }: SecondRates): string {
+	const about = estimated ? "~" : "";
+	const each = rates.map((r) => `${r.resolution ? `${r.resolution} ` : ""}${about}${creditsSaid(r.credits)}`);
+	const silent = (r: SecondRates["rates"][number]) =>
+		r.soundOff === undefined ? "" : ` (${about}${creditsSaid(r.soundOff)} sound off)`;
+	// One rate reads "400 per second (200 sound off)"; several, "480p ~68 · 720p ~146 per second".
+	if (rates.length === 1 && rates[0]) return `${each[0]} per second${silent(rates[0])}`;
+	return `${rates.map((r, i) => `${each[i]}${silent(r)}`).join(" · ")} per second`;
+}
+
+/**
+ * A model's price for 5 s as a catalogue from before creditsPerSecond lists it, for `models` (the size it is quoted at,
+ * when it has one).
+ */
 export function listPrice(m: Model): { credits: number; at?: string } | undefined {
 	if (m.estimatedPricePer5s) return { credits: Math.ceil(m.estimatedPricePer5s), at: "480p" };
 	const res = m.supportedResolutions?.includes("720p") ? "720p" : m.supportedResolutions?.[0];

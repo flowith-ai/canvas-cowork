@@ -10,7 +10,7 @@ import { home } from "./session.ts";
 
 export type Kind = "text" | "image" | "video" | "audio";
 
-import { listPrice } from "./video-cost.ts";
+import { listPrice, ratesSaid, type SecondRates } from "./video-cost.ts";
 
 export interface Model {
 	media?: string;
@@ -46,6 +46,11 @@ export interface Model {
 	estimatedReferencePrices?: number[];
 	/** Token-billed pictures: the price of one 1024×1024 picture at each quality. */
 	estimatedBreakdown?: Array<{ quality: string; price: number }>;
+	/**
+	 * A video's price as every list shows it (flo-workers creditsPerSecond): credits a second at each resolution it
+	 * offers, as /video/price quotes them; one rate with no resolution where it offers no choice.
+	 */
+	creditsPerSecond?: SecondRates;
 	estimatedPricePer5s?: number;
 	pricePerSecond?: { audioOff?: number; audioOn?: number };
 	pricePerSecondByResolution?: Record<string, { audioOff?: number; audioOn?: number }>;
@@ -243,9 +248,13 @@ export function modelLine(id: string, m: Model): string {
 		const l = m.referenceAssetLimits;
 		if (l) flags.push(`refs ${l.image} img/${l.video} video/${l.audio} audio`);
 		if (m.supportsDraft) flags.push("draft");
-		// The listed price (the size it is quoted at); `video … --dry-run` asks the worker for a request's own.
-		const p = listPrice(m);
-		if (p) flags.push(`~${p.credits} cr/5s${p.at ? ` ${p.at}` : ""}`);
+		// The listed price at each resolution; `video … --dry-run` asks the worker for a request's own. A worker from
+		// before creditsPerSecond: its price for 5 s at the size it is quoted at.
+		if (m.creditsPerSecond?.rates.length) flags.push(ratesSaid(m.creditsPerSecond));
+		else {
+			const p = listPrice(m);
+			if (p) flags.push(`~${p.credits} cr/5s${p.at ? ` ${p.at}` : ""}`);
+		}
 	} else if (m.media === "tool") {
 		if (m.audioPricing)
 			flags.push(`${m.audioPricing.credits} cr/${m.audioPricing.per === "1k_chars" ? "1k chars" : "song"}`);

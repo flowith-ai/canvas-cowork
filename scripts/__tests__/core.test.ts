@@ -300,11 +300,43 @@ describe("layout helpers", () => {
 
 describe("listed clip prices (`models`)", () => {
 	const { catalog } = require("./fake-flowith.ts") as typeof import("./fake-flowith.ts");
-	const { listPrice } = require("../lib/video-cost.ts") as typeof import("../lib/video-cost.ts");
-	test("say the size they are quoted at; a request's own price comes from the worker", () => {
+	const { listPrice, ratesSaid } = require("../lib/video-cost.ts") as typeof import("../lib/video-cost.ts");
+	const { modelLine } = require("../lib/catalog.ts") as typeof import("../lib/catalog.ts");
+	const { priceOf, ratesOf } = require("../commands/models.ts") as typeof import("../commands/models.ts");
+	test("a catalogue from before creditsPerSecond: the size they are quoted at; a request's own price comes from the worker", () => {
 		expect(listPrice(catalog["seedance-2.5"] as never)).toEqual({ credits: 622, at: "480p" });
 		expect(listPrice(catalog["kling-video/v4"] as never)).toEqual({ credits: 1021, at: "720p" });
 		expect(listPrice(catalog["muse-video"] as never)).toEqual({ credits: 15 });
+	});
+	// 12-16: `models video` said Seedance 2.0 Fast was "70 per second"; /video/price quoted 1,022 for 7 s at 720p.
+	const fast = {
+		estimated: true as const,
+		rates: [
+			{ resolution: "480p", credits: 68.059 },
+			{ resolution: "720p", credits: 146.362 },
+		],
+	};
+	test("each resolution's rate, as the catalogue's creditsPerSecond gives them", () => {
+		expect(ratesSaid(fast)).toBe("480p ~68 · 720p ~146 per second");
+		expect(ratesSaid({ rates: [{ credits: 400, soundOff: 200 }] })).toBe("400 per second (200 sound off)");
+		const line = modelLine("seedance-2.0-fast", {
+			media: "video",
+			supportedResolutions: ["480p", "720p"],
+			creditsPerSecond: fast,
+		});
+		expect(line).toContain("480p ~68 · 720p ~146 per second");
+		expect(line).not.toContain("cr/5s");
+	});
+	test("signed in: list_models' video price starts at its cheapest resolution, every one on the line below", () => {
+		const price = { per: "second" as const, credits: 68.059, resolution: "480p", ...fast };
+		expect(priceOf(price)).toBe("from ~68 per second at 480p");
+		expect(ratesOf(price)).toBe("480p ~68 · 720p ~146 per second");
+		expect(priceOf({ per: "second", credits: 400, rates: [{ credits: 400, soundOff: 200 }] })).toBe(
+			"400 per second (200 sound off)",
+		);
+		expect(ratesOf({ per: "second", credits: 400, rates: [{ credits: 400, soundOff: 200 }] })).toBe("");
+		// A server from before rates: its one rate, as before.
+		expect(priceOf({ per: "second", credits: 70, estimated: true })).toBe("~70 per second");
 	});
 });
 

@@ -1779,6 +1779,14 @@ async function videoPrice(api, convId, body, sources) {
   }
   return Math.ceil(credits * 100) / 100;
 }
+var creditsSaid = (n) => n >= 10 ? Math.round(n) : Math.round(n * 100) / 100;
+function ratesSaid({ estimated, rates }) {
+  const about = estimated ? "~" : "";
+  const each = rates.map((r) => `${r.resolution ? `${r.resolution} ` : ""}${about}${creditsSaid(r.credits)}`);
+  const silent = (r) => r.soundOff === void 0 ? "" : ` (${about}${creditsSaid(r.soundOff)} sound off)`;
+  if (rates.length === 1 && rates[0]) return `${each[0]} per second${silent(rates[0])}`;
+  return `${rates.map((r, i) => `${each[i]}${silent(r)}`).join(" · ")} per second`;
+}
 function listPrice(m) {
   if (m.estimatedPricePer5s) return { credits: Math.ceil(m.estimatedPricePer5s), at: "480p" };
   const res = m.supportedResolutions?.includes("720p") ? "720p" : m.supportedResolutions?.[0];
@@ -1924,8 +1932,11 @@ function modelLine(id, m) {
     const l = m.referenceAssetLimits;
     if (l) flags2.push(`refs ${l.image} img/${l.video} video/${l.audio} audio`);
     if (m.supportsDraft) flags2.push("draft");
-    const p = listPrice(m);
-    if (p) flags2.push(`~${p.credits} cr/5s${p.at ? ` ${p.at}` : ""}`);
+    if (m.creditsPerSecond?.rates.length) flags2.push(ratesSaid(m.creditsPerSecond));
+    else {
+      const p = listPrice(m);
+      if (p) flags2.push(`~${p.credits} cr/5s${p.at ? ` ${p.at}` : ""}`);
+    }
   } else if (m.media === "tool") {
     if (m.audioPricing)
       flags2.push(`${m.audioPricing.credits} cr/${m.audioPricing.per === "1k_chars" ? "1k chars" : "song"}`);
@@ -4357,8 +4368,13 @@ var priceOf = (price) => {
   if (!price) return "-";
   if (price.per === "1k_tokens")
     return `${round(price.input)}/${round(price.output)} per 1k in/out${price.callAtMost !== void 0 ? `, ≤ ${Math.ceil(price.callAtMost)} a call` : ""}`;
-  return `${price.estimated ? "~" : ""}${round(price.credits)} per ${price.per}`;
+  const about = price.estimated ? "~" : "";
+  if (price.rates && price.rates.length > 1)
+    return `from ${about}${round(price.credits)} per second${price.resolution ? ` at ${price.resolution}` : ""}`;
+  if (price.rates?.length) return ratesSaid({ ...price.estimated ? { estimated: true } : {}, rates: price.rates });
+  return `${about}${round(price.credits)} per ${price.per}`;
 };
+var ratesOf = (price) => price && price.per !== "1k_tokens" && price.rates && price.rates.length > 1 ? ratesSaid({ ...price.estimated ? { estimated: true } : {}, rates: price.rates }) : "";
 function offersOf(m) {
   const all = [m.params ?? {}, ...Object.values(m.params?.byMode ?? {})];
   const list = (key) => all.flatMap((p) => Array.isArray(p[key]) ? p[key] : []);
@@ -4436,8 +4452,10 @@ function printListed(list, kind) {
 ${k.toUpperCase()}`);
     for (const m of models) {
       const offers = offersOf(m);
+      const rates = ratesOf(m.price);
       console.log(
-        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${offers ? `
+        `  ${m.id.padEnd(30)} ${m.name.padEnd(24)} ${(m.tier ?? "").padEnd(8)} ${priceOf(m.price).padEnd(34)} ${verdictOf(m)}${m.default ? "  (default)" : ""}${rates ? `
+  ${"".padEnd(30)} rates: ${rates}` : ""}${offers ? `
   ${"".padEnd(30)} offers: ${offers}` : ""}`
       );
     }

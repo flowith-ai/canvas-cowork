@@ -308,7 +308,7 @@ describe("listed clip prices (`models`)", () => {
 		expect(listPrice(catalog["kling-video/v4"] as never)).toEqual({ credits: 1021, at: "720p" });
 		expect(listPrice(catalog["muse-video"] as never)).toEqual({ credits: 15 });
 	});
-	// qi Qi 12-16: `models video` said Seedance 2.0 Fast was "70 per second"; /video/price quoted 1,022 for 7 s at 720p.
+	// 12-16: `models video` said Seedance 2.0 Fast was "70 per second"; /video/price quoted 1,022 for 7 s at 720p.
 	const fast = {
 		estimated: true as const,
 		rates: [

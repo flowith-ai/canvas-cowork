@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.5.12 — 2026-12-17
+
+New cards take the name the canvas folder gives them. `note`, `copy` and `add`, and the files `--ref` and `--pdf` upload, used to pick a free name from what they had just read, so of several cards made at the same moment under one name, all but one were refused. Each is now written with `free`: the folder names it as it writes it, its own name or the next free one there (`Brief (2).md`), and answers with the name it took. `note`, `copy` and `add` print that `path` and the new card's `card`, where they printed `ref`. Needs Flowith's Agent at creater-agent 80c9e711 or later (`write` with `free`), which next-gen and flowith.io serve.
+
 ## 2.5.11 — 2026-12-17
 
 Flowith's MCP contract changed (creater-agent 9c3af012, sha256 9fd099a644a4…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.

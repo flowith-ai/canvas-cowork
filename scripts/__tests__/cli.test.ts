@@ -443,6 +443,21 @@ describe("seeing and keeping a canvas in order: the canvas folder's tools, by pa
 		expect(callsOf(f, "move").at(-1)).toEqual({ canvasId: CONV, from: ["Group/Cat.png", "Group/Done.png"], to: "/" });
 	});
 
+	test('a title with "/" in it is refused before anything is sent, saying how to put the card in a group (qi Qi, 12-17)', async () => {
+		const f = fake({ cardFolder: true });
+		const r = await f.run("rename", "Cat", "Board/Cat.png");
+		expect(r.json.error).toBe("INVALID_PARAM");
+		expect(r.json.message).toBe(
+			'A title can\'t hold "/": it separates folders, so "Board/Cat.png" reads as a path. To put Cat in a group: group "Cat" --name "Board". For a slash in the title itself, write "／".',
+		);
+		expect((await f.run("rename", "Cat", "A/B/Cat")).json.message).toContain('group "Cat" --name "<group>"');
+		expect(callsOf(f, "move")).toEqual([]);
+		// A canvas's title is no path: it may hold one.
+		const newer = fake({ cardFolder: true, mcpNewer: true });
+		await newer.run("rename", "canvas", "Before/After");
+		expect(callsOf(newer, "rename_canvas")).toEqual([{ canvasId: CONV, title: "Before/After" }]);
+	});
+
 	test("rename canvas is rename_canvas where the server has it, else the canvas's own title as before", async () => {
 		const older = fake({ cardFolder: true });
 		const r = await older.run("rename", "canvas", "Rainy Café");

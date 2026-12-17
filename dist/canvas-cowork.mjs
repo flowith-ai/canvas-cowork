@@ -4883,9 +4883,18 @@ async function cmdUngroup(a) {
     });
   });
 }
+function slashInTitle(ref, title) {
+  const group = title.slice(0, title.lastIndexOf("/")).trim();
+  const into = `group "${ref}" --name "${group && !group.includes("/") ? group : "<group>"}"`;
+  return new CliError(
+    `A title can't hold "/": it separates folders, so "${title}" reads as a path. To put ${ref} in a group: ${into}. For a slash in the title itself, write "／".`,
+    "INVALID_PARAM"
+  );
+}
 async function cmdRename(a) {
   const title = a.pos.slice(1).join(" ").trim();
   if (!a.pos[0] || !title) throw new CliError('rename <card|group|canvas> "new title"', "INVALID_PARAM");
+  if (a.pos[0] !== "canvas" && title.includes("/")) throw slashInTitle(a.pos[0], title);
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a);
     if (a.pos[0] === "canvas") {

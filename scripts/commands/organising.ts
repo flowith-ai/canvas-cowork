@@ -194,10 +194,25 @@ export async function cmdUngroup(a: Args) {
 	});
 }
 
+/**
+ * A title with "/" in it, refused: "/" separates folders, so it reads as a path, and a card renamed to one stayed where it
+ * was under a name with "／" in it (12-17: `rename "Shot 4.mp4" "Stage 3 · shots/Shot 4.mp4"` meant the group).
+ * What to run instead is said, never guessed.
+ */
+function slashInTitle(ref: string, title: string): CliError {
+	const group = title.slice(0, title.lastIndexOf("/")).trim();
+	const into = `group "${ref}" --name "${group && !group.includes("/") ? group : "<group>"}"`;
+	return new CliError(
+		`A title can't hold "/": it separates folders, so "${title}" reads as a path. To put ${ref} in a group: ${into}. For a slash in the title itself, write "／".`,
+		"INVALID_PARAM",
+	);
+}
+
 /** `rename <card|group> "title"` (move: the same card, a new name), or `rename canvas "title"` (rename_canvas). */
 export async function cmdRename(a: Args) {
 	const title = a.pos.slice(1).join(" ").trim();
 	if (!a.pos[0] || !title) throw new CliError('rename <card|group|canvas> "new title"', "INVALID_PARAM");
+	if (a.pos[0] !== "canvas" && title.includes("/")) throw slashInTitle(a.pos[0], title);
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a);
 		if (a.pos[0] === "canvas") {

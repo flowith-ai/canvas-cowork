@@ -80,6 +80,10 @@ A making command prints `{canvas, url, tool, cards: […]}`, each entry the tool
 made nothing: `needs_budget` (a price to agree to), `needs_top_up`, `needs_canvas`, `failed`, or a
 refusal (`status: "refused"` with the tool's message).
 
+`note`, `copy` and `add` print each new card's `path` and `card`. The folder names it: its own name, or the
+next free one there (`Brief (2).md`) when a card has that name, even one made at the same moment. Use the
+`path` it prints.
+
 ## CLI specifics of the rules
 
 - **Pin the canvas**: for a multi-step task, pass `--canvas <url>` on each command, so another agent

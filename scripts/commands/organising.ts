@@ -10,7 +10,7 @@ import { type Args, flag, num } from "../cli/args.ts";
 import { log, mode, out } from "../cli/output.ts";
 import { readCanvas } from "../lib/desk.ts";
 import { CliError, rest } from "../lib/http.ts";
-import { freeName, moveInto, nameFromTitle, nameOf, renamed } from "../lib/folder-cards.ts";
+import { moveInto, nameFromTitle, nameOf, renamed } from "../lib/folder-cards.ts";
 import {
 	addFile,
 	type Canvas,
@@ -22,6 +22,7 @@ import {
 	stopped,
 	takes,
 	titleFrom,
+	type Written,
 } from "./hosted.ts";
 import { cardIds, layoutScript, LAYOUTS } from "./on-canvas.ts";
 
@@ -44,54 +45,47 @@ async function dirOf(a: Args, c: Canvas) {
 	return flag(a, "group") ? nameFromTitle(flag(a, "group")!) : "";
 }
 
-/** `add <file|url…>`: pictures, clips and sounds from here or the web put on the canvas (write: upload, or url). */
+/**
+ * `add <file|url…>`: pictures, clips and sounds from here or the web put on the canvas (write: upload, or url), each at
+ * the path the folder gave it, with its card.
+ */
 export async function cmdAdd(a: Args) {
 	if (!a.pos.length) throw new CliError("add <file|url> […]", "INVALID_PARAM");
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a, "Imports");
 		const dir = await dirOf(a, c);
 		const title = a.pos.length === 1 ? flag(a, "title") : undefined;
-		const paths: string[] = [];
-		for (const input of a.pos) paths.push(await addFile(c, input, dir, title ? nameFromTitle(title) : undefined));
+		const added: Written[] = [];
+		for (const input of a.pos) added.push(await addFile(c, input, dir, title ? nameFromTitle(title) : undefined));
 		if (mode.dryRun)
 			return dryRun(
 				c,
-				paths.map((path, i) => ({
+				added.map(({ path }, i) => ({
 					tool: "write",
-					args: { path, [/^https?:/i.test(a.pos[i]!) ? "url" : "upload"]: a.pos[i] },
+					args: { path, free: true, [/^https?:/i.test(a.pos[i]!) ? "url" : "upload"]: a.pos[i] },
 				})),
 			);
-		const now = await c.now(true);
-		out({
-			canvas: c.id,
-			url: c.url,
-			added: paths.map((path) => ({
-				path,
-				ref: now.files.find((file) => file.path === path)?.id?.slice(0, 8) ?? null,
-			})),
-		});
+		out({ canvas: c.id, url: c.url, added });
 	});
 }
 
-/** `note "text"`: a text card holding these words (write: a new .md file), in --into's group. */
+/**
+ * `note "text"`: a text card holding these words (write: a new .md file), in --into's group: named by its title, or
+ * the next free name there the folder gives (`free`), so notes made at once never take one name.
+ */
 export async function cmdNote(a: Args) {
 	const text = a.pos.join(" ").trim() || (flag(a, "file") ? readFileSync(flag(a, "file")!, "utf8") : "");
 	if (!text.trim()) throw new CliError('note "text" (or --file notes.md)', "INVALID_PARAM");
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a, titleFrom(text, 24));
 		const dir = await dirOf(a, c);
-		const path = freeName(await c.now(), dir, `${nameFromTitle(flag(a, "title") ?? titleFrom(text))}.md`);
-		const args = { path, content: text, expect: "none" };
+		const args = {
+			path: inDir(dir, `${nameFromTitle(flag(a, "title") ?? titleFrom(text))}.md`),
+			content: text,
+			free: true,
+		};
 		if (mode.dryRun) return dryRun(c, [{ tool: "write", args: { ...args, content: `${text.slice(0, 200)}…` } }]);
-		const answer = await h.call("write", { canvasId: c.id, ...args });
-		const now = await c.now(true);
-		report(answer, {
-			canvas: c.id,
-			url: c.url,
-			tool: "write",
-			path,
-			ref: now.files.find((f) => f.path === path)?.id?.slice(0, 8) ?? null,
-		});
+		report(await h.call("write", { canvasId: c.id, ...args }), { canvas: c.id, url: c.url, tool: "write" });
 	});
 }
 
@@ -269,18 +263,16 @@ export async function cmdLink(a: Args, remove: boolean) {
 	});
 }
 
-/** `copy <card>`: a copy of the card beside it (write: from). */
+/** `copy <card>`: a copy of the card beside it (write: from), under the next free name there the folder gives. */
 export async function cmdCopy(a: Args) {
 	if (!a.pos[0]) throw new CliError("copy <card>", "INVALID_PARAM");
 	await hosted(a, async (h) => {
 		const c = await canvasFor(h, a);
 		const from = await c.path(a.pos[0]!);
-		const path = freeName(await c.now(), parentOf(from), nameOf(from));
-		report(await h.call("write", { canvasId: c.id, path, from, expect: "none" }), {
+		report(await h.call("write", { canvasId: c.id, path: from, from, free: true }), {
 			canvas: c.id,
 			url: c.url,
 			tool: "write",
-			path,
 			from,
 		});
 	});

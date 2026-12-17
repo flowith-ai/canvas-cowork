@@ -12,7 +12,7 @@ import { canvasOf, context, type Ctx } from "../cli/context.ts";
 import { agentName, log, mode, out } from "../cli/output.ts";
 import { canvasUrl } from "../lib/desk.ts";
 import { folderAgent, putFile } from "../lib/folder.ts";
-import { type FolderNow, folderNow, freeName, pathOf } from "../lib/folder-cards.ts";
+import { type FolderNow, folderNow, nameFromTitle, pathOf } from "../lib/folder-cards.ts";
 import { CliError, guardWrite } from "../lib/http.ts";
 import { type McpCallResult, McpClient, type McpTool } from "../lib/mcp.ts";
 import { isUrl, mimeOf } from "../lib/media.ts";
@@ -289,23 +289,46 @@ export function titleFrom(text: string, max = 40): string {
 const MEDIA_EXT = /\.(png|jpe?g|webp|gif|avif|heic|bmp|mp4|mov|webm|m4v|mp3|wav|m4a|aac|flac|ogg)$/i;
 const extOf = (name: string) => name.slice(name.lastIndexOf("."));
 
+/** A new file's path as asked: its name in `dir` (a group's folder, "" the top), made a name the folder takes. */
+const askedIn = (dir: string, name: string) => {
+	const own = nameFromTitle(name);
+	return dir ? `${dir}/${own}` : own;
+};
+
+/** A new card's file (write with `free`): the path the canvas folder gave it and its card's ref. */
+export interface Written {
+	path: string;
+	card: string | null;
+}
+
 /**
- * A picture, clip or sound from this computer or the web put on the canvas as a card (write's upload, or its url): its
- * path. In `dir` (a group's folder), under a free name, never over another card.
+ * The file a write with `free` made: where the folder put it (its name, or the next free " (2)" there, given as the
+ * folder commits, so two at once never take one name) and its card's ref.
  */
-export async function addFile(c: Canvas, input: string, dir = "", title?: string): Promise<string> {
+export function writtenOf(answer: Answer, what: string): Written {
+	const written = answer.answer as { path?: unknown; card?: unknown } | null;
+	if (answer.isError || typeof written?.path !== "string")
+		throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${what}.`, "ERROR");
+	return { path: written.path, card: typeof written.card === "string" ? written.card : null };
+}
+
+/**
+ * A picture, clip or sound from this computer or the web put on the canvas as a card (write's upload, or its url). In
+ * `dir` (a group's folder), its name left to the folder (`free`): its own, or the next free one there, never over
+ * another card.
+ */
+export async function addFile(c: Canvas, input: string, dir = "", title?: string): Promise<Written> {
 	const now = await c.now();
 	if (isUrl(input)) {
 		const own = decodeURIComponent(input.split(/[?#]/)[0]!.split("/").pop() || "");
 		if (!MEDIA_EXT.test(own))
 			throw new CliError(`${input}: name a picture, clip or sound by its file (…png, …mp4, …mp3).`, "INVALID_PARAM");
-		const path = freeName(now, dir, title ? `${title}${extOf(own)}` : own);
-		if (mode.dryRun) return path;
-		const answer = await c.h.call("write", { canvasId: c.id, path, url: input, expect: "none" });
-		if (answer.isError) throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${input}.`, "ERROR");
-		now.files.push({ path, hash: "", size: 0 });
-		log(`Added ${path}`);
-		return path;
+		const path = askedIn(dir, title ? `${title}${extOf(own)}` : own);
+		if (mode.dryRun) return { path, card: null };
+		const written = writtenOf(await c.h.call("write", { canvasId: c.id, path, url: input, free: true }), input);
+		now.files.push({ path: written.path, hash: "", size: 0 });
+		log(`Added ${written.path}`);
+		return written;
 	}
 	const file = resolve(input);
 	let size: number;
@@ -316,8 +339,8 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 	}
 	const own = basename(file);
 	if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
-	const path = freeName(now, dir, title ? `${title}${extOf(own)}` : own);
-	if (mode.dryRun) return path;
+	const path = askedIn(dir, title ? `${title}${extOf(own)}` : own);
+	if (mode.dryRun) return { path, card: null };
 	// Its sha256 said, the upload is signed with it: R2 checks the bytes as they arrive and keeps it, and the canvas
 	// folder takes it from there instead of reading the file again to hash it (creater-agent#591, flo-workers#1069).
 	const bytes = readFileSync(file);
@@ -325,6 +348,7 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 	const asked = await c.h.call("write", {
 		canvasId: c.id,
 		path,
+		free: true,
 		upload: { fileName: own, contentType: mimeOf(own), sizeBytes: bytes.byteLength, sha256 },
 	});
 	const ticket = asked.answer as { uploadId?: string; uploadUrl?: string; headers?: Record<string, string> } | null;
@@ -340,11 +364,13 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 		throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");
 	});
 	if (!put.ok) throw new CliError(`The upload of ${own} was refused (HTTP ${put.status}).`, "NETWORK");
-	const made = await c.h.call("write", { canvasId: c.id, path, uploadId: ticket.uploadId });
-	if (made.isError) throw new CliError(messageOf(made.answer) ?? `Couldn't add ${own}.`, "ERROR");
-	now.files.push({ path, hash: "", size });
-	log(`Added ${path}`);
-	return path;
+	const written = writtenOf(
+		await c.h.call("write", { canvasId: c.id, path, free: true, uploadId: ticket.uploadId }),
+		own,
+	);
+	now.files.push({ path: written.path, hash: "", size });
+	log(`Added ${written.path}`);
+	return written;
 }
 
 const isFile = (input: string) => {
@@ -357,15 +383,16 @@ const isFile = (input: string) => {
 
 /**
  * A file in the canvas folder a tool reads (a PDF as context): a file on this computer is put in the folder first, at
- * its own name (a free one), as `sync` would hand it back; anything else is a path or card already there.
+ * its own name or the next free one the folder gives, as `sync` would hand it back; anything else is a path or card
+ * already there.
  */
 export async function folderFileOf(c: Canvas, input: string, agent: string): Promise<string> {
 	if (!isFile(input)) return c.path(input);
 	const file = resolve(input);
-	const path = freeName(await c.now(), "", basename(file));
-	if (mode.dryRun) return path;
+	const asked = askedIn("", basename(file));
+	if (mode.dryRun) return asked;
 	log(`Putting ${basename(file)} in the canvas folder…`);
-	await putFile(c.h.ctx.api, c.id, path, new Uint8Array(readFileSync(file)), {
+	const { path } = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync(file)), {
 		agent: folderAgent(agent === "other" ? "local" : agent),
 		message: `${basename(file)}, for a tool to read`,
 	});
@@ -378,7 +405,7 @@ export async function cardsOf(c: Canvas, inputs: string[]): Promise<string[]> {
 	const paths: string[] = [];
 	for (const input of inputs)
 		paths.push(
-			isUrl(input) || (MEDIA_EXT.test(input) && isFile(input)) ? await addFile(c, input) : await c.path(input),
+			isUrl(input) || (MEDIA_EXT.test(input) && isFile(input)) ? (await addFile(c, input)).path : await c.path(input),
 		);
 	return paths;
 }

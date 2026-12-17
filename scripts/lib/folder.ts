@@ -631,9 +631,10 @@ export async function push(
 }
 
 /**
- * One file from this computer put in the canvas folder at `path` (a free one: refused if something is there), as a
- * `sync` round hands one back: its bytes stored, then one commit on the folder's latest version. For files the hosted
- * `write { upload }` doesn't take (a PDF a tool reads from the folder); the folder's version it made.
+ * One file from this computer put in the canvas folder as a new file, as a `sync` round hands one back: its bytes
+ * stored, then one commit on the folder's latest version, its name left to the folder (`free`: `path`'s own name, or
+ * the next free " (2)" there, given as it commits). For files the hosted `write { upload }` doesn't take (a PDF a tool
+ * reads from the folder); the version it made and the path the folder gave it.
  */
 export async function putFile(
 	api: Api,
@@ -641,21 +642,25 @@ export async function putFile(
 	path: string,
 	bytes: Uint8Array,
 	opts: { agent: string; message?: string },
-): Promise<number | null> {
+): Promise<{ seq: number | null; path: string }> {
 	const hash = sha256(bytes);
 	await worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 300_000 });
 	const head = await folderHead(api, canvasId);
-	const answer = await worker<{ seq: number | null }>(api, `${base(canvasId)}/commit`, {
-		json: {
-			base: head?.seq ?? null,
-			agent: opts.agent,
-			...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
-			clash: "refuse",
-			changes: [{ path, hash, size: bytes.byteLength }],
+	const answer = await worker<{ seq: number | null; named?: Array<{ asked: string; path: string }> }>(
+		api,
+		`${base(canvasId)}/commit`,
+		{
+			json: {
+				base: head?.seq ?? null,
+				agent: opts.agent,
+				...(opts.message ? { message: opts.message.slice(0, 2_000) } : {}),
+				clash: "refuse",
+				changes: [{ path, hash, size: bytes.byteLength, free: true }],
+			},
+			timeoutMs: 120_000,
 		},
-		timeoutMs: 120_000,
-	});
-	return answer.seq ?? null;
+	);
+	return { seq: answer.seq ?? null, path: answer.named?.find((named) => named.asked === path)?.path ?? path };
 }
 
 /** The agent name the folder takes (`^[a-z0-9][a-z0-9-]{0,39}$`): what this computer's agent is called, made to fit. */

@@ -804,6 +804,12 @@ export function fakeFlowith(opts: FakeOptions = {}) {
 				note: "payable is the verdict a call of the model gets now (stand-in).",
 			};
 		if (name === "list" || name === "read") return `${name} of ${args.path ?? "the canvas"} (stand-in)`;
+		if (name === "write" && args.free) {
+			// A new file under the name the folder gives: its own, or (a copy beside the file it copies) " (2)".
+			const dot = args.path.lastIndexOf(".");
+			const path = args.from === args.path ? `${args.path.slice(0, dot)} (2)${args.path.slice(dot)}` : args.path;
+			return { path, card: "a7000000", wrote: `Wrote ${path} (stand-in).` };
+		}
 		return { status: "done", tool: name, arguments: args };
 	};
 	let mcpExpired = opts.mcpExpired ?? 0;

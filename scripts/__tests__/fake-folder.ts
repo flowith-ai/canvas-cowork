@@ -25,8 +25,8 @@ interface Version {
 	createdAt: string;
 }
 type Change =
-	| { path: string; hash: string; size: number; expect?: string | null }
-	| { path: string; delete: true; expect?: string | null };
+	| { path: string; hash: string; size: number; expect?: string | null; free?: boolean }
+	| { path: string; delete: true; expect?: string | null; free?: boolean };
 
 /** A card as a file of the folder. */
 export interface CardFile {
@@ -347,6 +347,30 @@ export function fakeFolder(cards?: Cards) {
 			if (input.base !== null && !at(input.base))
 				return Response.json({ error: `Version ${input.base} isn't in this folder.` }, { status: 400 });
 			const before = head();
+			// A new file with `free` (flo-workers store.ts): its own name, or the first free " (2)"… there (names compared
+			// without case, a folder of that name taking it too), given against the head as it lands; the answer says which.
+			const named: Array<{ asked: string; path: string }> = [];
+			const paths = [...(before?.files.keys() ?? [])].map((path) => path.toLowerCase());
+			const taken = (path: string) =>
+				paths.some((at) => at === path.toLowerCase() || at.startsWith(`${path.toLowerCase()}/`));
+			for (const change of input.changes) {
+				if (!change.free) continue;
+				if ("delete" in change || typeof change.expect === "string")
+					return Response.json(
+						{ error: "free makes a new file: nothing there to expect.", path: change.path },
+						{ status: 400 },
+					);
+				const slash = change.path.lastIndexOf("/") + 1;
+				const name = change.path.slice(slash);
+				const dot = name.lastIndexOf(".");
+				const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+				let path = change.path;
+				for (let n = 2; taken(path); n++) path = `${change.path.slice(0, slash)}${stem} (${n})${ext}`;
+				named.push({ asked: change.path, path });
+				paths.push(path.toLowerCase());
+				Object.assign(change, { path, expect: null, free: undefined });
+			}
+			const answering = <T extends object>(answer: T) => (named.length ? { ...answer, named } : answer);
 			for (const change of input.changes) {
 				if (change.expect === undefined) continue;
 				const current = before?.files.get(change.path)?.hash ?? null;
@@ -355,7 +379,7 @@ export function fakeFolder(cards?: Cards) {
 			}
 			const answer = commit(input);
 			if ("clashes" in answer) return Response.json({ error: "clash", clashes: answer.clashes }, { status: 409 });
-			if (!cards || answer.unchanged) return Response.json(answer);
+			if (!cards || answer.unchanged) return Response.json(answering(answer));
 			// The cards take the commit; the version is then the cards as they are, with their ids.
 			cards.apply(cardOps(before, input.changes), input.agent ?? null);
 			const made = head()!;
@@ -365,7 +389,7 @@ export function fakeFolder(cards?: Cards) {
 					"hash" in change && made.ids.has(change.path) ? [[change.path, made.ids.get(change.path)!]] : [],
 				),
 			);
-			return Response.json({ ...answer, ids });
+			return Response.json(answering({ ...answer, ids }));
 		}
 		return Response.json({ error: "not_found" }, { status: 404 });
 	}

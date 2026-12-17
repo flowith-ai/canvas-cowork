@@ -79,7 +79,7 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 		]);
 	});
 
-	test("image with --ref is edit_image from those cards; a local file is put on the canvas first; --transparent has no background", async () => {
+	test("image with --ref is edit_image from those cards; a local file is put on the canvas first, at the path the folder gives; --transparent has no background", async () => {
 		const f = fake({
 			cardFolder: true,
 			mcpCall: (name, args) =>
@@ -89,7 +89,10 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 							uploadUrl: `${f.origin}/canvas-folder/${CONV}/blobs/${createHash("sha256").update(png).digest("hex")}`,
 							headers: { "Content-Type": "image/png" },
 						})
-					: undefined,
+					: // A sketch.png is there already: the folder gives the next free name, and the edit reads that file.
+						name === "write" && args.uploadId
+						? answer({ path: "sketch (2).png", card: "a8000000", wrote: "Wrote sketch (2).png (8 B, picture)." })
+						: undefined,
 		});
 		const png = Buffer.from("89504e470d0a1a0a", "hex");
 		const file = join(f.home, "sketch.png");
@@ -111,6 +114,7 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 			{
 				canvasId: CONV,
 				path: "sketch.png",
+				free: true,
 				upload: {
 					fileName: "sketch.png",
 					contentType: "image/png",
@@ -118,11 +122,11 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 					sha256: createHash("sha256").update(png).digest("hex"),
 				},
 			},
-			{ canvasId: CONV, path: "sketch.png", uploadId: "up-1" },
+			{ canvasId: CONV, path: "sketch.png", free: true, uploadId: "up-1" },
 		]);
 		expect(callsOf(f, "edit_image").map((a) => [a.title, a.sources])).toEqual([
-			["Watercolour 1", ["Cat.png", "sketch.png"]],
-			["Watercolour 2", ["Cat.png", "sketch.png"]],
+			["Watercolour 1", ["Cat.png", "sketch (2).png"]],
+			["Watercolour 2", ["Cat.png", "sketch (2).png"]],
 		]);
 		expect(r.json.cards).toHaveLength(2);
 		// A server whose picture tools take no background yet: --transparent is the transparent-image tool, alone.
@@ -181,10 +185,17 @@ describe("making cards: each command is its hosted tool's call, then get_task un
 				pdfContext: "report.pdf",
 			},
 		]);
-		// The PDF went into the canvas folder as a file, as `sync` hands one back: its bytes, then one commit.
-		expect(f.folder.commits.map((c) => c.changes.map((change) => change.path))).toEqual([["report.pdf"]]);
+		// The PDF went into the canvas folder as a file, as `sync` hands one back: its bytes, then one commit, its name
+		// left to the folder.
+		expect(f.folder.commits.map((c) => c.changes)).toEqual([
+			[expect.objectContaining({ path: "report.pdf", free: true })],
+		]);
 		expect(f.folder.commits[0]!.agent).toBe("claude-code");
 		expect(callsOf(f, "make_transparent_image")).toEqual([]);
+		// Put again, it goes beside the first under the next free name, and the tool reads the file the folder named.
+		await f.run("image", "the same, shorter", "--pdf", pdf);
+		expect(f.folder.commits.at(-1)!.changes).toEqual([expect.objectContaining({ path: "report.pdf", free: true })]);
+		expect(callsOf(f, "generate_image").at(-1)).toMatchObject({ pdfContext: "report (2).pdf" });
 
 		const mask = join(f.home, "mask.png");
 		writeFileSync(mask, png);
@@ -410,21 +421,97 @@ describe("seeing and keeping a canvas in order: the canvas folder's tools, by pa
 		expect(missing.json.message).toContain("`look` lists its cards");
 	});
 
-	test("note, write, copy and delete are write and delete of the card's file", async () => {
-		const f = fake({ cardFolder: true });
-		await f.run("note", "Three shots at blue hour.", "--title", "Brief");
+	test("note, write, copy and delete are write and delete of the card's file; a new card takes the name the folder gives", async () => {
+		const f = fake({
+			cardFolder: true,
+			// A Brief.md is there already (or made at the same moment): the folder gives the note the next free name.
+			mcpCall: (name, args) =>
+				name === "write" && args.free && args.content
+					? answer({
+							path: "Brief (2).md",
+							card: "a8000000",
+							wrote: "Wrote Brief (2).md (25 B, text card): Brief.md was taken, so it has the next free name there.",
+						})
+					: undefined,
+		});
+		const note = await f.run("note", "Three shots at blue hour.", "--title", "Brief");
+		expect(note.json).toEqual({
+			canvas: CONV,
+			url: `${f.origin}/conv/${CONV}`,
+			tool: "write",
+			path: "Brief (2).md",
+			card: "a8000000",
+			wrote: expect.stringContaining("next free name"),
+		});
 		await f.run("write", "Note", "new words");
-		await f.run("copy", "Cat");
+		const copy = await f.run("copy", "Cat");
+		expect(copy.json).toMatchObject({ tool: "write", from: "Cat.png", path: "Cat (2).png", card: "a7000000" });
 		await f.run("delete", "Cat", "Done");
+		// The CLI asks for each new file's own name and leaves the rest to the folder: it never picks " (2)" itself.
 		expect(callsOf(f, "write")).toEqual([
-			{ canvasId: CONV, path: "Brief.md", content: "Three shots at blue hour.", expect: "none" },
+			{ canvasId: CONV, path: "Brief.md", content: "Three shots at blue hour.", free: true },
 			{ canvasId: CONV, path: "Note.md", content: "new words" },
-			{ canvasId: CONV, path: "Cat (2).png", from: "Cat.png", expect: "none" },
+			{ canvasId: CONV, path: "Cat.png", from: "Cat.png", free: true },
 		]);
 		expect(callsOf(f, "delete")).toEqual([
 			{ canvasId: CONV, path: "Cat.png" },
 			{ canvasId: CONV, path: "Done.png" },
 		]);
+	});
+
+	test("add puts each file on the canvas under the name the folder gives, and prints where with its card", async () => {
+		const png = Buffer.from("89504e470d0a1a0a", "hex");
+		const f = fake({
+			cardFolder: true,
+			mcpCall: (name, args) =>
+				name === "write" && args.upload
+					? answer({
+							uploadId: "up-1",
+							uploadUrl: `${f.origin}/canvas-folder/${CONV}/blobs/${createHash("sha256").update(png).digest("hex")}`,
+							headers: { "Content-Type": "image/png" },
+						})
+					: name === "write" && args.url
+						? answer({ path: "Shots/fox (2).png", card: "a9000000", wrote: "Wrote Shots/fox (2).png (picture)." })
+						: undefined,
+		});
+		const file = join(f.home, "Cat.png");
+		writeFileSync(file, png);
+		const r = await f.run("add", file, "https://cdn.test/a/fox.png", "--group", "Shots");
+		expect(r.code).toBe(0);
+		expect(callsOf(f, "write")).toEqual([
+			{
+				canvasId: CONV,
+				path: "Shots/Cat.png",
+				free: true,
+				upload: {
+					fileName: "Cat.png",
+					contentType: "image/png",
+					sizeBytes: 8,
+					sha256: createHash("sha256").update(png).digest("hex"),
+				},
+			},
+			{ canvasId: CONV, path: "Shots/Cat.png", free: true, uploadId: "up-1" },
+			{ canvasId: CONV, path: "Shots/fox.png", url: "https://cdn.test/a/fox.png", free: true },
+		]);
+		expect(r.json).toEqual({
+			canvas: CONV,
+			url: `${f.origin}/conv/${CONV}`,
+			added: [
+				{ path: "Shots/Cat.png", card: "a7000000" },
+				{ path: "Shots/fox (2).png", card: "a9000000" },
+			],
+		});
+		// A refusal is the tool's own message, and nothing is said to be added.
+		const refused = fake({
+			cardFolder: true,
+			mcpCall: (name) =>
+				name === "write"
+					? answer("No free name is left for fox.png: a thousand files there have its name.", true)
+					: undefined,
+		});
+		const no = await refused.run("add", "https://cdn.test/a/fox.png");
+		expect(no.code).toBe(1);
+		expect(no.json).toMatchObject({ error: "ERROR", message: expect.stringContaining("No free name is left") });
 	});
 
 	test("rename, group and ungroup are moves of the same cards; link writes the card's references", async () => {

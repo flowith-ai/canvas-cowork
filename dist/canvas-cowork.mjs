@@ -2340,9 +2340,9 @@ function chargeOf(all, records, expected) {
   const lost = sends.find((s) => s.answer === "lost");
   if (lost) return { unknown: `no answer came back for ${lost.card.slice(0, 8)}, so its charge can't be told apart` };
   const claimed = /* @__PURE__ */ new Set();
-  const taken2 = sends.filter((s) => s.answer !== "refused");
-  for (const model of new Set(taken2.map((s) => s.model))) {
-    const batch = taken2.filter((s) => s.model === model);
+  const taken = sends.filter((s) => s.answer !== "refused");
+  for (const model of new Set(taken.map((s) => s.model))) {
+    const batch = taken.filter((s) => s.model === model);
     const from = Math.min(...batch.map((s) => s.from));
     const to = Math.max(...batch.map((s) => s.to));
     const during = attemptsBetween(records, model, from, to);
@@ -2574,9 +2574,9 @@ async function finish(ctx, convId, results, extra = {}, opts = {}) {
 }
 async function waitAndReport(ctx, a, convId, ids, fallbackSec, extra = {}, lostIds = [], charged = true) {
   const team = charged ? !!(await getCanvas(ctx.api, convId).catch(() => null))?.team_id : false;
-  const taken2 = ids.filter((id) => !lostIds.includes(id));
+  const taken = ids.filter((id) => !lostIds.includes(id));
   let last = -1;
-  const waited = has(a, "no-wait") || !taken2.length ? cardsFrom(await fetchRowsById(ctx.api, taken2)).map(resultOf) : await waitFor(ctx.api, taken2, {
+  const waited = has(a, "no-wait") || !taken.length ? cardsFrom(await fetchRowsById(ctx.api, taken)).map(resultOf) : await waitFor(ctx.api, taken, {
     timeoutMs: timeoutOf(a, fallbackSec),
     onTick: (done, total) => {
       if (done !== last) log(`${done}/${total} done`);
@@ -3002,17 +3002,21 @@ async function putFile(api, canvasId, path, bytes, opts) {
   const hash = sha256(bytes);
   await worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 3e5 });
   const head = await folderHead(api, canvasId);
-  const answer = await worker(api, `${base(canvasId)}/commit`, {
-    json: {
-      base: head?.seq ?? null,
-      agent: opts.agent,
-      ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
-      clash: "refuse",
-      changes: [{ path, hash, size: bytes.byteLength }]
-    },
-    timeoutMs: 12e4
-  });
-  return answer.seq ?? null;
+  const answer = await worker(
+    api,
+    `${base(canvasId)}/commit`,
+    {
+      json: {
+        base: head?.seq ?? null,
+        agent: opts.agent,
+        ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
+        clash: "refuse",
+        changes: [{ path, hash, size: bytes.byteLength, free: true }]
+      },
+      timeoutMs: 12e4
+    }
+  );
+  return { seq: answer.seq ?? null, path: answer.named?.find((named2) => named2.asked === path)?.path ?? path };
 }
 function folderAgent(name) {
   const fitted = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -3125,14 +3129,6 @@ function pathOf(now, name, opts = {}) {
     "NOT_FOUND"
   );
 }
-var join22 = (dir2, name) => dir2 ? `${dir2}/${name}` : name;
-function taken(now, path) {
-  const lower = path.toLowerCase();
-  return now.files.some((file) => {
-    const at = file.path.toLowerCase();
-    return at === lower || at.startsWith(`${lower}/`) || lower.startsWith(`${at}/`);
-  });
-}
 function nameFromTitle(title) {
   const name = title.replace(/[\r\n\t]+/g, " ").replace(/\//g, "／").split("\0").join("").trim().slice(0, 200);
   return !name || name === "." || name === ".." ? "Untitled" : name;
@@ -3142,15 +3138,6 @@ function moveInto(paths, folder) {
   if (paths.length !== 1) return { from: paths, to: top ? "/" : folder };
   const name = nameOf(paths[0]);
   return { from: paths[0], to: top ? name : `${folder}/${name}` };
-}
-function freeName(now, dir2, name) {
-  const own = nameFromTitle(name);
-  const dot = own.lastIndexOf(".");
-  const [stem, ext] = dot > 0 ? [own.slice(0, dot), own.slice(dot)] : [own, ""];
-  for (let n = 1; ; n++) {
-    const candidate = join22(dir2, n > 1 ? `${stem} (${n})${ext}` : own);
-    if (!taken(now, candidate)) return candidate;
-  }
 }
 function renamed(name, title) {
   const media = /\.(md|markdown|txt|png|jpe?g|webp|gif|avif|mp4|webm|mov|m4v|mp3|wav|m4a|ogg|aac|flac|opus|url)$/i;
@@ -3492,19 +3479,28 @@ function titleFrom2(text, max = 40) {
 }
 var MEDIA_EXT = /\.(png|jpe?g|webp|gif|avif|heic|bmp|mp4|mov|webm|m4v|mp3|wav|m4a|aac|flac|ogg)$/i;
 var extOf2 = (name) => name.slice(name.lastIndexOf("."));
+var askedIn = (dir2, name) => {
+  const own = nameFromTitle(name);
+  return dir2 ? `${dir2}/${own}` : own;
+};
+function writtenOf(answer, what) {
+  const written = answer.answer;
+  if (answer.isError || typeof written?.path !== "string")
+    throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${what}.`, "ERROR");
+  return { path: written.path, card: typeof written.card === "string" ? written.card : null };
+}
 async function addFile(c, input, dir2 = "", title) {
   const now = await c.now();
   if (isUrl(input)) {
     const own2 = decodeURIComponent(input.split(/[?#]/)[0].split("/").pop() || "");
     if (!MEDIA_EXT.test(own2))
       throw new CliError(`${input}: name a picture, clip or sound by its file (…png, …mp4, …mp3).`, "INVALID_PARAM");
-    const path2 = freeName(now, dir2, title ? `${title}${extOf2(own2)}` : own2);
-    if (mode.dryRun) return path2;
-    const answer = await c.h.call("write", { canvasId: c.id, path: path2, url: input, expect: "none" });
-    if (answer.isError) throw new CliError(messageOf(answer.answer) ?? `Couldn't add ${input}.`, "ERROR");
-    now.files.push({ path: path2, hash: "", size: 0 });
-    log(`Added ${path2}`);
-    return path2;
+    const path2 = askedIn(dir2, title ? `${title}${extOf2(own2)}` : own2);
+    if (mode.dryRun) return { path: path2, card: null };
+    const written2 = writtenOf(await c.h.call("write", { canvasId: c.id, path: path2, url: input, free: true }), input);
+    now.files.push({ path: written2.path, hash: "", size: 0 });
+    log(`Added ${written2.path}`);
+    return written2;
   }
   const file = resolve3(input);
   let size;
@@ -3515,13 +3511,14 @@ async function addFile(c, input, dir2 = "", title) {
   }
   const own = basename2(file);
   if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
-  const path = freeName(now, dir2, title ? `${title}${extOf2(own)}` : own);
-  if (mode.dryRun) return path;
+  const path = askedIn(dir2, title ? `${title}${extOf2(own)}` : own);
+  if (mode.dryRun) return { path, card: null };
   const bytes = readFileSync7(file);
   const sha2562 = createHash3("sha256").update(bytes).digest("hex");
   const asked = await c.h.call("write", {
     canvasId: c.id,
     path,
+    free: true,
     upload: { fileName: own, contentType: mimeOf(own), sizeBytes: bytes.byteLength, sha256: sha2562 }
   });
   const ticket = asked.answer;
@@ -3537,11 +3534,13 @@ async function addFile(c, input, dir2 = "", title) {
     throw new CliError(`The upload of ${own} didn't go through (${e.message}).`, "NETWORK");
   });
   if (!put.ok) throw new CliError(`The upload of ${own} was refused (HTTP ${put.status}).`, "NETWORK");
-  const made = await c.h.call("write", { canvasId: c.id, path, uploadId: ticket.uploadId });
-  if (made.isError) throw new CliError(messageOf(made.answer) ?? `Couldn't add ${own}.`, "ERROR");
-  now.files.push({ path, hash: "", size });
-  log(`Added ${path}`);
-  return path;
+  const written = writtenOf(
+    await c.h.call("write", { canvasId: c.id, path, free: true, uploadId: ticket.uploadId }),
+    own
+  );
+  now.files.push({ path: written.path, hash: "", size });
+  log(`Added ${written.path}`);
+  return written;
 }
 var isFile = (input) => {
   try {
@@ -3553,10 +3552,10 @@ var isFile = (input) => {
 async function folderFileOf(c, input, agent) {
   if (!isFile(input)) return c.path(input);
   const file = resolve3(input);
-  const path = freeName(await c.now(), "", basename2(file));
-  if (mode.dryRun) return path;
+  const asked = askedIn("", basename2(file));
+  if (mode.dryRun) return asked;
   log(`Putting ${basename2(file)} in the canvas folder…`);
-  await putFile(c.h.ctx.api, c.id, path, new Uint8Array(readFileSync7(file)), {
+  const { path } = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync7(file)), {
     agent: folderAgent(agent === "other" ? "local" : agent),
     message: `${basename2(file)}, for a tool to read`
   });
@@ -3567,7 +3566,7 @@ async function cardsOf(c, inputs) {
   const paths = [];
   for (const input of inputs)
     paths.push(
-      isUrl(input) || MEDIA_EXT.test(input) && isFile(input) ? await addFile(c, input) : await c.path(input)
+      isUrl(input) || MEDIA_EXT.test(input) && isFile(input) ? (await addFile(c, input)).path : await c.path(input)
     );
   return paths;
 }
@@ -4756,25 +4755,17 @@ async function cmdAdd(a) {
     const c = await canvasFor(h, a, "Imports");
     const dir2 = await dirOf(a, c);
     const title = a.pos.length === 1 ? flag(a, "title") : void 0;
-    const paths = [];
-    for (const input of a.pos) paths.push(await addFile(c, input, dir2, title ? nameFromTitle(title) : void 0));
+    const added = [];
+    for (const input of a.pos) added.push(await addFile(c, input, dir2, title ? nameFromTitle(title) : void 0));
     if (mode.dryRun)
       return dryRun2(
         c,
-        paths.map((path, i) => ({
+        added.map(({ path }, i) => ({
           tool: "write",
-          args: { path, [/^https?:/i.test(a.pos[i]) ? "url" : "upload"]: a.pos[i] }
+          args: { path, free: true, [/^https?:/i.test(a.pos[i]) ? "url" : "upload"]: a.pos[i] }
         }))
       );
-    const now = await c.now(true);
-    out({
-      canvas: c.id,
-      url: c.url,
-      added: paths.map((path) => ({
-        path,
-        ref: now.files.find((file) => file.path === path)?.id?.slice(0, 8) ?? null
-      }))
-    });
+    out({ canvas: c.id, url: c.url, added });
   });
 }
 async function cmdNote(a) {
@@ -4783,18 +4774,13 @@ async function cmdNote(a) {
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a, titleFrom2(text, 24));
     const dir2 = await dirOf(a, c);
-    const path = freeName(await c.now(), dir2, `${nameFromTitle(flag(a, "title") ?? titleFrom2(text))}.md`);
-    const args = { path, content: text, expect: "none" };
+    const args = {
+      path: inDir(dir2, `${nameFromTitle(flag(a, "title") ?? titleFrom2(text))}.md`),
+      content: text,
+      free: true
+    };
     if (mode.dryRun) return dryRun2(c, [{ tool: "write", args: { ...args, content: `${text.slice(0, 200)}…` } }]);
-    const answer = await h.call("write", { canvasId: c.id, ...args });
-    const now = await c.now(true);
-    report(answer, {
-      canvas: c.id,
-      url: c.url,
-      tool: "write",
-      path,
-      ref: now.files.find((f) => f.path === path)?.id?.slice(0, 8) ?? null
-    });
+    report(await h.call("write", { canvasId: c.id, ...args }), { canvas: c.id, url: c.url, tool: "write" });
   });
 }
 async function cmdWrite(a) {
@@ -4949,12 +4935,10 @@ async function cmdCopy(a) {
   await hosted(a, async (h) => {
     const c = await canvasFor(h, a);
     const from = await c.path(a.pos[0]);
-    const path = freeName(await c.now(), parentOf(from), nameOf(from));
-    report(await h.call("write", { canvasId: c.id, path, from, expect: "none" }), {
+    report(await h.call("write", { canvasId: c.id, path: from, from, free: true }), {
       canvas: c.id,
       url: c.url,
       tool: "write",
-      path,
       from
     });
   });

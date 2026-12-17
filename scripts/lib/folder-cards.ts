@@ -92,17 +92,6 @@ export function pathOf(now: FolderNow, name: string, opts: { folder?: boolean } 
 	);
 }
 
-const join2 = (dir: string, name: string) => (dir ? `${dir}/${name}` : name);
-
-/** Whether a path is taken: a file there, or a folder of that name (the folder compares names without case). */
-function taken(now: FolderNow, path: string) {
-	const lower = path.toLowerCase();
-	return now.files.some((file) => {
-		const at = file.path.toLowerCase();
-		return at === lower || at.startsWith(`${lower}/`) || lower.startsWith(`${at}/`);
-	});
-}
-
 /** A name the folder takes from a title: one path part (a slash would make a folder), never empty. */
 export function nameFromTitle(title: string): string {
 	const name = title
@@ -124,17 +113,6 @@ export function moveInto(paths: string[], folder: string): { from: string | stri
 	if (paths.length !== 1) return { from: paths, to: top ? "/" : folder };
 	const name = nameOf(paths[0]!);
 	return { from: paths[0]!, to: top ? name : `${folder}/${name}` };
-}
-
-/** A free name in a folder for a new file: its own, or `<stem> (2)<ext>`, `<stem> (3)<ext>`… */
-export function freeName(now: FolderNow, dir: string, name: string): string {
-	const own = nameFromTitle(name);
-	const dot = own.lastIndexOf(".");
-	const [stem, ext] = dot > 0 ? [own.slice(0, dot), own.slice(dot)] : [own, ""];
-	for (let n = 1; ; n++) {
-		const candidate = join2(dir, n > 1 ? `${stem} (${n})${ext}` : own);
-		if (!taken(now, candidate)) return candidate;
-	}
 }
 
 /**

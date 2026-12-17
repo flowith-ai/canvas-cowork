@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "22083a77a0e93941ae22cfa6e722bdd3ecf2f40a",
-	"sha256": "f09a22d7180c4aa70b564fbaf548f761d88f6081ec9b8cbf1b510a524cc23fb7",
+	"commit": "74ce2ed684f4b30f42309b892ccecf32b48b3716",
+	"sha256": "bc2a2d45d44d26117048d2e119e32365e432e221a8afc12379ae90d1c8a72d2a",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -502,7 +502,7 @@
 								"description": "A file or folder; or several, all going into the folder to."
 							},
 							"to": {
-								"description": "One from: its new path; another name renames it (the card's title), another folder puts it in that group (made if new). Several: the folder they all go into, keeping their names (\"/\" is the top).",
+								"description": "One from: its new path; another name renames it (the card's title), another folder puts it in that group. Several: the folder they all go into (\"/\" is the top). A file's name taken there gets the next free \" (2)\", \" (3)\"…; a folder or new name must be free.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -6056,7 +6056,7 @@
 								"description": "A file or folder; or several, all going into the folder to."
 							},
 							"to": {
-								"description": "One from: its new path; another name renames it (the card's title), another folder puts it in that group (made if new). Several: the folder they all go into, keeping their names (\"/\" is the top).",
+								"description": "One from: its new path; another name renames it (the card's title), another folder puts it in that group. Several: the folder they all go into (\"/\" is the top). A file's name taken there gets the next free \" (2)\", \" (3)\"…; a folder or new name must be free.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"

@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.5.10 — 2026-12-17
+
+Flowith's MCP contract changed (creater-agent 74ce2ed6, sha256 bc2a2d45d44d…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.
+
 ## 2.5.9 — 2026-12-17
 
 `rename` refuses a title with "/" in it. "/" separates folders, so such a title reads as a path; the card used to stay where it was, under a name with "／" in it. The refusal names the command that puts the card in a group (`group "<card>" --name "<group>"`); for a slash in the title itself, write "／". A canvas's title (`rename canvas`) may still hold one.

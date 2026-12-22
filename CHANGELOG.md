@@ -3,6 +3,10 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.6.1 — 2026-12-22
+
+Flowith's MCP contract changed (creater-agent baec14c5, sha256 5e267f943ccc…, served by next-gen and flowith.io alike): pinned again by the contract sync, the skill's tool list and Claude Code's read-only rules generated from it, and every name the skill uses checked against it.
+
 ## 2.6.0 — 2026-12-22
 
 `sync` follows the canvas folder, which keeps each file as it is now and no older versions. An older CLI can't sync any

@@ -1,8 +1,8 @@
 {
 	"schemaVersion": 1,
 	"authority": "techx-academy/creater-agent",
-	"commit": "9c3af0128d67471e343e01380f38dbb07e61904b",
-	"sha256": "9fd099a644a4bc58b800ebe9812cc287a3e32cf6c7ae22796efa0c4c83e7380a",
+	"commit": "baec14c59ff1f4c8ed3920658d8e11478b7e7509",
+	"sha256": "5e267f943cccc4bea0a376c7c5c412b424562d87b9b67c4d5e18a010c065ae0e",
 	"audiences": {
 		"run": {
 			"tools": [
@@ -104,7 +104,7 @@
 								"type": "integer"
 							},
 							"history": {
-								"description": "The versions that changed path (omitted: the canvas), newest first, with who and what.",
+								"description": "Who changed path (omitted: the canvas) and how, newest first.",
 								"type": "boolean"
 							},
 							"kind": {
@@ -173,7 +173,7 @@
 								"type": "string"
 							},
 							"since": {
-								"description": "Changed since: a time (ISO), a span back from now (7d, 24h, 30m), or a version number (a map's cursor): then what changed after it, by whom.",
+								"description": "Changed since: a time (ISO), a span back from now (7d, 24h, 30m), or a map's cursor (a number): then what changed after it, by whom.",
 								"maxLength": 40,
 								"minLength": 1,
 								"type": "string"
@@ -254,7 +254,7 @@
 								"type": "string"
 							},
 							"version": {
-								"description": "Version from history for folder and files, without live details.",
+								"description": "A Library element's version from its history.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
@@ -306,17 +306,25 @@
 								"type": "string"
 							},
 							"expect": {
-								"description": "The etag read showed: refused if the file changed since. \"none\": only if nothing is there yet.",
-								"maxLength": 64,
-								"minLength": 4,
-								"type": "string"
+								"anyOf": [
+									{
+										"maximum": 9007199254740991,
+										"minimum": 0,
+										"type": "integer"
+									},
+									{
+										"pattern": "^(?:\\d{1,18}|none)$",
+										"type": "string"
+									}
+								],
+								"description": "The etag read showed: refused if the file changed since. \"none\": only if nothing is there yet."
 							},
 							"free": {
 								"description": "A new file: its name, or the next free \" (2)\"… if taken there. Answers the path it took.",
 								"type": "boolean"
 							},
 							"from": {
-								"description": "Another path to copy, or path@version to bring back an earlier version (of this or another file).",
+								"description": "Another path to copy.",
 								"maxLength": 1100,
 								"minLength": 1,
 								"type": "string"
@@ -537,7 +545,7 @@
 								"type": "string"
 							},
 							"path": {
-								"description": "A file, a folder with everything in it, or an empty card's ref (no version keeps that one).",
+								"description": "A file, a folder with everything in it, or an empty card's ref.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -940,11 +948,12 @@
 								"type": "string"
 							},
 							"background": {
-								"description": "transparent: a cut-out PNG.",
+								"description": "transparent: cut-out PNG. white: #FFFFFF, any model.",
 								"enum": [
 									"auto",
 									"transparent",
-									"opaque"
+									"opaque",
+									"white"
 								],
 								"type": "string"
 							},
@@ -1054,11 +1063,12 @@
 								"type": "string"
 							},
 							"background": {
-								"description": "transparent: a cut-out PNG.",
+								"description": "transparent: cut-out PNG. white: #FFFFFF, any model.",
 								"enum": [
 									"auto",
 									"transparent",
-									"opaque"
+									"opaque",
+									"white"
 								],
 								"type": "string"
 							},
@@ -5656,7 +5666,7 @@
 								"type": "integer"
 							},
 							"history": {
-								"description": "The versions that changed path (omitted: the canvas), newest first, with who and what.",
+								"description": "Who changed path (omitted: the canvas) and how, newest first.",
 								"type": "boolean"
 							},
 							"kind": {
@@ -5725,7 +5735,7 @@
 								"type": "string"
 							},
 							"since": {
-								"description": "Changed since: a time (ISO), a span back from now (7d, 24h, 30m), or a version number (a map's cursor): then what changed after it, by whom.",
+								"description": "Changed since: a time (ISO), a span back from now (7d, 24h, 30m), or a map's cursor (a number): then what changed after it, by whom.",
 								"maxLength": 40,
 								"minLength": 1,
 								"type": "string"
@@ -5809,7 +5819,7 @@
 								"type": "string"
 							},
 							"version": {
-								"description": "Version from history for folder and files, without live details.",
+								"description": "A Library element's version from its history.",
 								"exclusiveMinimum": 0,
 								"maximum": 9007199254740991,
 								"type": "integer"
@@ -5862,17 +5872,25 @@
 								"type": "string"
 							},
 							"expect": {
-								"description": "The etag read showed: refused if the file changed since. \"none\": only if nothing is there yet.",
-								"maxLength": 64,
-								"minLength": 4,
-								"type": "string"
+								"anyOf": [
+									{
+										"maximum": 9007199254740991,
+										"minimum": 0,
+										"type": "integer"
+									},
+									{
+										"pattern": "^(?:\\d{1,18}|none)$",
+										"type": "string"
+									}
+								],
+								"description": "The etag read showed: refused if the file changed since. \"none\": only if nothing is there yet."
 							},
 							"free": {
 								"description": "A new file: its name, or the next free \" (2)\"… if taken there. Answers the path it took.",
 								"type": "boolean"
 							},
 							"from": {
-								"description": "Another path to copy, or path@version to bring back an earlier version (of this or another file).",
+								"description": "Another path to copy.",
 								"maxLength": 1100,
 								"minLength": 1,
 								"type": "string"
@@ -6096,7 +6114,7 @@
 								"type": "string"
 							},
 							"path": {
-								"description": "A file, a folder with everything in it, or an empty card's ref (no version keeps that one).",
+								"description": "A file, a folder with everything in it, or an empty card's ref.",
 								"maxLength": 1024,
 								"minLength": 1,
 								"type": "string"
@@ -6554,11 +6572,12 @@
 								"type": "string"
 							},
 							"background": {
-								"description": "transparent: a cut-out PNG.",
+								"description": "transparent: cut-out PNG. white: #FFFFFF, any model.",
 								"enum": [
 									"auto",
 									"transparent",
-									"opaque"
+									"opaque",
+									"white"
 								],
 								"type": "string"
 							},
@@ -6674,11 +6693,12 @@
 								"type": "string"
 							},
 							"background": {
-								"description": "transparent: a cut-out PNG.",
+								"description": "transparent: cut-out PNG. white: #FFFFFF, any model.",
 								"enum": [
 									"auto",
 									"transparent",
-									"opaque"
+									"opaque",
+									"white"
 								],
 								"type": "string"
 							},

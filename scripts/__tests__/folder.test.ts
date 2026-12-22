@@ -1,8 +1,8 @@
 /**
- * `sync <dir>`, the canvas folder on this computer (Flowith Next): the real CLI against the stand-in folder
- * (fake-folder.ts). What changes here goes back as a version named after the agent; others' versions come down; a real
- * conflict is held here with conflict markers (a picture set aside in .flowith-conflicts/), never put on the canvas, and
- * goes back once resolved; a never-synced directory is not merged blind; flowith.io is refused before anything is sent.
+ * `sync <dir>`, the canvas folder on this computer: the real CLI against the stand-in folder (fake-folder.ts). What
+ * changes here goes up on the rev it was changed from, others' changes come down, and a file both changed is the
+ * canvas's at its path with this computer's set aside whole in .flowith-conflicts/; a directory last synced before 2.6.0
+ * carries on; a never-synced one is not mixed with a canvas's files.
  */
 import { afterAll, describe, expect, spyOn, test } from "bun:test";
 import * as fs from "node:fs";
@@ -13,24 +13,16 @@ import {
 	mkdtempSync,
 	readFileSync,
 	renameSync,
+	readdirSync,
 	rmSync,
+	truncateSync,
 	unlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heldLine } from "../commands/sync.ts";
-import {
-	type FolderState,
-	folderAgent,
-	pull,
-	push,
-	readState,
-	STATE_FILE,
-	scanDirectory,
-	syncRound,
-} from "../lib/folder.ts";
-import type { Api } from "../lib/http.ts";
+import { folderAgent, readState, STATE_FILE, scanDirectory } from "../lib/folder.ts";
 import { cliCommand, fakeFlowith, RUNTIME_NODE, WATCHES_FOLDERS } from "./fake-flowith.ts";
 
 const fakes: Array<{ stop: () => void }> = [];
@@ -49,7 +41,7 @@ const write = (dir: string, path: string, content: string | Uint8Array) => {
 	mkdirSync(join(dir, path, ".."), { recursive: true });
 	writeFileSync(join(dir, path), content);
 };
-/** A picture's bytes: not UTF-8, so the folder never merges it as text. */
+/** A picture's bytes. */
 const picture = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]);
 const until = async (done: () => boolean, ms: number) => {
 	const end = Date.now() + ms;
@@ -69,24 +61,6 @@ const watchIn = (f: ReturnType<typeof fake>, dir: string, ...args: string[]) => 
 	delete env.FLOWITH_CANVAS;
 	return Bun.spawn(cliCommand("sync", dir, "--watch", ...args), { env, stdout: "pipe", stderr: "pipe" });
 };
-
-/**
- * A directory in step with v1, then a round where Flo and this computer changed the same line of 卖点.md: held here.
- * Different lines of notes.md merge, and a new file lands, in the same round.
- */
-async function clashed() {
-	const f = fake();
-	f.folder.write({ "卖点.md": "清爽\n低糖\n夏天\n", "notes.md": "one\ntwo\nthree\n" });
-	const dir = directory();
-	await f.run("sync", dir);
-	f.folder.write({ "卖点.md": "清爽, by Flo\n低糖\n夏天\n", "notes.md": "one, by Flo\ntwo\nthree\n" });
-	write(dir, "卖点.md", "清爽, by me\n低糖\n夏天\n");
-	write(dir, "notes.md", "one\ntwo\nthree, by me\n");
-	write(dir, "plan.md", "Three shots\n");
-	const commits = f.folder.commits.length;
-	const round = await f.run("sync", dir);
-	return { f, dir, round, commits };
-}
 
 describe("sync <dir>", () => {
 	test("lays .flowith's shared files beside the canvas's, rewrites them when they differ, and never hands them back", async () => {
@@ -111,182 +85,335 @@ describe("sync <dir>", () => {
 		expect(readFileSync(join(dir, ".flowith/formats/cut.md"), "utf8")).toBe("# The .cut file\n");
 	});
 
-	test("takes the folder's files, hands back what changed here as a version of its own, and takes others' versions", async () => {
+	test("takes the folder's files, hands back what changed here on the revs it was changed from, and takes others' changes", async () => {
 		const f = fake();
 		f.folder.write({ "brief.md": "Lemon soda\n", "shots/1.md": "Dawn\n" });
+		const revs = { brief: f.folder.files.get("brief.md")!.rev, shot: f.folder.files.get("shots/1.md")!.rev };
 		const dir = directory();
 
 		const first = await f.run("sync", dir);
 		expect(first.code).toBe(0);
-		expect(first.json).toMatchObject({ seq: 1, handedBack: 0, took: ["brief.md", "shots/1.md"], removed: [] });
+		expect(first.json).toMatchObject({ handedBack: 0, took: ["brief.md", "shots/1.md"], removed: [] });
 		expect(read(dir, "shots/1.md")).toBe("Dawn\n");
-		expect(readState(dir)).toMatchObject({ seq: 1, canvasId: first.json.canvas });
+		expect(readState(dir)).toMatchObject({ v: 2, canvasId: first.json.canvas, held: {} });
 
-		// Changed, added and deleted here: one version, by this computer's agent, made on v1.
+		// Changed, added and deleted here: one commit, by this computer's agent.
 		write(dir, "brief.md", "Lemon soda, summer\n");
 		write(dir, "notes/plan.md", "Three shots\n");
 		unlinkSync(join(dir, "shots/1.md"));
 		const second = await f.run("sync", dir);
-		expect(second.json).toMatchObject({ from: 1, seq: 2, handedBack: 3, took: [], removed: [] });
-		expect(f.folder.commits.at(-1)).toMatchObject({ base: 1, agent: "claude-code" });
-		expect(f.folder.versions.at(-1)!.agent).toBe("claude-code");
+		expect(second.json).toMatchObject({ handedBack: 3, took: [], removed: [] });
+		expect(f.folder.commits).toHaveLength(1);
+		expect(f.folder.commits[0]).toMatchObject({
+			agent: "claude-code",
+			changes: expect.arrayContaining([
+				expect.objectContaining({ path: "brief.md", expect: revs.brief }),
+				expect.objectContaining({ path: "notes/plan.md", expect: null }),
+				{ path: "shots/1.md", delete: true, expect: revs.shot },
+			]),
+		});
 		expect(f.folder.text("brief.md")).toBe("Lemon soda, summer\n");
 		expect(f.folder.text("shots/1.md")).toBeUndefined();
 
 		// Flo writes in the folder: the next round brings it here, and hands nothing back.
-		f.folder.write({ "notes/flo.md": "From Flo\n", "notes/plan.md": "Four shots\n" });
+		f.folder.write({ "notes/flo.md": "From Flo\n", "notes/plan.md": "Four shots\n", "brief.md": null });
 		const third = await f.run("sync", dir);
-		expect(third.json).toMatchObject({ from: 2, seq: 3, handedBack: 0 });
+		expect(third.json).toMatchObject({ handedBack: 0, removed: ["brief.md"] });
 		expect(third.json.took.sort()).toEqual(["notes/flo.md", "notes/plan.md"]);
 		expect(read(dir, "notes/plan.md")).toBe("Four shots\n");
-		// Only this computer's commit came over the API.
+		expect(existsSync(join(dir, "brief.md"))).toBe(false);
 		expect(f.folder.commits).toHaveLength(1);
 
 		// Nothing new anywhere: nothing goes up.
 		const fourth = await f.run("sync", dir);
-		expect(fourth.json).toMatchObject({ seq: 3, handedBack: 0, took: [], removed: [] });
+		expect(fourth.json).toMatchObject({ handedBack: 0, took: [], removed: [] });
 		expect(f.folder.commits).toHaveLength(1);
 	});
 
-	test("holds a clash here with conflict markers, never on the canvas, and the rest of the round still lands", async () => {
-		const { f, dir, round, commits } = await clashed();
-		expect(round.code).toBe(0);
-		expect(round.json).toMatchObject({
-			from: 1,
-			seq: 3,
-			handedBack: 2,
-			merged: true,
-			took: ["notes.md"],
-			removed: [],
-			held: [{ path: "卖点.md", markers: true }],
-		});
-		expect(round.json.held[0].yoursAt).toBeUndefined();
-		expect(round.json.conflicts).toBeUndefined();
-		expect(round.json.next).toContain("<<<<<<< yours");
-		// Here: the clash between git-style markers, the merge of the other file.
-		expect(read(dir, "卖点.md")).toBe(
-			"<<<<<<< yours\n清爽, by me\n=======\n清爽, by Flo\n>>>>>>> canvas\n低糖\n夏天\n",
-		);
-		expect(read(dir, "notes.md")).toBe("one, by Flo\ntwo\nthree, by me\n");
-		// On the canvas: Flo's 卖点.md alone, no copy beside it; the rest landed.
-		expect(f.folder.text("卖点.md")).toBe("清爽, by Flo\n低糖\n夏天\n");
-		expect([...f.folder.head()!.files.keys()].sort()).toEqual(["notes.md", "plan.md", "卖点.md"]);
-		expect(f.folder.text("plan.md")).toBe("Three shots\n");
-		// Refused whole, then sent again without the clash.
-		const sent = f.folder.commits.slice(commits);
-		expect(sent.map((c) => [c.clash, c.base, c.changes.map((change) => change.path).sort()])).toEqual([
-			["refuse", 1, ["notes.md", "plan.md", "卖点.md"]],
-			["refuse", 1, ["notes.md", "plan.md"]],
-		]);
-		// Held on the folder's file as of the latest version: once resolved it goes up there.
-		const flo = f.folder.head()!.files.get("卖点.md")!.hash;
-		expect(readState(dir)).toMatchObject({ seq: 3, held: { "卖点.md": { head: flo, markers: true } } });
-		expect(readState(dir)!.files["卖点.md"]!.hash).toBe(flo);
-		expect(readState(dir)!.stale).toBeUndefined();
-	});
-
-	test("a held file isn't handed back while a marker line is left, and goes back once they're gone", async () => {
-		const { f, dir } = await clashed();
-		const commits = f.folder.commits.length;
-		// Untouched, and while Flo writes elsewhere: it stays as it is here, and nothing goes up.
-		f.folder.write({ "other.md": "From Flo\n" });
-		const waiting = await f.run("sync", dir);
-		expect(waiting.json).toMatchObject({
-			from: 3,
-			seq: 4,
-			handedBack: 0,
-			took: ["other.md"],
-			held: [{ path: "卖点.md", markers: true }],
-		});
-		expect(waiting.json.keptHere).toBeUndefined();
-		expect(f.folder.commits).toHaveLength(commits);
-		expect(read(dir, "卖点.md")).toContain("<<<<<<< yours");
-		const dry = await f.run("sync", dir, "--dry-run");
-		expect(dry.json).toMatchObject({
-			toHandBack: { changed: [], deleted: [] },
-			held: [{ path: "卖点.md", markers: true }],
-		});
-
-		// One marker line left: still held.
-		write(dir, "卖点.md", "清爽, by me and Flo\n=======\n低糖\n夏天\n");
-		const half = await f.run("sync", dir);
-		expect(half.json).toMatchObject({ handedBack: 0, held: [{ path: "卖点.md", markers: true }] });
-		expect(f.folder.commits).toHaveLength(commits);
-
-		// Flo changes another line of it meanwhile.
-		f.folder.write({ "卖点.md": "清爽, by Flo\n低糖\n夏天, by Flo\n" });
-		await f.run("sync", dir);
-		expect(read(dir, "卖点.md")).toBe("清爽, by me and Flo\n=======\n低糖\n夏天\n");
-
-		// Resolved: it goes back, merged with Flo's later change, and is no longer held.
-		write(dir, "卖点.md", "清爽, by me and Flo\n低糖\n夏天\n");
-		const resolved = await f.run("sync", dir);
-		expect(resolved.json).toMatchObject({ handedBack: 1, took: ["卖点.md"] });
-		expect(resolved.json.held).toBeUndefined();
-		expect(f.folder.commits.at(-1)).toMatchObject({ clash: "refuse", base: 4, changes: [{ path: "卖点.md" }] });
-		expect(f.folder.text("卖点.md")).toBe("清爽, by me and Flo\n低糖\n夏天, by Flo\n");
-		expect(read(dir, "卖点.md")).toBe("清爽, by me and Flo\n低糖\n夏天, by Flo\n");
-		expect(readState(dir)!.held).toBeUndefined();
-		const again = await f.run("sync", dir);
-		expect(again.json).toMatchObject({ handedBack: 0, took: [] });
-	});
-
-	test("a picture both changed goes to .flowith-conflicts/, the canvas's stays at its path, and .flowith-conflicts/ never goes back", async () => {
+	test("a file both changed is the canvas's at its path, this computer's set aside whole; the rest of the round lands", async () => {
 		const f = fake();
-		f.folder.write({ "hero.png": picture(1) });
+		f.folder.write({ "卖点.md": "清爽\n低糖\n", "hero.png": picture(1), "notes.md": "one\n" });
 		const dir = directory();
 		await f.run("sync", dir);
-		f.folder.write({ "hero.png": picture(2) });
+		f.folder.write({ "卖点.md": "清爽, by Flo\n低糖\n", "hero.png": picture(2) });
+		write(dir, "卖点.md", "清爽\n低糖, by me\n");
 		write(dir, "hero.png", picture(3));
+		write(dir, "notes.md", "one, by me\n");
 
 		const round = await f.run("sync", dir);
+		expect(round.code).toBe(0);
 		expect(round.json).toMatchObject({
-			from: 1,
-			seq: 2,
-			handedBack: 0,
-			took: ["hero.png"],
-			held: [{ path: "hero.png", markers: false, yoursAt: ".flowith-conflicts/hero.png" }],
+			handedBack: 1,
+			held: [
+				{ path: "hero.png", yoursAt: ".flowith-conflicts/hero.png" },
+				{ path: "卖点.md", yoursAt: ".flowith-conflicts/卖点.md" },
+			],
 		});
+		expect(round.json.took.sort()).toEqual(["hero.png", "卖点.md"]);
+		expect(round.json.next).toContain("yoursAt");
+		expect(read(dir, "卖点.md")).toBe("清爽, by Flo\n低糖\n");
+		expect(read(dir, ".flowith-conflicts/卖点.md")).toBe("清爽\n低糖, by me\n");
 		expect(readFileSync(join(dir, "hero.png"))).toEqual(Buffer.from(picture(2)));
 		expect(readFileSync(join(dir, ".flowith-conflicts/hero.png"))).toEqual(Buffer.from(picture(3)));
-		expect(f.folder.bytes("hero.png")).toEqual(picture(2));
+		expect(f.folder.text("卖点.md")).toBe("清爽, by Flo\n低糖\n");
+		expect(f.folder.text("notes.md")).toBe("one, by me\n");
+		expect([...f.folder.files.keys()].sort()).toEqual(["hero.png", "notes.md", "卖点.md"]);
 
-		// Nothing under .flowith-conflicts/ goes back, whatever is put there.
-		write(dir, ".flowith-conflicts/notes.md", "mine\n");
+		// Nothing under .flowith-conflicts/ goes back, whatever is put there; what is held is said until it is dealt with.
+		write(dir, ".flowith-conflicts/more.md", "mine\n");
 		const commits = f.folder.commits.length;
 		const dry = await f.run("sync", dir, "--dry-run");
-		expect(dry.json).toMatchObject({ toHandBack: { changed: [], deleted: [] } });
-		const quiet = await f.run("sync", dir);
-		expect(quiet.json).toMatchObject({
-			handedBack: 0,
-			held: [{ path: "hero.png", yoursAt: ".flowith-conflicts/hero.png" }],
-		});
+		expect(dry.json).toMatchObject({ toHandBack: { changed: [], moved: [], deleted: [] }, toTake: [] });
+		expect(dry.json.held).toHaveLength(2);
+		expect((await f.run("sync", dir)).json.held).toHaveLength(2);
 		expect(f.folder.commits).toHaveLength(commits);
 
-		// Keeping this computer's: it goes back over the canvas's, and is no longer held.
+		// The text brought together at its path and the copy deleted; the picture kept as it is here, moved over the canvas's.
+		write(dir, "卖点.md", "清爽, by Flo\n低糖, by me\n");
+		unlinkSync(join(dir, ".flowith-conflicts/卖点.md"));
 		renameSync(join(dir, ".flowith-conflicts/hero.png"), join(dir, "hero.png"));
-		const mine = await f.run("sync", dir);
-		expect(mine.json).toMatchObject({ handedBack: 1 });
-		expect(mine.json.held).toBeUndefined();
+		const resolved = await f.run("sync", dir);
+		expect(resolved.json).toMatchObject({ handedBack: 2, took: [] });
+		expect(resolved.json.held).toBeUndefined();
+		expect(f.folder.text("卖点.md")).toBe("清爽, by Flo\n低糖, by me\n");
 		expect(f.folder.bytes("hero.png")).toEqual(picture(3));
-		expect(f.folder.commits.flatMap((c) => c.changes.map((change) => change.path))).not.toContainEqual(
-			expect.stringContaining(".flowith-conflicts"),
+		expect(readState(dir)!.held).toEqual({});
+	});
+
+	test("a second copy of the same file is set aside beside the first", async () => {
+		const f = fake();
+		f.folder.write({ "a.md": "a\n" });
+		const dir = directory();
+		await f.run("sync", dir);
+		for (const n of [1, 2]) {
+			f.folder.write({ "a.md": `Flo ${n}\n` });
+			write(dir, "a.md", `me ${n}\n`);
+			await f.run("sync", dir);
+		}
+		expect(read(dir, ".flowith-conflicts/a.md")).toBe("me 1\n");
+		expect(read(dir, ".flowith-conflicts/a (2).md")).toBe("me 2\n");
+		expect((await f.run("sync", dir)).json.held).toHaveLength(2);
+	});
+
+	test("changed on the canvas just as it goes up: refused there, and set aside in the same round, not written over", async () => {
+		const f = fake();
+		f.folder.write({ "a.md": "a\n", "b.md": "b\n" });
+		const dir = directory();
+		await f.run("sync", dir);
+		write(dir, "a.md", "a, by me\n");
+		write(dir, "b.md", "b, by me\n");
+		f.folder.options.meanwhile = () => {
+			f.folder.options.meanwhile = undefined;
+			f.folder.write({ "a.md": "a, by Flo\n" });
+		};
+		const round = await f.run("sync", dir);
+		expect(round.json).toMatchObject({
+			handedBack: 1,
+			took: ["a.md"],
+			held: [{ path: "a.md", yoursAt: ".flowith-conflicts/a.md" }],
+		});
+		expect(f.folder.text("a.md")).toBe("a, by Flo\n");
+		expect(f.folder.text("b.md")).toBe("b, by me\n");
+		expect(read(dir, ".flowith-conflicts/a.md")).toBe("a, by me\n");
+	});
+
+	test("a canvas that changes another of the files at every try ends the round with a reason; the next one finishes it", async () => {
+		const f = fake();
+		const dir = directory();
+		await f.run("sync", dir);
+		const paths = ["a.md", "b.md", "c.md", "d.md", "e.md", "f.md"];
+		for (const path of paths) write(dir, path, `${path} by me\n`);
+		const rest = [...paths];
+		f.folder.options.meanwhile = () => {
+			const path = rest.shift();
+			if (path) f.folder.write({ [path]: `${path} by Flo\n` });
+		};
+		expect(await f.run("sync", dir)).toMatchObject({ code: 1, json: { error: "FOLDER_BUSY" } });
+		f.folder.options.meanwhile = undefined;
+		const round = await f.run("sync", dir);
+		expect(round.code).toBe(0);
+		// Every file is whole on both sides: the canvas's own, or this computer's where nobody else wrote one.
+		for (const path of paths) {
+			const byFlo = !rest.includes(path);
+			expect(f.folder.text(path)).toBe(`${path} by ${byFlo ? "Flo" : "me"}\n`);
+			expect(read(dir, path)).toBe(f.folder.text(path)!);
+			if (byFlo) expect(read(dir, `.flowith-conflicts/${path}`)).toBe(`${path} by me\n`);
+		}
+	});
+
+	test("a deletion never swallows a change, on either side", async () => {
+		const f = fake();
+		f.folder.write({ "here.md": "a\n", "there.md": "b\n", "both.md": "c\n" });
+		const dir = directory();
+		await f.run("sync", dir);
+		// Deleted here, changed there: it comes back. Changed here, deleted there: it goes up again. Deleted on both: gone.
+		unlinkSync(join(dir, "here.md"));
+		f.folder.write({ "here.md": "a, by Flo\n", "there.md": null, "both.md": null });
+		write(dir, "there.md", "b, by me\n");
+		unlinkSync(join(dir, "both.md"));
+		const round = await f.run("sync", dir);
+		expect(round.json).toMatchObject({ handedBack: 1, took: ["here.md"], removed: [] });
+		expect(round.json.held).toBeUndefined();
+		expect(read(dir, "here.md")).toBe("a, by Flo\n");
+		expect(f.folder.text("there.md")).toBe("b, by me\n");
+		expect(Object.keys(readState(dir)!.files).sort()).toEqual(["here.md", "there.md"]);
+	});
+
+	test("a file renamed or moved here is the same card, and isn't sent again", async () => {
+		const f = fake();
+		f.folder.write({ "clip.mp4": picture(1), "note.md": "n\n" });
+		f.folder.options.unhashed.add("clip.mp4");
+		const { id } = f.folder.files.get("clip.mp4")!;
+		const dir = directory();
+		await f.run("sync", dir);
+		mkdirSync(join(dir, "final"));
+		renameSync(join(dir, "clip.mp4"), join(dir, "final/打样.mp4"));
+		const uploads = f.writes().filter((r) => r.method === "PUT").length;
+		const dry = await f.run("sync", dir, "--dry-run");
+		expect(dry.json.toHandBack).toEqual({
+			changed: [],
+			moved: [{ from: "clip.mp4", to: "final/打样.mp4" }],
+			deleted: [],
+		});
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 1, took: [], removed: [] });
+		expect(f.folder.files.get("final/打样.mp4")!.id).toBe(id);
+		expect(f.folder.files.has("clip.mp4")).toBe(false);
+		expect(f.writes().filter((r) => r.method === "PUT")).toHaveLength(uploads);
+	});
+
+	test("a file renamed on the canvas by its case alone is renamed here", async () => {
+		const f = fake();
+		f.folder.write({ "Brief.md": "b\n" });
+		const dir = directory();
+		await f.run("sync", dir);
+		f.folder.write({ "Brief.md": null, "brief.md": "b\n" });
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 0, took: ["brief.md"], removed: ["Brief.md"] });
+		expect(readdirSync(dir).filter((name) => !name.startsWith("."))).toEqual(["brief.md"]);
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 0, took: [], removed: [] });
+	});
+
+	test("another rev of the same content is no change; a file the canvas has no hash of is told by its content", async () => {
+		const f = fake();
+		f.folder.write({ "a.md": "a\n", "clip.mp4": picture(1), "gone.mp4": picture(2) });
+		for (const path of ["clip.mp4", "gone.mp4"]) f.folder.options.unhashed.add(path);
+		const dir = directory();
+		await f.run("sync", dir);
+		for (const path of ["a.md", "clip.mp4", "gone.mp4"]) f.folder.touch(path);
+		write(dir, "a.md", "a, by me\n");
+		write(dir, "clip.mp4", picture(3));
+		unlinkSync(join(dir, "gone.mp4"));
+		const round = await f.run("sync", dir);
+		expect(round.json).toMatchObject({ handedBack: 3, took: [], removed: [] });
+		expect(round.json.held).toBeUndefined();
+		expect(f.folder.text("a.md")).toBe("a, by me\n");
+		expect(f.folder.bytes("clip.mp4")).toEqual(picture(3));
+		expect(f.folder.files.has("gone.mp4")).toBe(false);
+	});
+
+	test("what the canvas keeps its own way comes back down", async () => {
+		const f = fake();
+		f.folder.options.keeps.set("a.agent.md", "name: a\n");
+		const dir = directory();
+		write(dir, "a.agent.md", "name:   a\n");
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 1, took: ["a.agent.md"] });
+		expect(read(dir, "a.agent.md")).toBe("name: a\n");
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 0, took: [] });
+	});
+
+	test.skipIf(process.platform !== "darwin")(
+		"a name a Mac app wrote decomposed is the canvas's own spelling",
+		async () => {
+			const f = fake();
+			const dir = directory();
+			const [written, kept] = ["Café.md".normalize("NFD"), "Café.md".normalize("NFC")];
+			write(dir, written, "c\n");
+			expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 1 });
+			expect([...f.folder.files.keys()]).toEqual([kept]);
+			expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 0, took: [], removed: [] });
+			expect(read(dir, kept)).toBe("c\n");
+		},
+	);
+
+	test("a directory with more than a round hands back is refused before it is read or sent", async () => {
+		const f = fake();
+		const dir = directory();
+		write(dir, "a.md", "a\n");
+		write(dir, "disk.img", "");
+		truncateSync(join(dir, "disk.img"), 500_000_001);
+		expect(await f.run("sync", dir)).toMatchObject({ code: 1, json: { error: "TOO_LARGE" } });
+		expect(f.writes()).toEqual([]);
+		expect(existsSync(join(dir, STATE_FILE))).toBe(false);
+	});
+
+	test("a directory last synced before 2.6.0 carries on: nothing deleted, no markers on the canvas", async () => {
+		const f = fake();
+		const files = {
+			"same.md": "s\n",
+			"mine.md": "m\n",
+			"flo.md": "f\n",
+			"both.md": "b\n",
+			"marked.md": "x\n",
+			"gone.md": "g\n",
+		};
+		f.folder.write({ ...files, "clip.mp4": picture(1), "hero.png": picture(4) });
+		f.folder.options.unhashed.add("clip.mp4");
+		const dir = directory();
+		const known = Object.fromEntries(
+			[...f.folder.files].map(([path, { hash, size }]) => {
+				write(dir, path, f.folder.bytes(path)!);
+				return [path, { hash, size }];
+			}),
 		);
-		expect([...f.folder.head()!.files.keys()]).toEqual(["hero.png"]);
+		f.folder.write({ "flo.md": "f, by Flo\n", "both.md": "b, by Flo\n", "gone.md": null });
+		write(dir, "mine.md", "m, by me\n");
+		write(dir, "both.md", "b, by me\n");
+		write(dir, "marked.md", "<<<<<<< yours\nme\n=======\nx\n>>>>>>> canvas\n");
+		write(dir, ".flowith-conflicts/hero.png", picture(5));
+		// Its record as 2.5.12 wrote it.
+		const canvasId = (await f.run("sync", directory(), "--dry-run")).json.canvas;
+		const old = {
+			v: 1,
+			workerURL: f.origin,
+			canvasId,
+			seq: 7,
+			files: known,
+			stale: { "both.md": 5 },
+			held: {
+				"marked.md": { head: known["marked.md"]!.hash, markers: true },
+				"hero.png": { head: known["hero.png"]!.hash, yoursAt: ".flowith-conflicts/hero.png" },
+			},
+			syncedAt: "2026-12-17T00:00:00.000Z",
+		};
+		writeFileSync(join(dir, STATE_FILE), JSON.stringify(old));
+
+		const round = await f.run("sync", dir);
+		expect(round.json).toMatchObject({ handedBack: 1, removed: ["gone.md"] });
+		expect(round.json.took.sort()).toEqual(["both.md", "flo.md", "marked.md"]);
+		expect(round.json.held.map((h: { path: string }) => h.path).sort()).toEqual(["both.md", "hero.png", "marked.md"]);
+		expect(f.folder.text("mine.md")).toBe("m, by me\n");
+		expect(f.folder.text("both.md")).toBe("b, by Flo\n");
+		expect(f.folder.text("marked.md")).toBe("x\n");
+		expect(read(dir, "same.md")).toBe("s\n");
+		expect(read(dir, "flo.md")).toBe("f, by Flo\n");
+		expect(read(dir, ".flowith-conflicts/both.md")).toBe("b, by me\n");
+		expect(read(dir, ".flowith-conflicts/marked.md")).toContain("<<<<<<< yours");
+		expect(readFileSync(join(dir, "clip.mp4"))).toEqual(Buffer.from(picture(1)));
+		// From now on every file has its rev.
+		const state = readState(dir)!;
+		expect(state.v).toBe(2);
+		for (const [path, { rev }] of Object.entries(state.files)) expect(rev).toBe(f.folder.files.get(path)!.rev);
 	});
 
 	test("says what is held in one line for the person watching", () => {
-		expect(heldLine([{ path: "卖点.md", markers: true }])).toBe(
-			"1 conflict held here: 卖点.md — resolve the <<<<<<< markers; it goes back once they're gone",
+		expect(heldLine([{ path: "卖点.md", yoursAt: ".flowith-conflicts/卖点.md" }])).toBe(
+			"1 conflict held here: 卖点.md — the canvas's is there, yours at .flowith-conflicts/卖点.md; bring yours in, then delete it",
 		);
 		expect(
 			heldLine([
-				{ path: "a.md", markers: true },
-				{ path: "hero.png", markers: false, yoursAt: ".flowith-conflicts/hero.png" },
+				{ path: "a.md", yoursAt: ".flowith-conflicts/a.md" },
+				{ path: "hero.png", yoursAt: ".flowith-conflicts/hero.png" },
 			]),
-		).toBe(
-			"2 conflicts held here: a.md — resolve the <<<<<<< markers; it goes back once they're gone; hero.png — the canvas's is there, yours at .flowith-conflicts/hero.png; keep one at hero.png, delete the other",
-		);
+		).toStartWith("2 conflicts held here: a.md — ");
 		expect(heldLine([])).toBeUndefined();
 	});
 
@@ -321,66 +448,45 @@ describe("sync <dir>", () => {
 		);
 	});
 
-	test("against a folder that doesn't know clash yet, keeps both copies of a real conflict as before", async () => {
-		const f = fake();
-		f.folder.options.clash = false;
-		f.folder.write({ "brief.md": "Lemon soda\n" });
-		const dir = directory();
-		await f.run("sync", dir);
-		f.folder.write({ "brief.md": "Lemon soda, by Flo\n" });
-		write(dir, "brief.md", "Lemon soda, by me\n");
-
-		const round = await f.run("sync", dir);
-		expect(round.json).toMatchObject({
-			from: 1,
-			seq: 3,
-			handedBack: 1,
-			merged: true,
-			conflicts: [{ path: "brief.md", keptAs: "brief (Claude Code).md" }],
-		});
-		expect(round.json.next).toContain("Compare them, keep one");
-		expect(read(dir, "brief.md")).toBe("Lemon soda, by Flo\n");
-		expect(read(dir, "brief (Claude Code).md")).toBe("Lemon soda, by me\n");
-		// What went up came back as the folder has it: nothing to hand back again.
-		const again = await f.run("sync", dir);
-		expect(again.json).toMatchObject({ seq: 3, handedBack: 0 });
-	});
-
-	test("hands a directory's files up as the first version of an empty folder, but never merges a never-synced one blind", async () => {
+	test("hands a directory's files up to an empty folder, but never mixes a never-synced one with a canvas's files", async () => {
 		const f = fake();
 		const dir = directory();
 		write(dir, "index.html", "<h1>Hi</h1>\n");
-		const first = await f.run("sync", dir);
-		expect(first.json).toMatchObject({ from: null, seq: 1, handedBack: 1 });
+		expect((await f.run("sync", dir)).json).toMatchObject({ handedBack: 1 });
 		expect(f.folder.text("index.html")).toBe("<h1>Hi</h1>\n");
 
 		const other = directory();
 		write(other, "index.html", "<h1>Other</h1>\n");
-		const refused = await f.run("sync", other);
-		expect(refused).toMatchObject({ code: 1, json: { error: "FOLDER_NOT_EMPTY" } });
+		for (const args of [[], ["--dry-run"]])
+			expect(await f.run("sync", other, ...args)).toMatchObject({ code: 1, json: { error: "FOLDER_NOT_EMPTY" } });
 		expect(f.folder.commits).toHaveLength(1);
+		expect(readdirSync(other)).toEqual(["index.html"]);
 	});
 
-	test("--dry-run says what a round would hand back and take, and sends nothing", async () => {
+	test("--dry-run says what a round would hand back, take and remove, and sends nothing", async () => {
 		const f = fake();
-		f.folder.write({ "a.md": "a\n" });
+		f.folder.write({ "a.md": "a\n", "old.md": "o\n", "mine.md": "m\n" });
 		const dir = directory();
 		await f.run("sync", dir);
-		f.folder.write({ "b.md": "b\n" });
+		f.folder.write({ "b.md": "b\n", "old.md": null });
 		write(dir, "a.md", "changed\n");
+		unlinkSync(join(dir, "mine.md"));
 		const writes = f.writes().length;
 		const dry = await f.run("sync", dir, "--dry-run");
 		expect(dry.json).toMatchObject({
-			seq: 1,
-			head: 2,
-			toHandBack: { changed: ["a.md"], deleted: [] },
-			toTake: true,
+			toHandBack: { changed: ["a.md"], moved: [], deleted: ["mine.md"] },
+			toTake: ["b.md"],
+			toRemove: ["old.md"],
 			agent: "claude-code",
 			dryRun: true,
 		});
 		expect(f.writes().length).toBe(writes);
 		expect(read(dir, "a.md")).toBe("changed\n");
 		expect(existsSync(join(dir, "b.md"))).toBe(false);
+		// A directory that isn't there yet is not made.
+		const none = directory();
+		expect((await f.run("sync", none, "--dry-run")).json.toTake.sort()).toEqual(["a.md", "b.md", "mine.md"]);
+		expect(existsSync(none)).toBe(false);
 	});
 
 	test("a directory of one canvas never takes another's", async () => {
@@ -404,12 +510,12 @@ describe("beside an agent editing the same directory", () => {
 			const f = fake();
 			f.folder.write({ "a.md": "a\n" });
 			const dir = directory();
-			const head = (m: string, u: URL) => m === "GET" && /^\/canvas-folder\/[^/]+$/.test(u.pathname);
+			const head = (m: string, u: URL) => m === "GET" && /^\/canvas-folder\/[^/]+(?:\/files)?$/.test(u.pathname);
 			// Down as the watch starts, and again for two of its later looks.
 			f.fail(head);
 			const watching = watchIn(f, dir);
 			try {
-				await until(() => readState(dir)?.seq === 1, 10_000);
+				await until(() => readState(dir)?.files["a.md"] !== undefined, 10_000);
 				f.fail(head, 2);
 				f.folder.write({ "b.md": "b\n" });
 				await until(() => existsSync(join(dir, "b.md")), 20_000);
@@ -419,8 +525,9 @@ describe("beside an agent editing the same directory", () => {
 				await watching.exited;
 			}
 			const progress = await new Response(watching.stderr).text();
-			expect(progress).toContain("The folder didn't answer (GET /canvas-folder/");
-			expect(progress).toMatch(/This round didn't go through \(.*HTTP 503.*\); trying again in 2 s\./);
+			expect(progress).toMatch(
+				/This round didn't go through \(GET \/canvas-folder\/.*HTTP 503.*\); trying again in 2 s\./,
+			);
 			expect(progress).toContain("trying again in 4 s.");
 		},
 		40_000,
@@ -456,14 +563,14 @@ describe("beside an agent editing the same directory", () => {
 			f.folder.write({ "a.md": "a\n" });
 			const dir = directory();
 			const watching = watchIn(f, dir, "--json");
-			await until(() => readState(dir)?.seq === 1, 10_000);
+			await until(() => readState(dir)?.files["a.md"] !== undefined, 10_000);
 			write(dir, "a.md", "a, saved just before the stop\n");
 			watching.kill("SIGTERM");
 			expect(await watching.exited).toBe(0);
 			expect(f.folder.text("a.md")).toBe("a, saved just before the stop\n");
-			expect(f.folder.commits.at(-1)).toMatchObject({ base: 1, agent: "claude-code" });
+			expect(f.folder.commits.at(-1)).toMatchObject({ agent: "claude-code", changes: [{ path: "a.md" }] });
 			const answers = (await new Response(watching.stdout).text()).trim().split("\n");
-			expect(JSON.parse(answers.at(-1)!)).toMatchObject({ seq: 2, stopped: true });
+			expect(JSON.parse(answers.at(-1)!)).toMatchObject({ stopped: true });
 
 			// Stopped again while a round waits on the folder: it ends at once.
 			write(dir, "a.md", "a, saved again\n");
@@ -496,9 +603,9 @@ describe("beside an agent editing the same directory", () => {
 		];
 		for (const path of scratch) write(dir, path, "scratch\n");
 		const round = await f.run("sync", dir);
-		expect(round.json).toMatchObject({ seq: 1, handedBack: 1 });
+		expect(round.json).toMatchObject({ handedBack: 1 });
 		expect(f.folder.commits.flatMap((c) => c.changes.map((change) => change.path))).toEqual(["brief.md"]);
-		expect([...f.folder.head()!.files.keys()]).toEqual(["brief.md"]);
+		expect([...f.folder.files.keys()]).toEqual(["brief.md"]);
 		for (const path of scratch) expect(existsSync(join(dir, path))).toBe(true);
 	});
 
@@ -513,7 +620,7 @@ describe("beside an agent editing the same directory", () => {
 		const streaming = setInterval(() => appendFileSync(join(dir, "script.md"), `line ${++lines}\n`), 50);
 		write(dir, "brief.md", "Lemon soda, summer\n");
 		const during = await f.run("sync", dir).finally(() => clearInterval(streaming));
-		expect(during.json).toMatchObject({ handedBack: 1 });
+		expect(during.json).toMatchObject({ handedBack: 1, keptHere: ["script.md"] });
 		expect(f.folder.text("brief.md")).toBe("Lemon soda, summer\n");
 		expect(f.folder.text("script.md")).toBeUndefined();
 
@@ -526,42 +633,6 @@ describe("beside an agent editing the same directory", () => {
 });
 
 describe("a round", () => {
-	test("a file changed here while the round took the folder's latest goes up next on the version it was changed from", async () => {
-		const f = fake();
-		f.folder.write({ "brief.md": "one\ntwo\n" });
-		const api: Api = {
-			supabaseUrl: f.origin,
-			supabaseKey: "key",
-			workerURL: f.origin,
-			accessToken: "token",
-			agent: "codex",
-		};
-		const dir = directory();
-		mkdirSync(dir, { recursive: true });
-		const start: FolderState = {
-			v: 1,
-			workerURL: f.origin,
-			canvasId: "22222222-2222-4222-8222-222222222222",
-			seq: null,
-			files: {},
-			syncedAt: "",
-		};
-		const { state: inStep } = await syncRound(api, dir, start, { agent: "codex" });
-		expect(inStep.seq).toBe(1);
-
-		// Flo changes it; it changes here too after this round's hand-back looked (nothing then), before the folder came down.
-		f.folder.write({ "brief.md": "one\ntwo\nthree, by Flo\n" });
-		write(dir, "brief.md", "ONE\ntwo\n");
-		const { state: after, pulled } = await pull(api, dir, inStep, 2, inStep);
-		expect(pulled.kept).toEqual(["brief.md"]);
-		expect(read(dir, "brief.md")).toBe("ONE\ntwo\n");
-		expect(after).toMatchObject({ seq: 2, stale: { "brief.md": 1 } });
-
-		// Made from v1, so it goes up on v1: the folder merges it with Flo's change instead of taking it over it.
-		await push(api, dir, after, { agent: "codex" });
-		expect(f.folder.commits.at(-1)).toMatchObject({ base: 1, agent: "codex", changes: [{ path: "brief.md" }] });
-	});
-
 	test("names this computer's agent as the folder records authors", () => {
 		expect(folderAgent("claude-code")).toBe("claude-code");
 		expect(folderAgent("My Agent")).toBe("my-agent");

@@ -3,6 +3,22 @@
 What changed in each version of the plugins, the skill and the CLI. Versions follow
 [Semantic Versioning](https://semver.org); hosts update a plugin when its version changes.
 
+## 2.6.0 — 2026-12-22
+
+`sync` follows the canvas folder, which keeps each file as it is now and no older versions. An older CLI can't sync any
+more: it is told to run this one. A directory it kept in step carries on.
+
+- **Changed:** a file changed both here and on the canvas is no longer merged. The canvas's is at its path, and yours is
+  set aside whole in `.flowith-conflicts/` (`held`: `path`, `yoursAt`), text as pictures were. Before, a text file took
+  `<<<<<<<` markers, or was merged when different lines had changed.
+- **Changed:** `sync`'s answer has no `from`, `seq` and `merged` any more; `--dry-run` says `toTake` and `toRemove` as
+  paths, and `toHandBack.moved`. `--message` is still taken and no longer shown anywhere.
+- **Added:** large files come down as they arrive, not held in memory, and take as long as they keep coming; the 500 MB
+  and 5,000 files a directory could hold are now what one round hands back.
+- **Fixed:** a file renamed or moved here stays the same card even when the canvas has no hash of it, and isn't sent
+  again. A file renamed on the canvas by its case alone, or named by a Mac app with a decomposed accent, no longer
+  disappears here.
+
 ## 2.5.12 — 2026-12-17
 
 New cards take the name the canvas folder gives them. `note`, `copy` and `add`, and the files `--ref` and `--pdf` upload, used to pick a free name from what they had just read, so of several cards made at the same moment under one name, all but one were refused. Each is now written with `free`: the folder names it as it writes it, its own name or the next free one there (`Brief (2).md`), and answers with the name it took. `note`, `copy` and `add` print that `path` and the new card's `card`, where they printed `ref`. Needs Flowith's Agent at creater-agent 80c9e711 or later (`write` with `free`), which next-gen and flowith.io serve.

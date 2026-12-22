@@ -242,7 +242,7 @@ function canvasAt(h: Hosted, id: string, title: string | null, created = false):
 	// A dry run's canvas that would be made: no folder to read, names go as given.
 	const unmade = created && mode.dryRun;
 	const now = (fresh = false) => {
-		if (fresh || !listing) listing = unmade ? Promise.resolve({ seq: null, files: [] }) : folderNow(h.ctx.api, id);
+		if (fresh || !listing) listing = unmade ? Promise.resolve({ files: [] }) : folderNow(h.ctx.api, id);
 		return listing;
 	};
 	return {
@@ -326,17 +326,12 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 		const path = askedIn(dir, title ? `${title}${extOf(own)}` : own);
 		if (mode.dryRun) return { path, card: null };
 		const written = writtenOf(await c.h.call("write", { canvasId: c.id, path, url: input, free: true }), input);
-		now.files.push({ path: written.path, hash: "", size: 0 });
+		now.files.push({ path: written.path });
 		log(`Added ${written.path}`);
 		return written;
 	}
 	const file = resolve(input);
-	let size: number;
-	try {
-		size = statSync(file).size;
-	} catch {
-		throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
-	}
+	if (!isFile(input)) throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
 	const own = basename(file);
 	if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
 	const path = askedIn(dir, title ? `${title}${extOf(own)}` : own);
@@ -368,7 +363,7 @@ export async function addFile(c: Canvas, input: string, dir = "", title?: string
 		await c.h.call("write", { canvasId: c.id, path, free: true, uploadId: ticket.uploadId }),
 		own,
 	);
-	now.files.push({ path: written.path, hash: "", size });
+	now.files.push({ path: written.path });
 	log(`Added ${written.path}`);
 	return written;
 }
@@ -392,7 +387,7 @@ export async function folderFileOf(c: Canvas, input: string, agent: string): Pro
 	const asked = askedIn("", basename(file));
 	if (mode.dryRun) return asked;
 	log(`Putting ${basename(file)} in the canvas folder…`);
-	const { path } = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync(file)), {
+	const path = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync(file)), {
 		agent: folderAgent(agent === "other" ? "local" : agent),
 		message: `${basename(file)}, for a tool to read`,
 	});

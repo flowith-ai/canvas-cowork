@@ -81,7 +81,7 @@ async function workerResponse(api, path, init = {}) {
       ...init.body instanceof Uint8Array ? { "Content-Type": "application/octet-stream" } : {}
     },
     body: init.json !== void 0 ? JSON.stringify(init.json) : init.body,
-    signal: AbortSignal.timeout(init.timeoutMs ?? 6e4)
+    signal: init.signal ?? AbortSignal.timeout(init.timeoutMs ?? 6e4)
   });
   let resp = await send2();
   if (resp.status === 401 && api.renew && !(init.body instanceof FormData)) {
@@ -1095,9 +1095,9 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
 MODELS      models [image|video|text|audio] [--canvas c]   price, and whether your credits pay (list_models)
             models <id>   one model's full limits
-FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
-            canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
-            here with <<<<<<< markers until resolved
+FOLDER      sync <dir> [--watch] [--every 2]   keep a directory in step with the canvas's shared folder: changes
+            here go back, others' come down; of a file both changed, the canvas's is at its path and yours waits in
+            .flowith-conflicts/
 
 Placement   new cards sit beside --near <card>, else beside what they are made from; --group "name" puts the results in
             one group once made, --into <group> in an existing one.
@@ -2208,10 +2208,10 @@ async function waitFor(api, ids, opts) {
     const results = ids.map(
       (id) => latest.get(id) ?? { ref: id.slice(0, 8), id, kind: "?", status: "running" }
     );
-    const settled2 = results.filter((r) => r.status !== "running").length;
-    opts.onTick?.(settled2, ids.length);
+    const settled = results.filter((r) => r.status !== "running").length;
+    opts.onTick?.(settled, ids.length);
     const timeLeft = deadline - Date.now();
-    if (settled2 === ids.length || timeLeft <= 0) return results;
+    if (settled === ids.length || timeLeft <= 0) return results;
     await sleep(Math.min(delay, timeLeft));
     delay = Math.min(delay + 500, 6e3);
   }
@@ -2621,14 +2621,19 @@ init_desk();
 init_http();
 import { createHash as createHash2 } from "node:crypto";
 import {
+  closeSync,
   existsSync as existsSync4,
   mkdirSync as mkdirSync5,
+  openSync,
   readdirSync as readdirSync2,
   readFileSync as readFileSync6,
+  readSync,
   renameSync as renameSync3,
+  rmSync,
   statSync as statSync3,
   unlinkSync as unlinkSync3,
-  writeFileSync as writeFileSync5
+  writeFileSync as writeFileSync5,
+  writeSync
 } from "node:fs";
 import { dirname as dirname2, join as join5, relative, sep } from "node:path";
 var STATE_FILE = ".flowith-folder.json";
@@ -2643,8 +2648,21 @@ var FILES_MAX = 5e3;
 var BYTES_MAX = 5e8;
 var COMMIT_CHANGES_MAX = 1e3;
 var FOLDER_REQUESTS_AT_ONCE = 6;
+var DOWNLOAD_IDLE_MS = 6e4;
+var PASSES_MAX = 5;
 var PATH_MAX = 1024;
 var sha256 = (bytes) => createHash2("sha256").update(bytes).digest("hex");
+function hashOf(file) {
+  const hash = createHash2("sha256");
+  const part = Buffer.allocUnsafe(4 * 1024 * 1024);
+  const fd = openSync(file, "r");
+  try {
+    for (let read = readSync(fd, part); read > 0; read = readSync(fd, part)) hash.update(part.subarray(0, read));
+  } finally {
+    closeSync(fd);
+  }
+  return hash.digest("hex");
+}
 var gone = (e) => ["ENOENT", "ENOTDIR"].includes(String(e?.code));
 function asSeen(file, seen) {
   const now = statSync3(file, { throwIfNoEntry: false });
@@ -2652,23 +2670,37 @@ function asSeen(file, seen) {
   return now.isFile() && now.size === seen.size && now.mtimeMs === seen.mtimeMs;
 }
 function folderPath(dir2, file) {
-  const path = relative(dir2, file).split(sep).join("/");
+  const path = relative(dir2, file).split(sep).join("/").normalize("NFC");
   if (!path || path.length > PATH_MAX || path.includes("\0") || path.split("/").some((part) => !part || part === "." || part === ".."))
     return void 0;
   return path;
 }
+var fileOf2 = (dir2, path) => join5(dir2, ...path.split("/"));
 function readState(dir2) {
   const file = join5(dir2, STATE_FILE);
   if (!existsSync4(file)) return void 0;
   try {
     const state = JSON.parse(readFileSync6(file, "utf8"));
-    return state?.v === 1 && typeof state.canvasId === "string" ? state : void 0;
+    if (typeof state?.canvasId !== "string") return void 0;
+    return state.v === 2 ? state : state.v === 1 ? carriedOver(state) : void 0;
   } catch {
     throw new CliError(
       `${file} isn't a canvas folder record. Move it away to start this directory afresh.`,
       "FOLDER_STATE_INVALID"
     );
   }
+}
+function carriedOver({ workerURL, canvasId, files, held = {}, syncedAt }) {
+  const unmarked = Object.entries(files).filter(([path]) => !held[path] || held[path].yoursAt);
+  const aside = Object.entries(held).flatMap(([path, { yoursAt }]) => yoursAt ? [[yoursAt, path]] : []);
+  return {
+    v: 2,
+    workerURL,
+    canvasId,
+    files: Object.fromEntries(unmarked),
+    held: Object.fromEntries(aside),
+    syncedAt
+  };
 }
 function writeState(dir2, state) {
   const file = join5(dir2, STATE_FILE);
@@ -2677,106 +2709,108 @@ function writeState(dir2, state) {
 `);
   renameSync3(temp, file);
 }
-function scanDirectory(dir2, known = {}) {
-  const found = /* @__PURE__ */ new Map();
-  let bytes = 0;
+var tooMuch = (dir2) => new CliError(
+  `A round hands back at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir2} has more that the canvas hasn't.`,
+  "TOO_LARGE"
+);
+function walkDirectory(dir2, each) {
   const walk = (at) => {
     for (const entry of readdirSync2(at, { withFileTypes: true })) {
       const full = join5(at, entry.name);
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name) && !(at === dir2 && entry.name === CONFLICTS_DIR)) {
-          try {
-            walk(full);
-          } catch (e) {
-            if (!gone(e)) throw e;
-          }
+        if (SKIP_DIRS.has(entry.name) || at === dir2 && entry.name === CONFLICTS_DIR) continue;
+        try {
+          walk(full);
+        } catch (e) {
+          if (!gone(e)) throw e;
         }
         continue;
       }
       if (!entry.isFile() || leftHere(entry.name)) continue;
       const path = folderPath(dir2, full);
-      if (!path) continue;
-      let stat;
-      let hash;
-      try {
-        stat = statSync3(full);
-        const before = known[path];
-        hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : sha256(readFileSync6(full));
-      } catch (e) {
-        if (gone(e)) continue;
-        throw e;
-      }
-      found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
-      bytes += stat.size;
-      if (found.size > FILES_MAX || bytes > BYTES_MAX)
-        throw new CliError(
-          `The canvas folder holds at most ${FILES_MAX.toLocaleString("en")} files and ${BYTES_MAX / 1e6} MB; ${dir2} has more.`,
-          "TOO_LARGE"
-        );
+      if (path) each(path, full);
     }
   };
   walk(dir2);
+}
+function scanDirectory(dir2, known = {}, there) {
+  const found = /* @__PURE__ */ new Map();
+  const added = { files: 0, bytes: 0 };
+  walkDirectory(dir2, (path, file) => {
+    let stat;
+    let hash;
+    const before = known[path];
+    try {
+      stat = statSync3(file);
+      if (there && !before && !there.has(path)) {
+        added.files++;
+        added.bytes += stat.size;
+        if (added.files > FILES_MAX || added.bytes > BYTES_MAX) throw tooMuch(dir2);
+      }
+      hash = before && before.size === stat.size && before.mtimeMs === stat.mtimeMs ? before.hash : hashOf(file);
+    } catch (e) {
+      if (gone(e)) return;
+      throw e;
+    }
+    found.set(path, { hash, size: stat.size, mtimeMs: stat.mtimeMs });
+  });
   return found;
 }
-function localChanges(state, scanned) {
-  const changed = [];
-  const deleted = [];
-  for (const [path, file] of scanned)
-    if (state.files[path]?.hash !== file.hash) changed.push({ path, hash: file.hash, size: file.size });
-  for (const path of Object.keys(state.files)) if (!scanned.has(path)) deleted.push(path);
-  return { changed, deleted };
-}
-var MARKER_LINE = /^(?:<{7}|={7}|>{7})(?:[ \t]|\r?$)/m;
-function hasMarkers(file) {
-  try {
-    return MARKER_LINE.test(readFileSync6(file, "utf8"));
-  } catch {
-    return false;
+function planRound(files, scanned, there) {
+  const plan = { inStep: [], send: [], move: [], drop: [], take: [], remove: [] };
+  for (const path of /* @__PURE__ */ new Set([...Object.keys(files), ...scanned.keys(), ...there.keys()])) {
+    const [was, here, listed3] = [files[path], scanned.get(path), there.get(path)];
+    const changedHere = here?.hash !== was?.hash;
+    const changedThere = listed3 ? !was || was.rev !== listed3.rev && was.hash !== listed3.hash : was !== void 0;
+    if (here && listed3 && (here.hash === listed3.hash || !changedHere && !changedThere))
+      plan.inStep.push({ path, here, rev: listed3.rev });
+    else if (listed3 && changedThere) plan.take.push({ listed: listed3, clash: changedHere && here !== void 0 });
+    else if (here && changedHere) plan.send.push({ path, here, expect: listed3?.rev ?? null });
+    else if (here) plan.remove.push(path);
+    else if (listed3) plan.drop.push({ path, expect: listed3.rev });
   }
+  const added = new Map(plan.send.filter(({ expect }) => expect === null).map((one) => [one.here.hash, one]));
+  plan.drop = plan.drop.filter(({ path: from, expect }) => {
+    const hash = files[from].hash;
+    const to = added.get(hash);
+    if (!to) return true;
+    added.delete(hash);
+    plan.send.splice(plan.send.indexOf(to), 1);
+    plan.move.push({ path: to.path, here: to.here, from, expect });
+    return false;
+  });
+  return plan;
 }
-var fileOf2 = (dir2, path) => join5(dir2, ...path.split("/"));
-function handBack(dir2, state, scanned = scanDirectory(dir2, state.files)) {
-  const { changed, deleted } = localChanges(state, scanned);
-  const waiting = changed.filter(({ path }) => state.held?.[path]?.markers && hasMarkers(fileOf2(dir2, path))).map(({ path }) => path);
-  return { changed: changed.filter(({ path }) => !waiting.includes(path)), deleted, waiting };
-}
-function resolved(dir2, state, path, held) {
-  if (held.yoursAt) return !existsSync4(fileOf2(dir2, held.yoursAt));
-  const file = fileOf2(dir2, path);
-  if (!existsSync4(file)) return !(path in state.files);
-  return !hasMarkers(file) && sha256(readFileSync6(file)) === state.files[path]?.hash;
-}
-function heldReport(dir2, state) {
-  return Object.entries(state.held ?? {}).sort(([a], [b]) => a.localeCompare(b)).map(([path, held]) => ({
-    path,
-    markers: Boolean(held.markers) && hasMarkers(fileOf2(dir2, path)),
-    ...held.yoursAt ? { yoursAt: held.yoursAt } : {}
-  }));
+async function look(api, dir2, state) {
+  const there = await folderFiles(api, state.canvasId);
+  const looked = Date.now();
+  const scanned = existsSync4(dir2) ? scanDirectory(dir2, state.files, there.files) : /* @__PURE__ */ new Map();
+  if (state.syncedAt === null && scanned.size && there.files.size)
+    throw new CliError(
+      `${dir2} has files and was never synced, and the canvas folder has files too: nothing is mixed blind. Sync into an empty directory, then copy yours in.`,
+      "FOLDER_NOT_EMPTY"
+    );
+  return { there, looked, scanned, plan: planRound(state.files, scanned, there.files) };
 }
 function dueHere(dir2, state) {
-  const local = handBack(dir2, state);
-  if (local.changed.length || local.deleted.length) return true;
-  if (Object.keys(state.stale ?? {}).some((path) => !local.waiting.includes(path))) return true;
-  return Object.entries(state.held ?? {}).some(([path, held]) => resolved(dir2, state, path, held));
+  const scanned = scanDirectory(dir2, state.files);
+  return scanned.size !== Object.keys(state.files).length || [...scanned].some(([path, { hash }]) => state.files[path]?.hash !== hash) || Object.keys(state.held).some((copy) => !existsSync4(fileOf2(dir2, copy)));
+}
+function heldHere(dir2, state) {
+  return Object.entries(state.held).filter(([copy]) => existsSync4(fileOf2(dir2, copy))).map(([yoursAt, path]) => ({ path, yoursAt })).sort((a, b) => a.yoursAt.localeCompare(b.yoursAt));
 }
 var base = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
-async function folderHead(api, canvasId) {
-  return (await worker(api, base(canvasId))).head;
+async function folderRev(api, canvasId) {
+  return (await worker(api, base(canvasId))).rev;
 }
-async function folderFiles(api, canvasId, seq) {
-  const listing = await worker(api, `${base(canvasId)}/files?seq=${seq}`);
+async function folderFiles(api, canvasId) {
+  const listing = await worker(
+    api,
+    `${base(canvasId)}/files`
+  );
   if (listing.truncated)
-    throw new CliError(
-      `Version ${seq} of the canvas folder has more files than this computer can take in one listing.`,
-      "TOO_LARGE"
-    );
-  return listing.files;
-}
-async function folderFile(api, canvasId, seq, path) {
-  const resp = await workerResponse(api, `${base(canvasId)}/file?seq=${seq}&path=${encodeURIComponent(path)}`, {
-    timeoutMs: 3e5
-  });
-  return new Uint8Array(await resp.arrayBuffer());
+    throw new CliError("The canvas has more files than one listing gives, so it can't be kept in step.", "TOO_LARGE");
+  return { rev: listing.rev, files: new Map(listing.files.map((file) => [file.path, file])) };
 }
 async function layFlowith(api, dir2, canvasId) {
   let files;
@@ -2800,110 +2834,59 @@ function writeWhole(file, bytes) {
   mkdirSync5(dirname2(file), { recursive: true });
   const temp = `${file}.flowith-tmp`;
   writeFileSync5(temp, bytes);
-  const { mtimeMs } = statSync3(temp);
   renameSync3(temp, file);
-  return mtimeMs;
-}
-async function pull(api, dir2, state, seq, start = state) {
-  const pulled = { written: [], removed: [], kept: [] };
-  const remote = seq === null ? [] : await folderFiles(api, state.canvasId, seq);
-  const local = scanDirectory(dir2, state.files);
-  const files = {};
-  const stale = { ...state.stale };
-  const unchangedHere = (path) => local.get(path)?.hash === state.files[path]?.hash && !(path in stale);
-  const keep = (path) => {
-    if (!state.held?.[path]) pulled.kept.push(path);
-    if (!(path in stale)) stale[path] = start.stale?.[path] ?? start.seq;
-    const before = start.files[path];
-    if (before) files[path] = before;
-    else delete files[path];
-  };
-  const toWrite = [];
-  for (const file of remote) {
-    files[file.path] = { hash: file.hash, size: file.size };
-    const here = local.get(file.path);
-    if (here?.hash === file.hash) {
-      files[file.path] = here;
-      delete stale[file.path];
-      continue;
-    }
-    if (here && state.held?.[file.path]?.head === file.hash) {
-      delete stale[file.path];
-      continue;
-    }
-    if (here && !unchangedHere(file.path)) {
-      keep(file.path);
-      continue;
-    }
-    toWrite.push(file);
-  }
-  const downloaded = await eachAtMost(toWrite, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = await folderFile(api, state.canvasId, seq, file.path);
-    if (sha256(bytes) !== file.hash)
-      throw new CliError(
-        `${file.path} arrived damaged; nothing was overwritten. Try again.`,
-        "FOLDER_DOWNLOAD_DAMAGED"
-      );
-    return bytes;
-  });
-  toWrite.forEach((file, at) => {
-    files[file.path] = {
-      hash: file.hash,
-      size: file.size,
-      mtimeMs: writeWhole(fileOf2(dir2, file.path), downloaded[at])
-    };
-    delete stale[file.path];
-    pulled.written.push(file.path);
-  });
-  const inVersion = new Set(remote.map((file) => file.path));
-  for (const path of /* @__PURE__ */ new Set([...Object.keys(state.files), ...Object.keys(stale)])) {
-    if (inVersion.has(path) || !local.has(path)) continue;
-    if (!unchangedHere(path)) {
-      keep(path);
-      continue;
-    }
-    unlinkSync3(join5(dir2, ...path.split("/")));
-    delete stale[path];
-    pulled.removed.push(path);
-  }
-  for (const path of Object.keys(stale)) if (!local.has(path) && !(path in files)) delete stale[path];
-  const next = { ...state, seq, files, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
-  if (Object.keys(stale).length) next.stale = stale;
-  else delete next.stale;
-  return { state: next, pulled };
 }
 async function eachAtMost(items, limit, work) {
   const results = new Array(items.length);
+  const failures = [];
   let next = 0;
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
-      while (next < items.length) {
+      while (next < items.length && !failures.length) {
         const at = next++;
-        results[at] = await work(items[at]);
+        try {
+          results[at] = await work(items[at]);
+        } catch (e) {
+          failures.push(e);
+        }
       }
     })
   );
+  if (failures.length) throw failures[0];
   return results;
 }
-async function settled(dir2, changed, scanned, looked) {
-  const recent = changed.filter(({ path }) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
-  if (!recent.length) return changed;
-  await sleep(SETTLE_MS);
-  const moving = new Set(
-    recent.filter(({ path }) => !asSeen(fileOf2(dir2, path), scanned.get(path))).map(({ path }) => path)
-  );
-  return changed.filter(({ path }) => !moving.has(path));
-}
-function clashesOf(e) {
-  if (!(e instanceof CliError) || e.status !== 409) return void 0;
-  const body = obj(e.data);
-  if (body?.error !== "clash" || !Array.isArray(body.clashes)) return void 0;
-  return body.clashes.flatMap((item) => {
-    const path = str(obj(item)?.path);
-    if (!path) return [];
-    const text = str(obj(item)?.text);
-    return [{ path, head: str(obj(item)?.head) ?? null, ...text !== void 0 ? { text } : {} }];
-  });
+async function download2(api, canvasId, { path, rev }, temp) {
+  const idle = new AbortController();
+  const wait = () => setTimeout(() => idle.abort(new Error(`${path} stopped arriving.`)), DOWNLOAD_IDLE_MS);
+  let timer = wait();
+  mkdirSync5(dirname2(temp), { recursive: true });
+  const fd = openSync(temp, "w");
+  try {
+    const resp = await workerResponse(api, `${base(canvasId)}/file?path=${encodeURIComponent(path)}`, {
+      signal: idle.signal
+    });
+    const hash = createHash2("sha256");
+    let size = 0;
+    const reader = resp.body?.getReader();
+    for (let part = await reader?.read(); part && !part.done; part = await reader?.read()) {
+      clearTimeout(timer);
+      timer = wait();
+      hash.update(part.value);
+      for (let at = 0; at < part.value.byteLength; ) at += writeSync(fd, part.value, at);
+      size += part.value.byteLength;
+    }
+    const got = hash.digest("hex");
+    const told = resp.headers.get("X-Folder-Hash");
+    if (told && told !== got)
+      throw new CliError(`${path} arrived damaged; nothing was overwritten. Try again.`, "FOLDER_DOWNLOAD_DAMAGED");
+    return { hash: got, size, rev: Number(/\d+/.exec(resp.headers.get("ETag") ?? "")?.[0] ?? rev) };
+  } catch (e) {
+    if (e instanceof CliError && e.status === 404) return void 0;
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    closeSync(fd);
+  }
 }
 function conflictCopyPath(dir2, path) {
   const slash = path.lastIndexOf("/");
@@ -2914,169 +2897,182 @@ function conflictCopyPath(dir2, path) {
     if (!existsSync4(fileOf2(dir2, copy))) return copy;
   }
 }
-async function push(api, dir2, state, opts) {
-  const looked = Date.now();
-  const scanned = scanDirectory(dir2, state.files);
-  const { changed: all, deleted } = handBack(dir2, state, scanned);
-  const changed = await settled(dir2, all, scanned, looked);
-  if (!changed.length && !deleted.length) return null;
-  const uploaded = {};
-  await eachAtMost(changed, FOLDER_REQUESTS_AT_ONCE, async (file) => {
-    const bytes = readFileSync6(fileOf2(dir2, file.path));
-    const hash = sha256(bytes);
-    file.hash = hash;
-    file.size = bytes.byteLength;
-    await worker(api, `${base(state.canvasId)}/blobs/${hash}`, {
-      method: "PUT",
-      body: new Uint8Array(bytes),
-      timeoutMs: 3e5
-    });
-    uploaded[file.path] = { hash, size: bytes.byteLength };
-  });
-  for (const path of deleted) uploaded[path] = null;
-  const byBase = /* @__PURE__ */ new Map();
-  const add = (path, change) => {
-    const from = state.stale && path in state.stale ? state.stale[path] : state.seq;
-    byBase.set(from, [...byBase.get(from) ?? [], change]);
-  };
-  for (const { path, hash, size } of changed) add(path, { path, hash, size });
-  for (const path of deleted) add(path, { path, delete: true });
-  const pushed = { seq: state.seq, changed: 0, merged: false, conflicts: [], unchanged: true };
-  const sent = {};
-  const held = {};
-  const hold = (clash) => {
-    const file = fileOf2(dir2, clash.path);
-    const now = existsSync4(file) ? sha256(readFileSync6(file)) : null;
-    if (now !== (uploaded[clash.path]?.hash ?? null)) return;
-    if (clash.text !== void 0) {
-      writeWhole(file, new TextEncoder().encode(clash.text));
-      held[clash.path] = { head: clash.head, markers: true };
-      return;
+async function stillMoving(dir2, paths, scanned, looked) {
+  const recent = paths.filter((path) => looked - (scanned.get(path)?.mtimeMs ?? 0) < SETTLE_MS);
+  if (recent.length) await sleep(SETTLE_MS);
+  return new Set(recent.filter((path) => !asSeen(fileOf2(dir2, path), scanned.get(path))));
+}
+var commit = (api, canvasId, changes, opts) => worker(api, `${base(canvasId)}/commit`, {
+  json: { agent: opts.agent, ...opts.message ? { message: opts.message.slice(0, 2e3) } : {}, changes },
+  timeoutMs: 12e4
+});
+var storeBlob = (api, canvasId, hash, bytes) => worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 3e5 });
+var overtaken = (e) => e instanceof CliError && e.status === 412 && ["changed", "exists"].includes(String(obj(e.data)?.error));
+async function handBack(api, dir2, state, plan, round2, opts) {
+  const bytesToSend = plan.send.reduce((sum, { here }) => sum + here.size, 0);
+  if (plan.send.length > FILES_MAX || bytesToSend > BYTES_MAX) throw tooMuch(dir2);
+  const unsent = /* @__PURE__ */ new Set();
+  await eachAtMost(plan.send, FOLDER_REQUESTS_AT_ONCE, async ({ path, here }) => {
+    let bytes;
+    try {
+      bytes = new Uint8Array(readFileSync6(fileOf2(dir2, path)));
+    } catch (e) {
+      if (!gone(e)) throw e;
     }
-    if (now === null) return;
-    const yoursAt = conflictCopyPath(dir2, clash.path);
-    mkdirSync5(dirname2(fileOf2(dir2, yoursAt)), { recursive: true });
-    renameSync3(file, fileOf2(dir2, yoursAt));
-    held[clash.path] = { head: clash.head, yoursAt };
+    if (!bytes || sha256(bytes) !== here.hash) unsent.add(path);
+    else await storeBlob(api, state.canvasId, here.hash, bytes);
+  });
+  round2.kept.push(...unsent);
+  let whole = true;
+  const landed = (path, here, answer) => {
+    const rev = answer.kept?.[path] === void 0 ? answer.files?.[path]?.rev : void 0;
+    state.files[path] = { ...here, ...rev === void 0 ? {} : { rev } };
+    whole &&= rev !== void 0;
   };
-  for (const [from, changes] of [...byBase].sort(([a], [b]) => (a ?? 0) - (b ?? 0))) {
-    let on = from;
-    for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
-      let batch = changes.slice(at, at + COMMIT_CHANGES_MAX);
-      while (batch.length) {
-        let answer;
-        try {
-          answer = await worker(api, `${base(state.canvasId)}/commit`, {
-            json: {
-              base: on,
-              agent: opts.agent,
-              ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
-              clash: "refuse",
-              changes: batch
-            },
-            timeoutMs: 12e4
-          });
-        } catch (e) {
-          const clashes = clashesOf(e);
-          const clashed = new Set(clashes?.map(({ path }) => path));
-          const rest2 = batch.filter(({ path }) => !clashed.has(path));
-          if (!clashes || rest2.length === batch.length) throw e;
-          for (const clash of clashes) if (batch.some(({ path }) => path === clash.path)) hold(clash);
-          batch = rest2;
+  const changes = [
+    ...plan.move.map(({ path, here, from, expect }) => ({
+      change: { path, moveFrom: from, expect },
+      record: (answer) => {
+        delete state.files[from];
+        landed(path, here, answer);
+      }
+    })),
+    ...plan.send.filter(({ path }) => !unsent.has(path)).map(({ path, here, expect }) => ({
+      change: { path, hash: here.hash, size: here.size, expect },
+      record: (answer) => landed(path, here, answer)
+    })),
+    ...plan.drop.map(({ path, expect }) => ({
+      change: { path, delete: true, expect },
+      record: () => {
+        delete state.files[path];
+      }
+    }))
+  ];
+  for (let at = 0; at < changes.length; at += COMMIT_CHANGES_MAX) {
+    const batch = changes.slice(at, at + COMMIT_CHANGES_MAX);
+    let answer;
+    try {
+      answer = await commit(
+        api,
+        state.canvasId,
+        batch.map(({ change }) => change),
+        opts
+      );
+    } catch (e) {
+      if (overtaken(e)) return false;
+      throw e;
+    }
+    for (const { record } of batch) record(answer);
+    round2.handedBack += batch.length;
+  }
+  return whole;
+}
+async function bringDown(api, dir2, state, { listed: listed3 }, scanned, round2) {
+  const { path } = listed3;
+  const file = fileOf2(dir2, path);
+  const temp = `${file}.flowith-tmp`;
+  try {
+    const got = await download2(api, state.canvasId, listed3, temp);
+    if (!got) return false;
+    const [was, here] = [state.files[path], scanned.get(path)];
+    if (here?.hash === got.hash) {
+      state.files[path] = { ...here, rev: got.rev };
+      return true;
+    }
+    const changedHere = here?.hash !== was?.hash;
+    if (was && changedHere && was.hash === got.hash) {
+      state.files[path] = { ...was, rev: got.rev };
+      return false;
+    }
+    if (!asSeen(file, here)) {
+      round2.kept.push(path);
+      return true;
+    }
+    if (here && changedHere) {
+      const copy = conflictCopyPath(dir2, path);
+      mkdirSync5(dirname2(fileOf2(dir2, copy)), { recursive: true });
+      renameSync3(file, fileOf2(dir2, copy));
+      state.held[copy] = path;
+    }
+    const { mtimeMs } = statSync3(temp);
+    renameSync3(temp, file);
+    state.files[path] = { ...got, mtimeMs };
+    round2.took.push(path);
+    return true;
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}
+async function syncRound(api, dir2, state, opts) {
+  const round2 = { handedBack: 0, took: [], removed: [], kept: [], held: [], rev: null };
+  for (let pass = 1, again = true; again; pass++) {
+    if (pass > PASSES_MAX)
+      throw new CliError(
+        "The canvas kept changing the same files during this round; what is left goes on the next one.",
+        "FOLDER_BUSY"
+      );
+    const { there, looked, scanned, plan } = await look(api, dir2, state);
+    round2.rev = there.rev;
+    round2.kept = [];
+    state.syncedAt = (/* @__PURE__ */ new Date()).toISOString();
+    writeState(dir2, state);
+    const changedHere = [
+      ...[...plan.send, ...plan.move].map(({ path }) => path),
+      ...plan.take.flatMap(({ listed: listed3, clash }) => clash ? [listed3.path] : [])
+    ];
+    const moving = await stillMoving(dir2, changedHere, scanned, looked);
+    round2.kept.push(...moving);
+    plan.send = plan.send.filter(({ path }) => !moving.has(path));
+    plan.move = plan.move.filter(({ path }) => !moving.has(path));
+    plan.take = plan.take.filter(({ listed: listed3 }) => !moving.has(listed3.path));
+    try {
+      for (const { path, here, rev } of plan.inStep) state.files[path] = { ...here, rev };
+      for (const path of Object.keys(state.files))
+        if (!scanned.has(path) && !there.files.has(path)) delete state.files[path];
+      again = !await handBack(api, dir2, state, plan, round2, opts);
+      for (const path of plan.remove) {
+        if (!asSeen(fileOf2(dir2, path), scanned.get(path))) {
+          round2.kept.push(path);
           continue;
         }
-        on = answer.seq ?? on;
-        pushed.seq = answer.seq ?? pushed.seq;
-        pushed.merged ||= answer.merged;
-        pushed.conflicts.push(...answer.conflicts);
-        pushed.unchanged &&= Boolean(answer.unchanged);
-        pushed.changed += batch.length;
-        for (const { path } of batch) sent[path] = uploaded[path] ?? null;
-        break;
+        unlinkSync3(fileOf2(dir2, path));
+        delete state.files[path];
+        round2.removed.push(path);
       }
+      const down = await eachAtMost(
+        plan.take,
+        FOLDER_REQUESTS_AT_ONCE,
+        (one) => bringDown(api, dir2, state, one, scanned, round2)
+      );
+      again ||= down.includes(false);
+    } finally {
+      round2.held = heldHere(dir2, state);
+      state.held = Object.fromEntries(round2.held.map(({ yoursAt, path }) => [yoursAt, path]));
+      writeState(dir2, state);
     }
   }
-  return { pushed, sent, held };
+  return round2;
 }
 async function putFile(api, canvasId, path, bytes, opts) {
   const hash = sha256(bytes);
-  await worker(api, `${base(canvasId)}/blobs/${hash}`, { method: "PUT", body: bytes, timeoutMs: 3e5 });
-  const head = await folderHead(api, canvasId);
-  const answer = await worker(
-    api,
-    `${base(canvasId)}/commit`,
-    {
-      json: {
-        base: head?.seq ?? null,
-        agent: opts.agent,
-        ...opts.message ? { message: opts.message.slice(0, 2e3) } : {},
-        clash: "refuse",
-        changes: [{ path, hash, size: bytes.byteLength, free: true }]
-      },
-      timeoutMs: 12e4
-    }
-  );
-  return { seq: answer.seq ?? null, path: answer.named?.find((named2) => named2.asked === path)?.path ?? path };
+  await storeBlob(api, canvasId, hash, bytes);
+  const answer = await commit(api, canvasId, [{ path, hash, size: bytes.byteLength, free: true }], opts);
+  return answer.named?.find((named2) => named2.asked === path)?.path ?? path;
 }
 function folderAgent(name) {
   const fitted = name.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   return /^[a-z0-9]/.test(fitted) ? fitted : "local";
 }
 function freshState(workerURL, canvasId) {
-  return { v: 1, workerURL, canvasId, seq: null, files: {}, syncedAt: (/* @__PURE__ */ new Date()).toISOString() };
-}
-function isEmptyDirectory(dir2) {
-  if (!existsSync4(dir2)) return true;
-  return scanDirectory(dir2).size === 0;
-}
-async function syncRound(api, dir2, state, opts) {
-  const handed = await push(api, dir2, state, opts);
-  let after = state;
-  if (handed) {
-    const files = { ...state.files };
-    const held2 = { ...state.held };
-    for (const [path, known] of Object.entries(handed.sent)) {
-      if (known) files[path] = known;
-      else delete files[path];
-      delete held2[path];
-    }
-    Object.assign(held2, handed.held);
-    after = { ...state, files };
-    delete after.stale;
-    delete after.held;
-    if (Object.keys(held2).length) after.held = held2;
-  }
-  const fastForward = handed && handed.pushed.seq !== null && !handed.pushed.merged && !handed.pushed.conflicts.length && !Object.keys(handed.held ?? {}).length && !state.stale && Object.keys(handed.sent).length === handed.pushed.changed;
-  const pulled = fastForward ? {
-    state: { ...after, seq: handed.pushed.seq, syncedAt: (/* @__PURE__ */ new Date()).toISOString() },
-    pulled: { written: [], removed: [], kept: [] }
-  } : await pull(api, dir2, after, (await folderHead(api, state.canvasId))?.seq ?? handed?.pushed.seq ?? null, state);
-  const next = pulled.state;
-  const held = Object.entries(next.held ?? {}).filter(([path, entry]) => !resolved(dir2, next, path, entry));
-  delete next.held;
-  if (held.length) next.held = Object.fromEntries(held);
-  writeState(dir2, next);
-  return {
-    state: next,
-    round: {
-      base: state.seq,
-      seq: next.seq,
-      pushed: handed?.pushed ?? null,
-      pulled: pulled.pulled,
-      held: heldReport(dir2, next)
-    }
-  };
+  return { v: 2, workerURL, canvasId, files: {}, held: {}, syncedAt: null };
 }
 
 // scripts/lib/folder-cards.ts
 init_http();
 var base2 = (canvasId) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
 async function folderNow(api, canvasId) {
-  const listing = await worker(
-    api,
-    `${base2(canvasId)}/files`
-  );
-  return { seq: listing.seq ?? null, files: listing.files ?? [] };
+  const listing = await worker(api, `${base2(canvasId)}/files`);
+  return { files: listing.files ?? [] };
 }
 var nameOf = (path) => path.slice(path.lastIndexOf("/") + 1);
 var stemOf = (name) => name.replace(/(\.(?:agent|slides|character|stage|chat)\.md|\.[^./]+)$/iu, "");
@@ -3438,7 +3434,7 @@ function canvasAt(h, id, title, created = false) {
   let listing;
   const unmade = created && mode.dryRun;
   const now = (fresh = false) => {
-    if (fresh || !listing) listing = unmade ? Promise.resolve({ seq: null, files: [] }) : folderNow(h.ctx.api, id);
+    if (fresh || !listing) listing = unmade ? Promise.resolve({ files: [] }) : folderNow(h.ctx.api, id);
     return listing;
   };
   return {
@@ -3498,17 +3494,12 @@ async function addFile(c, input, dir2 = "", title) {
     const path2 = askedIn(dir2, title ? `${title}${extOf2(own2)}` : own2);
     if (mode.dryRun) return { path: path2, card: null };
     const written2 = writtenOf(await c.h.call("write", { canvasId: c.id, path: path2, url: input, free: true }), input);
-    now.files.push({ path: written2.path, hash: "", size: 0 });
+    now.files.push({ path: written2.path });
     log(`Added ${written2.path}`);
     return written2;
   }
   const file = resolve3(input);
-  let size;
-  try {
-    size = statSync4(file).size;
-  } catch {
-    throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
-  }
+  if (!isFile(input)) throw new CliError(`No such file: ${input}`, "INVALID_PARAM");
   const own = basename2(file);
   if (!MEDIA_EXT.test(own)) throw new CliError(`${own}: add takes pictures, clips and sounds.`, "INVALID_PARAM");
   const path = askedIn(dir2, title ? `${title}${extOf2(own)}` : own);
@@ -3538,7 +3529,7 @@ async function addFile(c, input, dir2 = "", title) {
     await c.h.call("write", { canvasId: c.id, path, free: true, uploadId: ticket.uploadId }),
     own
   );
-  now.files.push({ path: written.path, hash: "", size });
+  now.files.push({ path: written.path });
   log(`Added ${written.path}`);
   return written;
 }
@@ -3555,7 +3546,7 @@ async function folderFileOf(c, input, agent) {
   const asked = askedIn("", basename2(file));
   if (mode.dryRun) return asked;
   log(`Putting ${basename2(file)} in the canvas folder…`);
-  const { path } = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync7(file)), {
+  const path = await putFile(c.h.ctx.api, c.id, asked, new Uint8Array(readFileSync7(file)), {
     agent: folderAgent(agent === "other" ? "local" : agent),
     message: `${basename2(file)}, for a tool to read`
   });
@@ -5241,49 +5232,34 @@ async function cmdSpent(a) {
 }
 
 // scripts/commands/sync.ts
-import { existsSync as existsSync6, mkdirSync as mkdirSync9, watch } from "node:fs";
+import { mkdirSync as mkdirSync9, watch } from "node:fs";
 import { constants } from "node:os";
 import { resolve as resolve5 } from "node:path";
 init_desk();
 init_http();
 var WATCH_EVERY_S = 2;
-var FATAL = ["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID"];
+var FATAL = ["NOT_LOGGED_IN", "FORBIDDEN", "NOT_FOUND", "TOO_LARGE", "FOLDER_STATE_INVALID", "FOLDER_NOT_EMPTY"];
 var fatal = (e) => e instanceof CliError && FATAL.includes(e.code);
 var retryIn = (failures) => Math.min(2e3 * 2 ** (failures - 1), 3e4);
 var reason = (e) => e instanceof Error ? e.message : String(e);
-var HELD_NEXT = "Held here, never on the canvas: the canvas's file and yours changed the same lines (or the same picture). In each file with markers, keep what should stay between <<<<<<< yours, ======= and >>>>>>> canvas and delete the marker lines; it goes back on the next round once they're gone. For a file with yoursAt (a picture), the canvas's is at path and yours at yoursAt: put the one to keep at path and delete the copy in .flowith-conflicts/.";
+var HELD_NEXT = "Changed here and on the canvas since the last round: the canvas's file is at path, and yours was set aside at yoursAt, whole. Bring what should stay of yours into path (or put yours there to keep it instead), then delete the copy; what you leave at path goes back on the next round.";
 function heldLine(held) {
   if (!held.length) return void 0;
-  const marked = held.filter((h) => h.markers);
-  const aside = held.filter((h) => h.yoursAt);
-  const other = held.filter((h) => !h.markers && !h.yoursAt);
-  const parts = [
-    marked.length ? `${marked.map((h) => h.path).join(", ")} — resolve the <<<<<<< markers; ${marked.length > 1 ? "they go" : "it goes"} back once they're gone` : "",
-    ...aside.map(
-      (h) => `${h.path} — the canvas's is there, yours at ${h.yoursAt}; keep one at ${h.path}, delete the other`
-    ),
-    other.length ? `${other.map((h) => h.path).join(", ")} — goes back on the next round` : ""
-  ].filter(Boolean);
+  const parts = held.map(
+    (h) => `${h.path} — the canvas's is there, yours at ${h.yoursAt}; bring yours in, then delete it`
+  );
   return `${held.length} conflict${held.length > 1 ? "s" : ""} held here: ${parts.join("; ")}`;
 }
 function roundReport(canvas, url, dir2, round2) {
-  const pushed = round2.pushed;
   return {
     canvas: canvas.id,
     url,
     dir: dir2,
-    from: round2.base,
-    seq: round2.seq,
-    handedBack: pushed ? pushed.changed : 0,
-    ...pushed?.merged ? { merged: true } : {},
-    ...pushed?.conflicts.length ? { conflicts: pushed.conflicts } : {},
-    took: round2.pulled.written,
-    removed: round2.pulled.removed,
-    ...round2.pulled.kept.length ? { keptHere: round2.pulled.kept } : {},
-    ...round2.held.length ? { held: round2.held } : {},
-    ...round2.held.length ? { next: HELD_NEXT } : pushed?.conflicts.length ? {
-      next: "The folder kept both: the newest at each path, this computer's copy beside it as keptAs. Compare them, keep one, delete the other (or the user picks on the canvas: Folder → Conflict), then sync again."
-    } : {}
+    handedBack: round2.handedBack,
+    took: round2.took,
+    removed: round2.removed,
+    ...round2.kept.length ? { keptHere: round2.kept } : {},
+    ...round2.held.length ? { held: round2.held, next: HELD_NEXT } : {}
   };
 }
 async function cmdSync(a) {
@@ -5294,54 +5270,44 @@ async function cmdSync(a) {
   const ctx = await context(a);
   const canvas = await canvasOf(ctx, a);
   const url = canvasUrl(ctx.site, canvas.id);
-  let state = readState(dir2);
-  if (state && (state.canvasId !== canvas.id || state.workerURL !== ctx.session.workerURL))
+  const synced = readState(dir2);
+  if (synced && (synced.canvasId !== canvas.id || synced.workerURL !== ctx.session.workerURL))
     throw new CliError(
-      `${dir2} is kept in step with another canvas's folder (${state.canvasId}${state.workerURL !== ctx.session.workerURL ? `, on ${state.workerURL}` : ""}). Use another directory, or --canvas that canvas.`,
+      `${dir2} is kept in step with another canvas's folder (${synced.canvasId}${synced.workerURL !== ctx.session.workerURL ? `, on ${synced.workerURL}` : ""}). Use another directory, or --canvas that canvas.`,
       "FOLDER_CANVAS_MISMATCH"
     );
-  const watching = has(a, "watch") && !mode.dryRun;
-  let head = null;
-  for (let failures2 = 1; ; failures2++) {
-    try {
-      head = await folderHead(ctx.api, canvas.id);
-      break;
-    } catch (e) {
-      if (!watching || fatal(e)) throw e;
-      log(`The folder didn't answer (${reason(e)}); trying again in ${retryIn(failures2) / 1e3} s.`);
-      await sleep(retryIn(failures2));
-    }
-  }
-  if (!state) {
-    if (head && !isEmptyDirectory(dir2))
-      throw new CliError(
-        `${dir2} has files and was never synced, and the canvas folder has files too: nothing is merged blind. Sync into an empty directory, then copy yours in.`,
-        "FOLDER_NOT_EMPTY"
-      );
-    state = freshState(ctx.session.workerURL, canvas.id);
-  }
+  const state = synced ?? freshState(ctx.session.workerURL, canvas.id);
   const agent = folderAgent(agentName(a) === "other" ? "local" : agentName(a));
   const message = flag(a, "message") ?? "Synced from a directory on this computer";
   if (mode.dryRun) {
-    const local = existsSync6(dir2) ? handBack(dir2, state) : { changed: [], deleted: [] };
-    const held = existsSync6(dir2) ? heldReport(dir2, state) : [];
+    const { plan } = await look(ctx.api, dir2, state);
+    const held = heldHere(dir2, state);
     return out({
       canvas: canvas.id,
       url,
       dir: dir2,
-      seq: state.seq,
-      head: head?.seq ?? null,
-      toHandBack: { changed: local.changed.map((f) => f.path), deleted: local.deleted },
+      toHandBack: {
+        changed: plan.send.map((file) => file.path),
+        moved: plan.move.map(({ from, path }) => ({ from, to: path })),
+        deleted: plan.drop.map((file) => file.path)
+      },
+      toTake: plan.take.map(({ listed: listed3 }) => listed3.path),
+      toRemove: plan.remove,
       ...held.length ? { held } : {},
-      toTake: (head?.seq ?? null) !== state.seq,
       agent,
       dryRun: true
     });
   }
   mkdirSync9(dir2, { recursive: true });
-  await layFlowith(ctx.api, dir2, canvas.id);
+  let laid = false;
+  const sync = async () => {
+    const round2 = await syncRound(ctx.api, dir2, state, { agent, message });
+    if (!laid) await layFlowith(ctx.api, dir2, canvas.id);
+    laid = true;
+    return round2;
+  };
   if (!has(a, "watch")) {
-    const { round: round2 } = await syncRound(ctx.api, dir2, state, { agent, message });
+    const round2 = await sync();
     const line = heldLine(round2.held);
     if (line) log(line);
     return out(roundReport(canvas, url, dir2, round2));
@@ -5377,25 +5343,27 @@ async function cmdSync(a) {
   process.on("SIGTERM", stop);
   log(`Keeping ${dir2} in step with the folder of ${url} as ${agent}. Ctrl-C hands back what changed here, then stops.`);
   let rounds = 0;
-  let atStart = head;
+  let seen;
   try {
     for (; ; ) {
       const last = stopping;
       if (changedHere) await sleep(SETTLE_MS);
       changedHere = false;
       try {
-        const due = dueHere(dir2, state) || ((atStart === void 0 ? await folderHead(ctx.api, canvas.id) : atStart)?.seq ?? null) !== state.seq;
-        atStart = void 0;
-        if (due) {
-          const done = await syncRound(ctx.api, dir2, state, { agent, message });
-          state = done.state;
+        if (seen === void 0 || dueHere(dir2, state) || await folderRev(ctx.api, canvas.id) !== seen) {
+          const [first, holding] = [seen === void 0, Object.keys(state.held).length];
+          const round2 = await sync();
+          seen = round2.rev;
           rounds++;
-          const report2 = roundReport(canvas, url, dir2, done.round);
-          if (mode.json) out(report2);
-          const held = heldLine(done.round.held);
-          log(
-            `v${report2.seq ?? "-"}: ${report2.handedBack} handed back${report2.merged ? " (merged)" : ""}, ${report2.took.length} taken, ${report2.removed.length} removed${report2.conflicts ? `, ${report2.conflicts.length} conflict(s): ${report2.conflicts.map((c) => c.keptAs).join(", ")}` : ""}${held ? `; ${held}` : ""}`
-          );
+          const report2 = roundReport(canvas, url, dir2, round2);
+          const moved = report2.handedBack + report2.took.length + report2.removed.length;
+          if (first || moved || round2.held.length !== holding) {
+            if (mode.json) out(report2);
+            const held = heldLine(round2.held);
+            log(
+              `${report2.handedBack} handed back, ${report2.took.length} taken, ${report2.removed.length} removed${held ? `; ${held}` : ""}`
+            );
+          }
         }
         failures = 0;
       } catch (e) {
@@ -5416,7 +5384,7 @@ async function cmdSync(a) {
     process.off("SIGINT", stop);
     process.off("SIGTERM", stop);
   }
-  out({ canvas: canvas.id, url, dir: dir2, seq: state.seq, rounds, stopped: true });
+  out({ canvas: canvas.id, url, dir: dir2, rounds, stopped: true });
 }
 
 // scripts/index.ts

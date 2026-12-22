@@ -129,7 +129,7 @@ next free one there (`Brief (2).md`) when a card has that name, even one made at
 | Account | `credits` · `canvases [words]` · `new "title"` · `rename canvas "title"` · `whoami` · `logout` · `<command> --help` | `credits`, `list_canvases`, `create_canvas`, `rename_canvas` |
 
 `note`, `write`, `rename`, `group`, `ungroup`, `link`, `copy` and `delete` are the canvas folder's own tools, as
-`sync` is: each is a version under your name, a text card is written only after you `read` it, and a card someone
+`sync` is: each is written under your name, a text card is written only after you `read` it, and a card someone
 changed since you read it is refused (read it again, redo the change).
 
 **Run by the open canvas**: the canvas's own tools, exactly as Flo uses them. With no canvas open they answer

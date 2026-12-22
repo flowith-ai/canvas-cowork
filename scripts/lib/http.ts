@@ -113,6 +113,8 @@ export interface WorkerInit {
 	/** Raw bytes (a canvas folder file) are sent as they are, with their length. */
 	body?: FormData | string | Uint8Array;
 	timeoutMs?: number;
+	/** Ends it instead of a time limit: a large file takes as long as it keeps coming. */
+	signal?: AbortSignal;
 	/** A POST that only asks (a price): allowed in a dry run. */
 	read?: boolean;
 }
@@ -131,7 +133,7 @@ export async function workerResponse(api: Api, path: string, init: WorkerInit = 
 				...(init.body instanceof Uint8Array ? { "Content-Type": "application/octet-stream" } : {}),
 			},
 			body: init.json !== undefined ? JSON.stringify(init.json) : init.body,
-			signal: AbortSignal.timeout(init.timeoutMs ?? 60_000),
+			signal: init.signal ?? AbortSignal.timeout(init.timeoutMs ?? 60_000),
 		});
 	let resp = await send();
 	// The token ran out during a long run: renew it once and ask again (FormData bodies can't be resent).

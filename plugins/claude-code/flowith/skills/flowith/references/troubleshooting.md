@@ -38,7 +38,8 @@ Errors print one JSON line `{"error": CODE, "message": …}` and exit 1.
 | `FOLDER_CANVAS_MISMATCH` | `sync`: the directory is kept in step with another canvas's folder | Use another directory, or `--canvas` that canvas |
 | `FOLDER_STATE_INVALID` | `sync`: the directory's `.flowith-folder.json` is damaged | Move it away and sync into an empty directory |
 | `FOLDER_DOWNLOAD_DAMAGED` | `sync`: a file arrived not matching its hash; nothing was overwritten | Run `sync` again |
-| `TOO_LARGE` | `sync`: more than the folder's 5,000 files or 500 MB | Leave build output and caches out of the directory |
+| `TOO_LARGE` | `sync`: more than 5,000 files or 500 MB to hand back in one round | Leave build output and caches out of the directory |
+| `FOLDER_BUSY` | `sync`: the canvas kept changing the same files while the round went on | Run `sync` again: it carries on from there |
 | `DRY_RUN` | Internal guard: a dry run was about to change something and stopped | Report it: a preview should never reach this |
 
 Other things worth knowing:

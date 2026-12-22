@@ -47,7 +47,6 @@ export const HOST_WORDS = new Set([
 	"keptHere",
 	"handedBack",
 	"isError",
-	"seq",
 	"removed",
 	"took",
 	"visible",

@@ -54,9 +54,9 @@ ON CANVAS   (run by the user's open canvas; with none open: needs_canvas, with t
             stage "scene idea" [--cast cards] · shoot <stage> [--shots all] · do <operation|tool> --input '{…}'
 MODELS      models [image|video|text|audio] [--canvas c]   price, and whether your credits pay (list_models)
             models <id>   one model's full limits
-FOLDER      sync <dir> [--watch] [--every 2] [--message "…"]   keep a directory in step with the
-            canvas's shared folder: changes here go back as a new version, others' come down; a conflict is held
-            here with <<<<<<< markers until resolved
+FOLDER      sync <dir> [--watch] [--every 2]   keep a directory in step with the canvas's shared folder: changes
+            here go back, others' come down; of a file both changed, the canvas's is at its path and yours waits in
+            .flowith-conflicts/
 
 Placement   new cards sit beside --near <card>, else beside what they are made from; --group "name" puts the results in
             one group once made, --into <group> in an existing one.

@@ -8,26 +8,19 @@ import { type Api, CliError, worker } from "./http.ts";
 /** A file of the folder as it is now; `id` is its card's (a file kept only in the folder has none). */
 export interface FolderFile {
 	path: string;
-	hash: string;
-	size: number;
 	id?: string;
 }
 
 export interface FolderNow {
-	/** The version the canvas is now (null: the folder has none yet). */
-	seq: number | null;
 	files: FolderFile[];
 }
 
 const base = (canvasId: string) => `/canvas-folder/${encodeURIComponent(canvasId)}`;
 
-/** The folder as the canvas is now (the worker brings it up to date first): every file with its hash and card. */
+/** The folder as the canvas is now: every file with its card. */
 export async function folderNow(api: Api, canvasId: string): Promise<FolderNow> {
-	const listing = await worker<{ seq: number | null; files: FolderFile[]; truncated?: boolean }>(
-		api,
-		`${base(canvasId)}/files`,
-	);
-	return { seq: listing.seq ?? null, files: listing.files ?? [] };
+	const listing = await worker<{ files: FolderFile[] }>(api, `${base(canvasId)}/files`);
+	return { files: listing.files ?? [] };
 }
 
 export const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
